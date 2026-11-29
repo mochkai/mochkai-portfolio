@@ -35,7 +35,7 @@ Navigation is a HUD-style bar (Projects, Experience, About, Contact; Contact lin
 - Project dates are also redacted from pages and API (see #7).
 - Dates may remain in the JSON data for ordering.
 - Stat tiles use values derived from the content data (for example projects completed, distinct technologies, class/role, currently learning), never invented numbers.
-- Skills are an RPG skill map (`profile.skillTree`): a start node (the logo) with one hub per branch (Front end, Back end, DevOps, AI dev) and round skill nodes with icons, in two visitor-selectable layouts (Constellation, the default, and World tree) that pan and zoom. Owner-set ranks **Mastered / Proficient / Learning** show as a ring of 3 arc segments around each node (and as text in its accessible name), and as 3 pips with a text label plus "Used in N quests" (counted from the projects) in the details panel. Every skill name is always visible and never smaller than about 10 px at the initial view. Never percentage bars.
+- Skills are an RPG skill map (`profile.skillTree`): a start node (the logo) with one hub per branch (Front end, Back end, DevOps, AI dev) and round skill nodes with icons, in two visitor-selectable layouts (Constellation, the default, and World tree) that pan and zoom. Owner-set ranks **Mastered / Proficient / Learning** show as a ring of 3 arc segments around each node (and as text in its accessible name), and as 3 pips with a text label plus "Used in N quests" (counted from the projects) in the skill card a click opens. Every skill name is always visible and never smaller than about 10 px at the initial view. Never percentage bars.
 
 ### Responsive design
 
@@ -104,6 +104,14 @@ Glow helpers are theme values in `globals.css`, so nobody hand-rolls a box-shado
 - `text-shadow-glow` (headlines) and `text-shadow-glow-sm` (stat values): glowing text. Use on large text only.
 
 Glow marks what matters: the primary call to action, the hovered or focused card, the headline and key numbers. If everything glows, nothing does.
+
+### Skill map edges (About)
+
+The skill map has no window: no border, panel fill, rounded box or dashed rune frame. It draws straight onto the page background (the arcane canvas shows through) and bleeds to the full viewport width (`mx-[calc(50%-50vw)]`). The `body` has `overflow-x-clip`, which propagates to the viewport, so the viewport clips the few pixels of sideways overflow a classic scrollbar adds and never scrolls sideways. The map area keeps a fixed height and clips its content.
+
+- **Edge treatment: both a fade and a divider.** The pan surface fades the map into the page over its top and bottom 4.5 rem with a `mask-image` linear gradient that holds at 35 % across the toolbar bands (so a label passing under a control reads as behind it), and a 1 px `neon/45` rune line with `shadow-glow-sm` marks each edge, fading out towards the sides (`bg-linear-to-r from-transparent via-neon/45 to-transparent`). The fade keeps constellation lines and nodes from ever sitting hard against the content above or below; the line says where the map ends without drawing a box.
+- **Toolbars** float in those faded bands, aligned to the content column: the layout toggle top left, the zoom, Full view and Centre buttons bottom right, on a near-opaque `bg-background/85` with `backdrop-blur-sm`. No header bar.
+- **Skill card**: no permanent details panel. A click, tap, Enter or Space on a node opens a non-modal dialog card (slate panel, `shadow-glow-lg`, at most `min(20rem, 90vw)` wide) whose top edge sits on the node's centre, so it overlaps the lower half of the icon. The map centres the node first (instantly under reduced motion), higher when the card needs the room, keeping 64 px clear of both toolbar bands. The card follows its node when the map is dragged or zoomed (chosen over closing, so a visitor can look around without losing it); while it is open the map may pan past its edges so any node can be centred, and it eases back in when the card closes. X, Escape and a click or tap outside close it. Not outside: the click that ends a drag, the zoom, Full view and Centre buttons (zooming keeps the card attached; the layout toggle closes it), and clicks in the command palette or another `<dialog>`. Escape belongs to an open command palette first, and closes only the card when a toast is also showing. It powers up with `motion-safe:animate-palette-in` (opacity and glow only).
 
 ### Motion
 

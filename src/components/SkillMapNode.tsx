@@ -27,12 +27,12 @@ export interface SkillMapNodeProps {
   rank?: SkillRank;
   /** On the lit path back to the start node. */
   onPath: boolean;
-  /** Shown in the details panel. */
+  /** Its skill card is open. */
   selected: boolean;
   /** The map's one Tab stop (roving tabindex). */
   tabbable: boolean;
-  /** Id of the details panel this node updates. */
-  detailsId: string;
+  /** Id of the skill card, referenced while this node's card is open. */
+  dialogId: string;
   /** Id of the shared radial glow gradient for the start node and hubs. */
   glowId: string;
   /** Base delay for the rank ring's unlock stagger. */
@@ -41,6 +41,8 @@ export interface SkillMapNodeProps {
   onActivate: (id: string) => void;
   /** The node received focus. */
   onFocusNode: (id: string) => void;
+  /** The node lost focus. */
+  onBlurNode: () => void;
   /** Mouse hover preview; `null` when the pointer leaves. */
   onHover: (id: string | null) => void;
   /** Roving-focus and zoom keys. */
@@ -69,7 +71,8 @@ const ICON_SIZE: Record<Exclude<SkillMapNodeKind, "start">, number> = { hub: 26,
  * layout. Its visible name is drawn by the label layer on top of every node, so a neighbour's
  * disc never covers it; a transparent target under the label keeps the name clickable.
  *
- * Focus shows a solid ring (`:focus-visible` only); selection adds a dashed halo. Colour
+ * Focus shows a solid ring (`:focus-visible` only); an open card adds a dashed halo. A click,
+ * tap, Enter or Space opens the node's skill card (`aria-haspopup="dialog"`, `aria-expanded`). Colour
  * changes transition under `motion-safe:` only.
  */
 export function SkillMapNode({
@@ -83,11 +86,12 @@ export function SkillMapNode({
   onPath,
   selected,
   tabbable,
-  detailsId,
+  dialogId,
   glowId,
   unlockDelayMs,
   onActivate,
   onFocusNode,
+  onBlurNode,
   onHover,
   onKeyDown,
   registerNode,
@@ -112,7 +116,9 @@ export function SkillMapNode({
       role="button"
       tabIndex={tabbable ? 0 : -1}
       aria-label={accessibleName}
-      aria-controls={detailsId}
+      aria-haspopup="dialog"
+      aria-expanded={selected}
+      aria-controls={selected ? dialogId : undefined}
       data-testid={testId}
       data-node-id={id}
       data-skill-id={kind === "skill" ? id : undefined}
@@ -122,6 +128,7 @@ export function SkillMapNode({
       className="group cursor-pointer outline-none"
       onClick={() => onActivate(id)}
       onFocus={() => onFocusNode(id)}
+      onBlur={onBlurNode}
       onKeyDown={(event) => onKeyDown(event, id)}
       onPointerEnter={(event) => hover(event, id)}
       onPointerLeave={(event) => hover(event, null)}

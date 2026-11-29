@@ -75,6 +75,24 @@ export function fitView(bounds: Box, frame: Size): MapView {
 }
 
 /**
+ * The part of the frame the full view fits the map into: the frame less up to `inset` px at
+ * the top and the bottom (the faded edge bands where the toolbars float), but only as much as
+ * still leaves room for the whole map's height at the readable scale, so trimming the bands
+ * never pushes a frame that could show the whole map readably into the zoomed-in start view.
+ *
+ * @param frame - The frame size.
+ * @param bounds - The map's fitted box.
+ * @param readable - From {@link readableScale}.
+ * @param inset - The most to keep clear at the top and at the bottom, in CSS px.
+ * @returns The area to fit into (as wide as the frame).
+ */
+export function fitArea(frame: Size, bounds: Box, readable: number, inset: number): Size {
+  const spare = (frame.height - bounds.height * readable) / 2;
+  const trim = Math.min(Math.max(spare, 0), inset);
+  return { width: frame.width, height: frame.height - trim * 2 };
+}
+
+/**
  * The scale at which a label of `fontSize` map units is `minPx` CSS px tall.
  *
  * @param fontSize - The smallest label's font size, in map units.
@@ -133,10 +151,17 @@ export function clampView(view: MapView, bounds: Box, limits: ZoomLimits, frame:
  * @param frame - The frame size.
  * @param start - The start node's position, in map units.
  * @param readable - From {@link readableScale}.
+ * @param fitArea - The part of the frame the full view fits into (see {@link fitArea}).
  * @returns The start view.
  */
-export function startView(bounds: Box, frame: Size, start: Point, readable: number): MapView {
-  const fit = fitView(bounds, frame);
+export function startView(
+  bounds: Box,
+  frame: Size,
+  start: Point,
+  readable: number,
+  fitArea: Size = frame,
+): MapView {
+  const fit = fitView(bounds, fitArea);
   if (fit.scale >= readable) return fit;
   return clampView(
     { cx: start.x, cy: start.y, scale: readable },
@@ -339,4 +364,100 @@ export function sameView(a: MapView, b: MapView): boolean {
     Math.abs(a.cy - b.cy) < 0.5 &&
     Math.abs(a.scale / b.scale - 1) < 0.005
   );
+}
+
+/**
+ * Share of the visible span the map may be panned past its box while a skill card is open
+ * (see {@link looseBounds}): enough to centre any node, or to lift one near the bottom edge so
+ * its card fits, while at least a quarter of the frame always shows the map.
+ */
+export const LOOSE_PAN_SHARE = 0.75;
+
+/**
+ * The box a view is clamped to while a skill card is open: the map's box grown by
+ * {@link LOOSE_PAN_SHARE} of the visible span on every side, so any node can be centred, even
+ * one at the edge of the map (which {@link clampView} on the plain box would forbid).
+ *
+ * @param bounds - The map's fitted box.
+ * @param frame - The frame size.
+ * @param scale - The view's scale, in CSS px per map unit.
+ * @returns The grown box.
+ */
+export function looseBounds(bounds: Box, frame: Size, scale: number): Box {
+  const padX = (frame.width / scale) * LOOSE_PAN_SHARE;
+  const padY = (frame.height / scale) * LOOSE_PAN_SHARE;
+  return {
+    x: bounds.x - padX,
+    y: bounds.y - padY,
+    width: bounds.width + padX * 2,
+    height: bounds.height + padY * 2,
+  };
+}
+
+/**
+ * Clamps a view like {@link clampView}, but against {@link looseBounds}: the rule while a skill
+ * card is open.
+ *
+ * @param view - Any view.
+ * @param bounds - The map's fitted box.
+ * @param limits - The zoom range.
+ * @param frame - The frame size.
+ * @returns The clamped view (a new object).
+ */
+export function clampViewLoose(
+  view: MapView,
+  bounds: Box,
+  limits: ZoomLimits,
+  frame: Size,
+): MapView {
+  const scale = Math.min(Math.max(view.scale, limits.min), limits.max);
+  return clampView(view, looseBounds(bounds, frame, scale), limits, frame);
+}
+
+/**
+ * The view that puts a map point at a given frame position, horizontally centred: how a
+ * selected node is brought to the middle of the frame with room for its card below.
+ *
+ * @param view - The current view (its scale is kept).
+ * @param frame - The frame size.
+ * @param point - The node's centre, in map units.
+ * @param frameY - Where the node should sit, in frame px from the top.
+ * @returns The new view (not clamped).
+ */
+export function viewWithPointAt(view: MapView, frame: Size, point: Point, frameY: number): MapView {
+  return {
+    cx: point.x,
+    cy: point.y + (frame.height / 2 - frameY) / view.scale,
+    scale: view.scale,
+  };
+}
+
+/**
+ * Converts a map point to a frame pixel position (the inverse of {@link frameToMap}).
+ *
+ * @param view - The view.
+ * @param frame - The frame size.
+ * @param point - A point in map units.
+ * @returns Its position in the frame, from the frame's top-left corner, in CSS px.
+ */
+export function mapToFrame(view: MapView, frame: Size, point: Point): Point {
+  return {
+    x: (point.x - view.cx) * view.scale + frame.width / 2,
+    y: (point.y - view.cy) * view.scale + frame.height / 2,
+  };
+}
+
+/**
+ * Where an opened node sits in the frame, in px from the top: the middle of the frame, or higher
+ * when its skill card (which hangs from the node's centre) would not fit below it, but never
+ * into the top edge band.
+ *
+ * @param frameHeight - The frame height, in CSS px.
+ * @param cardHeight - The card's rendered height, in CSS px.
+ * @param reserve - Space to keep clear at the frame's top and bottom edges, in CSS px.
+ * @returns The node's target position, in frame px from the top.
+ */
+export function cardAnchorY(frameHeight: number, cardHeight: number, reserve: number): number {
+  const fits = frameHeight - reserve - cardHeight;
+  return Math.max(reserve, Math.min(frameHeight / 2, fits));
 }

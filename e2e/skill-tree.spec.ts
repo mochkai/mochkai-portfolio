@@ -190,6 +190,90 @@ async function viewState(page: Page) {
   return { x, y, width, scale: frame.width / width };
 }
 
+/** The open skill card. */
+function card(page: Page) {
+  return skills(page).getByRole("dialog");
+}
+
+/**
+ * Where a node's disc and the open card are, and the map frame: to check the card hangs from
+ * the node's centre (over the lower half of its icon) and that the node is centred.
+ */
+async function cardGeometry(page: Page, node: Locator) {
+  // The focus ring is centred on every kind of node (the start node's logo has circles too).
+  const [disc, details, frame] = await Promise.all([
+    node.getByTestId("node-focus-ring").boundingBox(),
+    card(page).boundingBox(),
+    page.getByTestId("skill-map-frame").boundingBox(),
+  ]);
+  if (!disc || !details || !frame) throw new Error("no card geometry");
+  return {
+    nodeX: disc.x + disc.width / 2,
+    nodeY: disc.y + disc.height / 2,
+    discTop: disc.y,
+    discBottom: disc.y + disc.height,
+    cardTop: details.y,
+    cardBottom: details.y + details.height,
+    cardLeft: details.x,
+    cardRight: details.x + details.width,
+    cardWidth: details.width,
+    cardCentreX: details.x + details.width / 2,
+    frame,
+  };
+}
+
+/** Checks the card sits under its node, overlapping the lower half of the icon, all in frame. */
+async function expectCardUnderNode(page: Page, node: Locator) {
+  await expect
+    .poll(async () => {
+      const g = await cardGeometry(page, node);
+      return (
+        Math.abs(g.nodeX - (g.frame.x + g.frame.width / 2)) < 4 &&
+        Math.abs(g.cardCentreX - g.nodeX) < 2 &&
+        Math.abs(g.cardTop - g.nodeY) < 3 &&
+        g.cardTop > g.discTop &&
+        g.cardTop < g.discBottom &&
+        g.cardLeft >= g.frame.x &&
+        g.cardRight <= g.frame.x + g.frame.width &&
+        g.cardTop >= g.frame.y &&
+        g.cardBottom <= g.frame.y + g.frame.height
+      );
+    })
+    .toBe(true);
+}
+
+/**
+ * A node (skill, hub or the start node) that is well inside the map frame and clear of the
+ * open card, so a click or tap on it reaches the map (the card covers whatever lies under it).
+ */
+async function nodeClearOfCard(page: Page): Promise<Locator> {
+  const name = await page.evaluate(() => {
+    const frame = document
+      .querySelector('[data-testid="skill-map-frame"]')!
+      .getBoundingClientRect();
+    const open = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+    for (const node of document.querySelectorAll('[data-node-id][data-selected="false"]')) {
+      const box = node.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const inside =
+        box.left > frame.left + 8 &&
+        box.right < frame.right - 8 &&
+        box.top > frame.top + 64 &&
+        box.bottom < frame.bottom - 64;
+      const pad = 24;
+      const clear =
+        x < open.left - pad || x > open.right + pad || y < open.top - pad || y > open.bottom + pad;
+      if (inside && clear) {
+        return node.getAttribute("data-node-id");
+      }
+    }
+    return null;
+  });
+  if (name === null) throw new Error("no node clear of the card");
+  return skills(page).locator(`[data-node-id="${name}"]`);
+}
+
 test.describe("skill map", () => {
   test("is server-rendered: every node and connector, Constellation, fitted viewBox", async ({
     request,
@@ -211,9 +295,9 @@ test.describe("skill map", () => {
     expect(html).toMatch(/data-testid="skill-map" data-layout="constellation" viewBox="[-\d. ]+"/);
   });
 
-  for (const { width, height, beside } of [
-    { width: 1024, height: 800, beside: false },
-    { width: 1280, height: 900, beside: true },
+  for (const { width, height } of [
+    { width: 1024, height: 800 },
+    { width: 1280, height: 900 },
   ]) {
     for (const layout of ["constellation", "tree"] as const) {
       test(`opens on the whole ${layout} map with every name readable at ${width} px`, async ({
@@ -231,13 +315,11 @@ test.describe("skill map", () => {
         expect(sizes.length).toBeGreaterThan(10);
         for (const { name, px } of sizes) expect(px, name ?? "").toBeGreaterThanOrEqual(10);
         expect(await namesOutsideFrame(page)).toEqual([]);
-        // The details panel sits beside the map from 1280 px and below it under that.
-        const [frame, details] = await Promise.all([
-          page.getByTestId("skill-map-frame").boundingBox(),
-          skills(page).getByTestId("skill-details").boundingBox(),
-        ]);
-        if (beside) expect(details!.x).toBeGreaterThan(frame!.x + frame!.width);
-        else expect(details!.y).toBeGreaterThan(frame!.y + frame!.height);
+        // No details panel: the map spans the whole viewport width.
+        await expect(skills(page).getByRole("dialog")).toHaveCount(0);
+        const frame = (await page.getByTestId("skill-map-frame").boundingBox())!;
+        expect(frame.x).toBeLessThanOrEqual(1);
+        expect(frame.width).toBeGreaterThanOrEqual(width - 1);
         expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
       });
     }
@@ -246,7 +328,7 @@ test.describe("skill map", () => {
   test.describe("desktop", () => {
     test.use({ viewport: { width: 1280, height: 900 } });
 
-    test("hover lights the path to the start node and a click fills the details", async ({
+    test("hover lights the path to the start node; a click opens the centred card", async ({
       page,
     }) => {
       await page.goto("/about");
@@ -263,32 +345,231 @@ test.describe("skill map", () => {
       // Start -> hub -> HTML & CSS -> JavaScript -> TypeScript -> React -> Next.js.
       expect(await litEdgeCount(page)).toBe(6);
 
+      // Hover never opens a card.
+      await expect(card(page)).toHaveCount(0);
+
       await skillNode(page, "REST APIs").click();
       await expect(skillNode(page, "REST APIs")).toHaveAttribute("data-selected", "true");
-      const details = skills(page).getByTestId("skill-details");
-      await expect(details).not.toHaveAttribute("aria-live");
+      const details = skills(page).getByRole("dialog", { name: "REST APIs" });
+      await expect(details).toBeFocused();
       await expect(details).toContainText("Builds on Python and Node.js");
-      const status = skills(page).getByTestId("skill-details-status");
-      await expect(status).toHaveAttribute("aria-live", "polite");
-      await expect(status).toHaveText(/^(Used in \d+ quests?|No quests yet)$/);
+      await expect(details).toContainText(/Used in \d+ quests?|No quests yet/);
+      await expect(skills(page).locator("[aria-live]")).toHaveCount(0);
+      await expectCardUnderNode(page, skillNode(page, "REST APIs"));
       await expect(skillNode(page, "REST APIs")).toHaveAccessibleName(
         "REST APIs, Mastered, requires Python and Node.js",
       );
     });
 
-    test("an Unlocks chip selects that skill and pans to it", async ({ page }) => {
+    test("clicking another skill or an Unlocks chip swaps the card", async ({ page }) => {
       await page.goto("/about");
       await waitForLiveView(page);
-      await skillNode(page, "React").focus();
-      // Zoom in on the start node, so Next.js (far out on the Front end branch) is off screen.
-      await page.getByRole("button", { name: "Centre" }).click();
-      for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Zoom in" }).click();
-      await expect.poll(() => inFrame(page, skillNode(page, "Next.js"))).toBe(false);
-      const details = skills(page).getByTestId("skill-details");
-      await details.getByRole("button", { name: "Next.js" }).click();
+      await skillNode(page, "TypeScript").click();
+      await expect(card(page)).toHaveAccessibleName("TypeScript");
+      await card(page).getByRole("button", { name: "React" }).click();
+      await expect(card(page)).toHaveCount(1);
+      await expect(card(page)).toHaveAccessibleName("React");
+      await expect(skillNode(page, "TypeScript")).toHaveAttribute("data-selected", "false");
+      await expectCardUnderNode(page, skillNode(page, "React"));
+      await card(page).getByRole("button", { name: "Next.js" }).click();
+      await expect(card(page)).toHaveAccessibleName("Next.js");
       await expect(skillNode(page, "Next.js")).toHaveAttribute("data-selected", "true");
-      await expect(skillNode(page, "Next.js")).toBeFocused();
-      await expect.poll(() => inFrame(page, skillNode(page, "Next.js"))).toBe(true);
+      await expect(card(page)).toBeFocused();
+      await expectCardUnderNode(page, skillNode(page, "Next.js"));
+      // A skill on the map swaps it too, centred again.
+      await waitForStill(page);
+      const other = await nodeClearOfCard(page);
+      await other.click();
+      await expect(other).toHaveAttribute("data-selected", "true");
+      await expect(card(page)).toHaveCount(1);
+      await expect(skillNode(page, "Next.js")).toHaveAttribute("data-selected", "false");
+      await expectCardUnderNode(page, other);
+      // The X button closes it and focus returns to the node.
+      await card(page).getByRole("button", { name: "Close" }).click();
+      await expect(card(page)).toHaveCount(0);
+      await expect(other).toBeFocused();
+    });
+
+    test("a click outside the card closes it; the end of a drag does not", async ({ page }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await skillNode(page, "Python").click();
+      await expect(card(page)).toHaveAccessibleName("Python");
+      await waitForStill(page);
+      // Dragging the map: the card stays open and follows its node.
+      const before = await cardGeometry(page, skillNode(page, "Python"));
+      // Start the drag left of the card, on the map itself.
+      const start = { x: before.frame.x + 60, y: before.nodeY - 40 };
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(start.x - 50, start.y + 20, { steps: 4 });
+      await page.mouse.move(start.x - 100, start.y + 40, { steps: 4 });
+      await page.mouse.up();
+      await waitForStill(page);
+      await expect(card(page)).toBeVisible();
+      const after = await cardGeometry(page, skillNode(page, "Python"));
+      expect(after.cardCentreX - before.cardCentreX).toBeLessThan(-60);
+      expect(Math.abs(after.cardCentreX - after.nodeX)).toBeLessThan(2);
+      expect(Math.abs(after.cardTop - after.nodeY)).toBeLessThan(3);
+      // A click on the heading above the map closes it.
+      await page.getByRole("heading", { level: 2, name: "Skills" }).click();
+      await expect(card(page)).toHaveCount(0);
+      await expect(skillNode(page, "Python")).toHaveAttribute("data-selected", "false");
+      // Escape closes too.
+      await skillNode(page, "Python").click();
+      await expect(card(page)).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(card(page)).toHaveCount(0);
+      await expect(skillNode(page, "Python")).toBeFocused();
+    });
+
+    test("zoom buttons keep the card on its node; the layout toggle closes it", async ({
+      page,
+    }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await skillNode(page, "Python").click();
+      await expect(card(page)).toHaveAccessibleName("Python");
+      const view = skills(page).getByRole("group", { name: "Map view" });
+      for (const name of ["Zoom in", "Zoom out", "Zoom in"]) {
+        await view.getByRole("button", { name }).click();
+        await waitForStill(page);
+        await expect(card(page)).toHaveAccessibleName("Python");
+        const g = await cardGeometry(page, skillNode(page, "Python"));
+        expect(Math.abs(g.cardCentreX - g.nodeX)).toBeLessThan(2);
+        expect(Math.abs(g.cardTop - g.nodeY)).toBeLessThan(3);
+      }
+      await skills(page).getByRole("button", { name: "World tree" }).click();
+      await expect(card(page)).toHaveCount(0);
+    });
+
+    test("Escape belongs to the command palette first and never closes a toast too", async ({
+      page,
+    }) => {
+      await page.goto("/about");
+      await page.waitForLoadState("networkidle");
+      await waitForLiveView(page);
+      // The Easter egg toast (the secret arrow-key input, typed with focus on the page).
+      for (const key of [
+        "ArrowUp",
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowLeft",
+        "ArrowRight",
+        "b",
+        "a",
+      ]) {
+        await page.keyboard.press(key);
+      }
+      const toast = page.getByTestId("easter-egg-toast");
+      await expect(toast).toBeVisible();
+      await skillNode(page, "Python").click();
+      await expect(card(page)).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(card(page)).toHaveCount(0);
+      await expect(toast).toBeVisible();
+
+      // With the palette open over an open card, Escape closes only the palette, and focus
+      // returns into the card.
+      await skillNode(page, "Python").click();
+      await expect(card(page)).toBeFocused();
+      await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Fast travel" });
+      await expect(palette).toBeVisible();
+      // A click inside the modal palette is not an outside click.
+      await palette.getByRole("combobox").click();
+      await page.keyboard.press("Escape");
+      await expect(palette).toBeHidden();
+      await expect(card(page)).toHaveAccessibleName("Python");
+      expect(await card(page).evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(card(page)).toHaveCount(0);
+    });
+
+    test("the map has no frame and its faded edges never cover the content", async ({ page }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      const frame = page.getByTestId("skill-map-frame");
+      await frame.scrollIntoViewIfNeeded();
+      for (const [property, value] of [
+        ["border-top-width", "0px"],
+        ["border-left-width", "0px"],
+        ["border-radius", "0px"],
+        ["background-color", "rgba(0, 0, 0, 0)"],
+        ["background-image", "none"],
+        ["box-shadow", "none"],
+        ["overflow", "hidden"],
+      ]) {
+        await expect(frame, property).toHaveCSS(property, value);
+      }
+      expect(await frame.evaluate((el) => getComputedStyle(el, "::before").content)).toMatch(
+        /^(none|normal)$/,
+      );
+      // The edge treatment: a mask fade at top and bottom, and the two glowing divider lines.
+      expect(
+        await page
+          .getByTestId("skill-map-surface")
+          .evaluate((el) => getComputedStyle(el).maskImage),
+      ).toContain("linear-gradient");
+      await expect(page.getByTestId("skill-map-edge")).toHaveCount(2);
+      // Zoomed in, nodes run past the frame's top and bottom, but nothing of the map is ever
+      // drawn over the content just above or below it.
+      for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+      await waitForStill(page);
+      // Scroll so the strips just above and below the map are both on screen, below the header.
+      const header = (await page.getByRole("banner").boundingBox())!;
+      const scrollBy = (await frame.boundingBox())!.y - (header.y + header.height + 12);
+      await page.evaluate((dy) => window.scrollBy(0, dy), scrollBy);
+      const box = (await frame.boundingBox())!;
+      const viewport = page.viewportSize()!;
+      // The probes must be real points on screen, or the check below would pass vacuously.
+      expect(box.y - 2).toBeGreaterThan(header.y + header.height);
+      expect(box.y + box.height + 2).toBeLessThan(viewport.height);
+      const heading = (await page
+        .getByRole("heading", { level: 2, name: "Skills" })
+        .boundingBox())!;
+      expect(heading.y + heading.height).toBeLessThanOrEqual(box.y);
+      const hits = await page.evaluate(
+        ({ top, bottom, width }) => {
+          const svg = document.querySelector('[data-testid="skill-map"]');
+          const found: string[] = [];
+          let probed = 0;
+          for (let x = 4; x < width; x += 24) {
+            for (const y of [top - 2, bottom + 2]) {
+              const hit = document.elementFromPoint(x, y);
+              if (hit === null) continue;
+              probed++;
+              if (svg?.contains(hit)) found.push(`${x},${y}`);
+            }
+          }
+          return { found, probed };
+        },
+        { top: box.y, bottom: box.y + box.height, width: box.width },
+      );
+      expect(hits.probed).toBe(2 * Math.ceil((box.width - 4) / 24));
+      expect(hits.found).toEqual([]);
+      // Inside the map, the same probes do hit it (the probe itself works).
+      expect(
+        await page.evaluate(
+          ({ x, y }) =>
+            document
+              .querySelector('[data-testid="skill-map-surface"]')
+              ?.contains(document.elementFromPoint(x, y)) ?? false,
+          { x: box.width / 2, y: box.y + box.height / 2 },
+        ),
+      ).toBe(true);
+      // The toolbars float inside the faded edge bands.
+      const controls = await frame.locator("button").all();
+      expect(controls.length).toBe(6);
+      for (const control of controls) {
+        const inside = (await control.boundingBox())!;
+        const nearTop = inside.y + inside.height - box.y <= 64;
+        const nearBottom = box.y + box.height - inside.y <= 64;
+        expect(nearTop || nearBottom, (await control.textContent()) ?? "").toBe(true);
+      }
     });
 
     test("drag pans the map and never selects the node it started on", async ({ page }) => {
@@ -299,13 +580,12 @@ test.describe("skill map", () => {
       await mouseDrag(page, skillNode(page, "Python"), -120, 80);
       await expect.poll(() => viewBox(page)).not.toBe(before);
       await expect(skills(page).locator('[data-selected="true"]')).toHaveCount(0);
-      await expect(skills(page).getByTestId("skill-details")).toContainText(
-        "Hover, tap or focus a skill",
-      );
-      // A press without movement still selects.
+      await expect(card(page)).toHaveCount(0);
+      // A press without movement still opens the card.
       await waitForStill(page);
       await skillNode(page, "Python").click();
       await expect(skillNode(page, "Python")).toHaveAttribute("data-selected", "true");
+      await expect(card(page)).toHaveAccessibleName("Python");
     });
 
     test("zoom buttons, Full view and Centre", async ({ page }) => {
@@ -367,8 +647,16 @@ test.describe("skill map", () => {
       await page.keyboard.press("ArrowDown");
       for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
       await expect(skillNode(page, "Next.js")).toBeFocused();
-      await expect(skillNode(page, "Next.js")).toHaveAttribute("data-selected", "true");
+      // Arrowing never opens a card; Enter does, and Escape hands focus back.
+      await expect(card(page)).toHaveCount(0);
       await expect.poll(() => inFrame(page, skillNode(page, "Next.js"))).toBe(true);
+      await page.keyboard.press("Enter");
+      await expect(card(page)).toHaveAccessibleName("Next.js");
+      await expect(card(page)).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(card(page)).toHaveCount(0);
+      await expect(skillNode(page, "Next.js")).toBeFocused();
+      await waitForStill(page);
       await page.keyboard.press("-");
       await page.keyboard.press("0");
       await expect.poll(() => viewWidth(page)).toBeCloseTo(initial, 0);
@@ -412,22 +700,19 @@ test.describe("skill map", () => {
       }
       const names = await page.getByTestId("skill-name").all();
       for (const name of names) await expect(name).toBeVisible();
-      // No control sits over the map, so a name inside the frame is never covered.
+      // The controls float in the map's faded top and bottom edges, as 44 px targets.
       const frameBox = (await page.getByTestId("skill-map-frame").boundingBox())!;
       for (const control of await skills(page)
         .getByRole("group", { name: "Map view" })
         .getByRole("button")
         .all()) {
         const box = (await control.boundingBox())!;
-        const overlaps =
-          box.x < frameBox.x + frameBox.width &&
-          frameBox.x < box.x + box.width &&
-          box.y < frameBox.y + frameBox.height &&
-          frameBox.y < box.y + box.height;
         expect(
-          overlaps,
+          box.y >= frameBox.y + frameBox.height - 64 &&
+            box.y + box.height <= frameBox.y + frameBox.height,
           (await control.getAttribute("aria-label")) ?? (await control.textContent()) ?? "",
-        ).toBe(false);
+        ).toBe(true);
+        expect(box.x + box.width).toBeLessThanOrEqual(375);
         expect(box.width).toBeGreaterThanOrEqual(44);
         expect(box.height).toBeGreaterThanOrEqual(44);
       }
@@ -438,15 +723,15 @@ test.describe("skill map", () => {
           .boundingBox(),
       ]);
       expect(Math.abs(start!.x + start!.width / 2 - (frame!.x + frame!.width / 2))).toBeLessThan(4);
-      // The frame is about 70 % of the viewport tall; the details panel sits below it.
+      // The frame is about 70 % of the viewport tall and spans its full width.
       expect(frame!.height).toBeGreaterThan(500);
       expect(frame!.height).toBeLessThanOrEqual(0.7 * 800 + 1);
-      const details = await skills(page).getByTestId("skill-details").boundingBox();
-      expect(details!.y).toBeGreaterThan(frame!.y + frame!.height);
+      expect(frame!.x).toBeLessThanOrEqual(1);
+      expect(frame!.width).toBeGreaterThanOrEqual(374);
       expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
     });
 
-    test("a one-finger drag pans without selecting; a tap selects", async ({ page }) => {
+    test("a one-finger drag pans without opening; a tap opens the card", async ({ page }) => {
       await page.goto("/about");
       await waitForLiveView(page);
       const frame = page.getByTestId("skill-map-frame");
@@ -459,7 +744,7 @@ test.describe("skill map", () => {
       await waitForStill(page);
       await skillNode(page, "Python").tap();
       await expect(skillNode(page, "Python")).toHaveAttribute("data-selected", "true");
-      await expect(skills(page).getByTestId("skill-details")).toContainText("Python");
+      await expect(card(page)).toHaveAccessibleName("Python");
     });
 
     test("a multi-step touch drag keeps panning with the finger all the way", async ({ page }) => {
@@ -526,23 +811,29 @@ test.describe("skill map", () => {
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollY + 50);
     });
 
-    test("a details chip scrolls the map back into view and selects its skill", async ({
+    test("a tap centres the skill under a narrow card; outside taps close, others swap", async ({
       page,
     }) => {
-      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/about");
       await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
       await skillNode(page, "Python").tap();
-      const details = skills(page).getByTestId("skill-details");
-      const chip = details.getByRole("button", { name: "FastAPI" });
-      await chip.scrollIntoViewIfNeeded();
-      // The panel is below the map: once the chip is on screen, the map's top is not.
-      const frame = page.getByTestId("skill-map-frame");
-      expect((await frame.boundingBox())!.y).toBeLessThan(0);
-      await chip.tap();
-      await expect(skillNode(page, "FastAPI")).toHaveAttribute("data-selected", "true");
-      await expect.poll(async () => (await frame.boundingBox())!.y).toBeGreaterThanOrEqual(-1);
-      await expect.poll(() => inFrame(page, skillNode(page, "FastAPI"))).toBe(true);
+      await expect(card(page)).toHaveAccessibleName("Python");
+      await expectCardUnderNode(page, skillNode(page, "Python"));
+      const { cardWidth } = await cardGeometry(page, skillNode(page, "Python"));
+      expect(cardWidth).toBeLessThanOrEqual(0.9 * 375 + 1);
+      // Tapping another node on the map (above the card) swaps it, centred again.
+      await waitForStill(page);
+      const other = await nodeClearOfCard(page);
+      await other.tap();
+      await expect(other).toHaveAttribute("data-selected", "true");
+      await expect(card(page)).toHaveCount(1);
+      await expect(skillNode(page, "Python")).toHaveAttribute("data-selected", "false");
+      await expectCardUnderNode(page, other);
+      // A tap outside the card (on the page above the map) closes it.
+      await page.getByRole("heading", { level: 2, name: "Skills" }).tap();
+      await expect(card(page)).toHaveCount(0);
+      expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
     });
 
     test("Full view fits the whole map in the frame", async ({ page }) => {
@@ -572,6 +863,15 @@ test.describe("skill map", () => {
       const released = await viewBox(page);
       await page.waitForTimeout(300);
       expect(await viewBox(page)).toBe(released);
+
+      // Opening a card centres its node at once (no animation frames).
+      await skillNode(page, "Python").click();
+      await expect(card(page)).toBeVisible();
+      const opened = await cardGeometry(page, skillNode(page, "Python"));
+      expect(Math.abs(opened.nodeX - (opened.frame.x + opened.frame.width / 2))).toBeLessThan(4);
+      await expect(card(page)).toHaveCSS("animation-name", "none");
+      await page.keyboard.press("Escape");
+      await expect(card(page)).toHaveCount(0);
 
       const node = skillNode(page, "React");
       await page.getByRole("button", { name: "Full view" }).click();

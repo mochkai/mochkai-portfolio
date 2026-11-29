@@ -3,21 +3,28 @@ import {
   DRAG_THRESHOLD_PX,
   MAX_SCALE,
   MIN_LABEL_PX,
+  LOOSE_PAN_SHARE,
   boxViewBox,
+  cardAnchorY,
   clampView,
+  clampViewLoose,
   decayVelocity,
   easeInOutCubic,
+  fitArea,
   ensureVisible,
   fitView,
   frameToMap,
   interpolateView,
   isDrag,
+  looseBounds,
+  mapToFrame,
   panBy,
   pinchView,
   readableScale,
   sameView,
   startView,
   viewBoxFor,
+  viewWithPointAt,
   zoomAt,
   zoomLimits,
 } from "./map-view";
@@ -187,5 +194,71 @@ describe("animation helpers", () => {
   it("compares views within a rounding error", () => {
     expect(sameView({ cx: 0, cy: 0, scale: 1 }, { cx: 0.2, cy: -0.2, scale: 1.001 })).toBe(true);
     expect(sameView({ cx: 0, cy: 0, scale: 1 }, { cx: 5, cy: 0, scale: 1 })).toBe(false);
+  });
+});
+
+describe("centring a node for its card (loose clamping)", () => {
+  const bounds = { x: 0, y: 0, width: 1000, height: 600 };
+  const frame = { width: 400, height: 300 };
+  const limits = { min: 0.2, max: 2.5 };
+
+  it("grows the box by a share of the visible span on every side", () => {
+    // At scale 1 the frame shows 400 x 300 units.
+    expect(looseBounds(bounds, frame, 1)).toEqual({
+      x: -400 * LOOSE_PAN_SHARE,
+      y: -300 * LOOSE_PAN_SHARE,
+      width: 1000 + 800 * LOOSE_PAN_SHARE,
+      height: 600 + 600 * LOOSE_PAN_SHARE,
+    });
+  });
+
+  it("lets a node at the edge of the map be centred, which the plain clamp forbids", () => {
+    const corner = { cx: 0, cy: 0, scale: 1 };
+    expect(clampView(corner, bounds, limits, frame)).toMatchObject({ cx: 200, cy: 150 });
+    expect(clampViewLoose(corner, bounds, limits, frame)).toEqual(corner);
+    // Still never further than the loose box allows.
+    expect(clampViewLoose({ cx: -5000, cy: 0, scale: 1 }, bounds, limits, frame).cx).toBe(
+      -400 * LOOSE_PAN_SHARE + 200,
+    );
+  });
+
+  it("puts a map point at a frame position and maps it back", () => {
+    const view = { cx: 500, cy: 300, scale: 2 };
+    const node = { x: 640, y: 420 };
+    const next = viewWithPointAt(view, frame, node, 90);
+    expect(next.scale).toBe(2);
+    expect(mapToFrame(next, frame, node)).toEqual({ x: 200, y: 90 });
+    expect(frameToMap(next, frame, { x: 200, y: 90 })).toEqual(node);
+  });
+});
+
+describe("cardAnchorY", () => {
+  it("centres the node when its card fits below, else lifts it, never into the top band", () => {
+    expect(cardAnchorY(600, 200, 64)).toBe(300);
+    // 600 - 64 - 380 = 156: lifted so the card ends 64 px above the bottom.
+    expect(cardAnchorY(600, 380, 64)).toBe(156);
+    expect(cardAnchorY(600, 560, 64)).toBe(64);
+  });
+});
+
+describe("fitArea", () => {
+  const bounds = { x: 0, y: 0, width: 1000, height: 600 };
+
+  it("keeps the edge bands clear when the map stays readable, and less when it would not", () => {
+    // Readable at 1 px per unit: 600 px of map in a 800 px frame leaves 100 px a side.
+    expect(fitArea({ width: 1200, height: 800 }, bounds, 1, 64)).toEqual({
+      width: 1200,
+      height: 672,
+    });
+    // Only 30 px a side to spare: trim 30, not 64.
+    expect(fitArea({ width: 1200, height: 660 }, bounds, 1, 64).height).toBe(600);
+    // No room at all: the whole frame.
+    expect(fitArea({ width: 1200, height: 500 }, bounds, 1, 64).height).toBe(500);
+  });
+
+  it("feeds the start view, which fits the map into it", () => {
+    const frame = { width: 1200, height: 800 };
+    const area = fitArea(frame, bounds, 1, 64);
+    expect(startView(bounds, frame, { x: 500, y: 300 }, 1, area).scale).toBeCloseTo(672 / 600, 5);
   });
 });

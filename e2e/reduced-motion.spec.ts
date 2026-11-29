@@ -223,6 +223,14 @@ test.describe("reduced motion audit", () => {
     await node.focus();
     expect(await movingAnimations(page)).toEqual([]);
     expect(await animatedStyles(page)).toEqual([]);
+    // Opening a skill card centres the map and shows the card without any animation.
+    await page.keyboard.press("Enter");
+    const card = page.getByRole("region", { name: "Skills" }).getByRole("dialog");
+    await expect(card).toBeVisible();
+    await expect(card).toHaveCSS("animation-name", "none");
+    expect(await movingAnimations(page)).toEqual([]);
+    expect(await animatedStyles(page)).toEqual([]);
+    await page.keyboard.press("Escape");
   });
 
   test("home: the contact band CTA stays still on hover and focus", async ({ page }) => {

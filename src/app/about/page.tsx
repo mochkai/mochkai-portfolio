@@ -28,10 +28,11 @@ const SECTION_HEADING = "mb-5 font-display text-2xl font-semibold tracking-tight
  *   character stats from `getAboutStats`, the same tiles as the home scoreboard plus Guilds
  *   joined).
  * - Main column: the bio as "Backstory".
- * - Full width below: the RPG skill map (`profile.skillTree`, both layouts computed on the server
- *   by `buildSkillMap`), a pannable map of round skill nodes around a start node, where each
- *   skill shows its owner-set rank and, in the details panel, how many projects use it,
- *   linking to `/projects?tech=<name>`.
+ * - Full width below, the last section on the page: the RPG skill map (`profile.skillTree`, both
+ *   layouts computed on the server by `buildSkillMap`), a frameless, pannable map of round skill
+ *   nodes around a start node that bleeds to the full viewport width. Each skill shows its
+ *   owner-set rank and, in the card a click opens, how many projects use it, linking to
+ *   `/projects?tech=<name>`.
  *
  * Every value comes from the content data. Nothing is date-derived: no years, no ages, no
  * percentages (DESIGN.md "Content and privacy").
@@ -125,8 +126,8 @@ export default async function AboutPage() {
         <h2 id="skills-heading" className={SECTION_HEADING}>
           Skills
         </h2>
-        {/* From 1280 px, with the details panel beside it, the map bleeds into the page margins. */}
-        <div className="xl:-mx-20">
+        {/* The map bleeds to the full viewport width (the body clips the scrollbar's few px). */}
+        <div className="mx-[calc(50%-50vw)]">
           <SkillTree
             data={skillMap}
             startTitle={profile.name}
