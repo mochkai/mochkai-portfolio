@@ -8,7 +8,7 @@
 
 /** What running a command does. Plain data, so it can be passed from a Server Component. */
 export type CommandAction =
-  /** Client-side navigation to a site path (`/projects`, `/about#contact`, ...). */
+  /** Client-side navigation to a site path (`/projects`, `/contact`, ...). */
   | { type: "navigate"; href: string }
   /** Opens an external `http(s)` URL in a new tab. */
   | { type: "external"; href: string }
@@ -35,13 +35,17 @@ export interface PaletteCommand {
   action: CommandAction;
 }
 
-/** The site pages, in navigation order. "Contact" is the section at the end of About. */
+/** The site pages, in navigation order. "Contact" is the `/contact` page with the message form. */
 export const PAGE_COMMANDS: readonly { label: string; href: string; keywords: string[] }[] = [
   { label: "Home", href: "/", keywords: ["start", "title"] },
   { label: "Projects", href: "/projects", keywords: ["quests", "work"] },
   { label: "Experience", href: "/experience", keywords: ["quest log", "jobs", "career"] },
   { label: "About", href: "/about", keywords: ["skills", "character"] },
-  { label: "Contact", href: "/about#contact", keywords: ["join the party", "email", "hire"] },
+  {
+    label: "Contact",
+    href: "/contact",
+    keywords: ["join the party", "email", "hire", "message"],
+  },
 ];
 
 /** Input for {@link buildCommands}: real content from `getRepository()`, never invented. */

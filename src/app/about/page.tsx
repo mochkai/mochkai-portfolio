@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { Collectible } from "@/components/Collectible";
-import { JoinTheParty } from "@/components/JoinTheParty";
 import { PageHeader } from "@/components/PageHeader";
 import { SkillTree } from "@/components/SkillTree";
 import { Card } from "@/components/ui/Card";
@@ -16,7 +15,7 @@ import { getAboutStats, getCharacterClass } from "@/lib/stats";
 
 export const metadata: Metadata = {
   title: "About",
-  description: "Background, skills and how to get in touch.",
+  description: "Background and skills.",
 };
 
 /** Shared style for the section headings in the main column. */
@@ -33,8 +32,6 @@ const SECTION_HEADING = "mb-5 font-display text-2xl font-semibold tracking-tight
  *   by `buildSkillMap`), a pannable map of round skill nodes around a start node, where each
  *   skill shows its owner-set rank and, in the details panel, how many projects use it,
  *   linking to `/projects?tech=<name>`.
- * - Full width at the end: the "Join the party" contact section (`#contact`, the nav "Contact"
- *   destination).
  *
  * Every value comes from the content data. Nothing is date-derived: no years, no ages, no
  * percentages (DESIGN.md "Content and privacy").
@@ -137,8 +134,6 @@ export default async function AboutPage() {
           />
         </div>
       </section>
-
-      <JoinTheParty email={profile.email} socials={profile.socials} className="mt-16" />
     </>
   );
 }

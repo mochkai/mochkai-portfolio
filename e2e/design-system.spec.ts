@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
 /** Pages that must render on the dark scheme with the Arcane Tech fonts. */
-const PAGES = ["/", "/about", "/projects", "/experience"] as const;
+const PAGES = ["/", "/about", "/contact", "/projects", "/experience"] as const;
 
 /** Real markup of an interactive Card holding a primary Button, rendered from the primitives. */
 const PRIMITIVES_HTML = renderToStaticMarkup(

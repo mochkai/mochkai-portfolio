@@ -57,16 +57,58 @@ npm run docker:down   # stop and remove both
 
 Copy `.env.example` to `.env`. Values are validated with zod when the server starts. Invalid values log every problem and stop the production server with exit code 1; `next dev` keeps running and shows the error on each request. Empty values count as unset.
 
-| Name                      | Required | Default                 | When    | Description                                                                                             |
-| ------------------------- | -------- | ----------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `DATA_SOURCE`             | No       | `json`                  | Build   | Where content comes from. Only `json` is implemented. Pages are prerendered, so set it before building. |
-| `CORS_ALLOWED_ORIGINS`    | No       | empty (no cross-origin) | Runtime | Comma-separated origins allowed to call `/api` from a browser. `*` allows any origin.                   |
-| `CONTENT_API_URL`         | No       | unset                   | Runtime | Placeholder for a future remote content source. Unused by the `json` source.                            |
-| `CONTENT_API_TOKEN`       | No       | unset                   | Runtime | Placeholder for a future remote content source. Unused by the `json` source.                            |
-| `NEXT_PUBLIC_SITE_URL`    | No       | `http://localhost:3000` | Build   | Canonical site URL for metadata and Open Graph links. Inlined into the bundle.                          |
-| `NEXT_PUBLIC_CHATBOT_URL` | No       | unset                   | Build   | URL of a separate chatbot app. Reserved for a future integration; not used yet.                         |
+| Name                         | Required | Default                 | When    | Description                                                                                             |
+| ---------------------------- | -------- | ----------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `DATA_SOURCE`                | No       | `json`                  | Build   | Where content comes from. Only `json` is implemented. Pages are prerendered, so set it before building. |
+| `CORS_ALLOWED_ORIGINS`       | No       | empty (no cross-origin) | Runtime | Comma-separated origins allowed to call `/api` from a browser. `*` allows any origin.                   |
+| `CONTENT_API_URL`            | No       | unset                   | Runtime | Placeholder for a future remote content source. Unused by the `json` source.                            |
+| `CONTENT_API_TOKEN`          | No       | unset                   | Runtime | Placeholder for a future remote content source. Unused by the `json` source.                            |
+| `RESEND_API_KEY`             | No       | unset                   | Runtime | Resend API key for the `/contact` form. Server-only.                                                    |
+| `CONTACT_TO_EMAIL`           | No       | unset                   | Runtime | Inbox that receives contact messages. Server-only, never rendered.                                      |
+| `CONTACT_TRUSTED_PROXY_HOPS` | No       | `1`                     | Runtime | Proxies in front of the app that append to `X-Forwarded-For` (1 to 10). See "Contact form".             |
+| `CONTACT_FROM_EMAIL`         | No       | unset                   | Runtime | Sender on a Resend-verified domain: `contact@example.com` or `Portfolio <contact@example.com>`.         |
+| `NEXT_PUBLIC_SITE_URL`       | No       | `http://localhost:3000` | Build   | Canonical site URL for metadata and Open Graph links. Inlined into the bundle.                          |
+| `NEXT_PUBLIC_CHATBOT_URL`    | No       | unset                   | Build   | URL of a separate chatbot app. Reserved for a future integration; not used yet.                         |
 
 `CORS_ALLOWED_ORIGINS` entries must be exact origins: `*`, or something like `https://example.com` or `http://localhost:4000`, with no path and no trailing slash. Anything else is rejected at startup.
+
+## Contact form
+
+`/contact` has a message form (name, email, an optional reason, message) that a server action validates with zod (`src/lib/contact/schema.ts`, shared with the browser) and emails to you through [Resend](https://resend.com) as plain text, with `Reply-To` set to the visitor and the subject `Portfolio contact: <name>`. It works without JavaScript too.
+
+Until all three variables are set, the form sends nothing: it logs a notice naming the missing variables (never their values or the visitor's message) and tells the visitor "Messages aren't set up yet". That is the normal state for local development and CI.
+
+To turn it on:
+
+1. Create a Resend account and add your domain under **Domains**. Add the DNS records Resend shows (SPF and DKIM; DMARC recommended) at your DNS provider and wait until the domain is **Verified**.
+2. Under **API Keys**, create a key with **Sending access**, limited to that domain if you like.
+3. Set the variables where the server runs (`.env` locally, or the host's environment settings). They are read at runtime, so no rebuild is needed; restart the server.
+
+   ```bash
+   RESEND_API_KEY=re_xxxxxxxx
+   CONTACT_TO_EMAIL=you@your-inbox.com
+   CONTACT_FROM_EMAIL="Portfolio <contact@your-verified-domain.com>"
+   ```
+
+4. Send yourself a test message from `/contact` and check that replying goes to the visitor's address.
+
+Never prefix these with `NEXT_PUBLIC_`: the recipient address and the API key must stay on the server.
+
+Spam protection:
+
+- A hidden honeypot field. A filled one gets a fake "sent" and nothing is sent.
+- Rate limits (`src/lib/contact/limiter.ts`): 5 send attempts per IP per 10 minutes with a token, 2 per IP per 10 minutes without one, and 20 sends per hour in total across every visitor, which protects your inbox and your Resend quota.
+- A signed form token for the time between the form appearing and being submitted (`src/lib/contact/form-token.ts`). With JavaScript, the form asks the server for a token after it loads: the time plus an HMAC-SHA256 signature, keyed by a value derived from `RESEND_API_KEY` (no extra secret to set). A submit sooner than 3 seconds is refused. If a token is older than 2 hours or fails verification, nothing is sent, the visitor's text is kept, and the form fetches a fresh token so they can simply send again.
+
+Be clear about what the timing check does: it only stops fast bots that run JavaScript. A submission without a token is allowed by design, because that is what a visitor without JavaScript sends, so a bot can skip the check by leaving the token out; those submissions get the stricter no-token per-IP limit instead. The honeypot, the per-IP limits and the global cap do the real work.
+
+The global cap is a trade-off: it is shared by everyone, so a determined attacker spreading requests over many IPs can use up the 20 sends of an hour. Real visitors then see the honest "Too many messages have been sent recently… try again later" message (never a fake success), and the email address and links in "Reach me directly" keep working. Raise the limit in `limiter.ts`, or move the limits to a shared store, if that ever becomes a problem.
+
+The rate limits live in the server process's memory: they reset on restart and are not shared between instances, so on serverless or multi-instance hosting each instance has its own budget. Use a shared store such as Redis if that ever matters.
+
+The client IP comes from `X-Forwarded-For`, so **the site must run behind a proxy or platform that sets that header** (Vercel does; so do nginx, Caddy and Coolify's Traefik when configured to). Each proxy appends the address it received the request from, so only the right-hand entries can be trusted. The limit uses the entry `CONTACT_TRUSTED_PROXY_HOPS` from the right: keep the default `1` for Vercel or a single reverse proxy, and use `2` if a CDN sits in front of your reverse proxy, and so on. Without the header it falls back to `X-Real-IP`, then to one shared "unknown" budget.
+
+`/contact` is deliberately fully static (no request-time parts). In Next 16.4, a no-JavaScript form post to a partially prerendered page answers with a blank document, so the timing token is fetched by the browser instead of being streamed into the page.
 
 ## Content and data layer
 
@@ -144,11 +186,12 @@ Every response, including pages and static files, also sends `X-Content-Type-Opt
 
 ```
 src/
-  app/          Pages (/, /about, /projects, /projects/[slug], /experience) and /api routes
+  app/          Pages (/, /about, /contact, /projects, /projects/[slug], /experience) and /api routes
   components/   UI components
   data/         JSON content (profile, projects, experience)
   lib/
     config/     Validated environment variables (server and public)
+    contact/    Contact form schema, spam checks, rate limiter and Resend sender
     data/       Repository interface and implementations
     http/       API helpers: JSON responses, CORS, error wrapper
     schemas/    zod schemas for the content

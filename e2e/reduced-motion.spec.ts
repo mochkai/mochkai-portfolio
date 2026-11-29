@@ -9,7 +9,14 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 /** Static routes; the project detail page is added from the API. */
-const STATIC_PATHS = ["/", "/projects", "/experience", "/about", "/this-page-does-not-exist"];
+const STATIC_PATHS = [
+  "/",
+  "/projects",
+  "/experience",
+  "/about",
+  "/contact",
+  "/this-page-does-not-exist",
+];
 
 /**
  * The longest duration the reduced-motion baseline leaves (0.01 ms), in milliseconds, plus a
@@ -207,9 +214,7 @@ test.describe("reduced motion audit", () => {
     expect(await animatedStyles(page)).toEqual([]);
   });
 
-  test("about: the skill map and the contact CTA stay still on hover and focus", async ({
-    page,
-  }) => {
+  test("about: the skill map stays still on hover and focus", async ({ page }) => {
     await page.goto("/about");
     // Tracing a skill path lights it without any animation or transition (no flowing dash).
     const node = page.getByTestId("skill-node").first();
@@ -218,9 +223,13 @@ test.describe("reduced motion audit", () => {
     await node.focus();
     expect(await movingAnimations(page)).toEqual([]);
     expect(await animatedStyles(page)).toEqual([]);
+  });
+
+  test("home: the contact band CTA stays still on hover and focus", async ({ page }) => {
+    await page.goto("/");
     const cta = page
       .getByRole("region", { name: "Join the party" })
-      .getByRole("link", { name: "Email me" });
+      .getByRole("link", { name: "Send a message" });
     await cta.scrollIntoViewIfNeeded();
     await cta.hover();
     await expect(cta).toHaveCSS("animation-name", "none");

@@ -17,8 +17,8 @@ export interface NavLinksProps {
 
 /**
  * Returns true when `pathname` is `href` or a page nested under it. A link to a section of a
- * page (`/about#contact`) is never current: the page's own item (`/about`) already is, and only
- * one item may carry `aria-current`.
+ * page (`/page#section`) is never current: the page's own item already is, and only one item
+ * may carry `aria-current`.
  */
 function isActive(pathname: string, href: string): boolean {
   if (href.includes("#")) return false;
