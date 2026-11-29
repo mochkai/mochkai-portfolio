@@ -4,15 +4,12 @@ import { CollectibleCounter } from "./CollectibleCounter";
 import { CommandPaletteButton } from "./CommandPaletteButton";
 import { NavLinks, type NavItem } from "./NavLinks";
 
-/**
- * The primary destinations. "Contact" is the "Join the party" section at the end of the About
- * page (`/about#contact`), so it works from every page; it is never marked as the current page.
- */
+/** The primary destinations. "Contact" is the `/contact` page ("Join the party"). */
 const NAV_ITEMS: readonly NavItem[] = [
   { href: "/projects", label: "Projects" },
   { href: "/experience", label: "Experience" },
   { href: "/about", label: "About" },
-  { href: "/about#contact", label: "Contact" },
+  { href: "/contact", label: "Contact" },
 ];
 
 /** Props for {@link SiteHeader}. */

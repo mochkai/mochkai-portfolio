@@ -97,7 +97,11 @@ describe("HomePage", () => {
     render(await HomePage());
     const band = screen.getByRole("region", { name: "Join the party" });
     expect(band).toHaveAttribute("id", "contact-band");
-    expect(document.getElementById("contact")).toBeNull();
+    expect(document.getElementById("contact-direct")).toBeNull();
+    expect(within(band).getByRole("link", { name: "Send a message" })).toHaveAttribute(
+      "href",
+      "/contact",
+    );
     expect(within(band).getByRole("link", { name: "Email me" })).toHaveAttribute(
       "href",
       `mailto:${profileData.email}`,
@@ -359,7 +363,7 @@ describe("ExperiencePage", () => {
 });
 
 describe("AboutPage", () => {
-  it("renders skills and contact links", async () => {
+  it("renders the skills and no longer has a contact section", async () => {
     render(await AboutPage());
     expect(screen.getByRole("heading", { level: 1, name: "About" })).toBeInTheDocument();
     for (const branch of profileData.skillTree) {
@@ -367,22 +371,13 @@ describe("AboutPage", () => {
         screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(branch.name)} branch,`) }),
       ).toBeInTheDocument();
     }
-    const contact = screen.getByRole("region", { name: "Join the party" });
-    expect(contact).toHaveAttribute("id", "contact");
-    expect(within(contact).getByRole("link", { name: "Email me" })).toHaveAttribute(
-      "href",
-      `mailto:${profileData.email}`,
-    );
-    for (const social of profileData.socials) {
-      expect(
-        within(contact).getByRole("link", {
-          name: new RegExp(`^${social.label}\\b.*opens in a new tab`),
-        }),
-      ).toHaveAttribute("href", social.url);
-    }
+    // Contact moved to /contact (#32).
+    expect(screen.queryByRole("region", { name: "Join the party" })).toBeNull();
+    expect(document.getElementById("contact")).toBeNull();
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
   });
 
-  it("is a character sheet: one h1, then identity, contact, backstory and skills", async () => {
+  it("is a character sheet: one h1, then identity, backstory and skills", async () => {
     render(await AboutPage());
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByText("Character sheet")).toHaveClass("font-mono");
@@ -391,7 +386,7 @@ describe("AboutPage", () => {
         .getAllByRole("heading", { level: 2 })
         .map((h) => h.textContent)
         .sort(),
-    ).toEqual(["Backstory", "Join the party", "Skills", profileData.name].sort());
+    ).toEqual(["Backstory", "Skills", profileData.name].sort());
     const identity = screen.getByRole("region", { name: profileData.name });
     expect(within(identity).getByRole("img")).toHaveAttribute(
       "alt",

@@ -5,7 +5,14 @@ test.describe("HUD frame layout", () => {
   for (const width of [375, 768, 1280]) {
     test(`no horizontal scroll at ${width} px on any main page`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
-      for (const path of ["/", "/projects", "/projects/project-one", "/experience", "/about"]) {
+      for (const path of [
+        "/",
+        "/projects",
+        "/projects/project-one",
+        "/experience",
+        "/about",
+        "/contact",
+      ]) {
         await page.goto(path);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

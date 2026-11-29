@@ -25,6 +25,9 @@
   --accent: var(--neon);
   --accent-foreground: var(--background);
   --accent-soft: #0b2440;
+
+  /* Form errors (#32): error text and the border of an invalid field. 8.40:1 on surface. */
+  --danger: #ff8f8f;
 }
 
 @theme inline {
@@ -40,6 +43,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
 
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-display-face), var(--font-body), ui-sans-serif, sans-serif;

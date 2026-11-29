@@ -16,15 +16,15 @@ The colors come from the mochkai logo (`public/images/logo.svg`): blues `#0071bc
 
 ### Journey structure
 
-| Page       | Framing                                                                        |
-| ---------- | ------------------------------------------------------------------------------ |
-| Home       | Title screen                                                                   |
-| About      | Character sheet                                                                |
-| Experience | Quest log                                                                      |
-| Projects   | Completed quests                                                               |
-| Contact    | "Join the party" (`#contact` section at the end of About, plus a band on Home) |
+| Page       | Framing                                                     |
+| ---------- | ----------------------------------------------------------- |
+| Home       | Title screen                                                |
+| About      | Character sheet                                             |
+| Experience | Quest log                                                   |
+| Projects   | Completed quests                                            |
+| Contact    | "Join the party" (the `/contact` page, plus a band on Home) |
 
-Navigation is a HUD-style bar (Projects, Experience, About, Contact; Contact links to `/about#contact` and is never marked as the current page); the world-map node markers and dashed paths between links appear from `lg` up. A "Fast travel" button at the end of the bar (a magnifier, with a `Ctrl K` / `⌘ K` chip from `lg`) opens the Ctrl+K / Cmd+K command palette for jumping to any page, project or contact action. A thin scroll "boost meter" shows reading progress. The framing shows in labels and layout, not in renamed content: an Experience entry still says "Senior Developer, Company", not "Level 40 Wizard".
+Navigation is a HUD-style bar (Projects, Experience, About, Contact; Contact links to `/contact`); the world-map node markers and dashed paths between links appear from `lg` up. A "Fast travel" button at the end of the bar (a magnifier, with a `Ctrl K` / `⌘ K` chip from `lg`) opens the Ctrl+K / Cmd+K command palette for jumping to any page, project or contact action. A thin scroll "boost meter" shows reading progress. The framing shows in labels and layout, not in renamed content: an Experience entry still says "Senior Developer, Company", not "Level 40 Wizard".
 
 ### Content and privacy
 
@@ -71,6 +71,7 @@ One dark scheme, no light mode and no theme toggle. `color-scheme: dark` is set 
 | `accent`            | = `neon`       | Legacy name kept for existing components (links, solid buttons).                         |
 | `accent-foreground` | = `background` | Text on a solid `accent` fill.                                                           |
 | `accent-soft`       | `#0b2440`      | Tinted blue panel fill.                                                                  |
+| `danger`            | `#ff8f8f`      | Form error text and the border of an invalid field. Always paired with a text message.   |
 
 Measured WCAG 2.2 contrast ratios (AA: 4.5:1 body text, 3:1 large text and UI parts):
 
@@ -82,6 +83,7 @@ Measured WCAG 2.2 contrast ratios (AA: 4.5:1 body text, 3:1 large text and UI pa
 | `glow`                          | 10.87           | 10.07        | 9.31                | 8.56             |
 | `brand` (large text / UI only)  | 3.88            | 3.59         | 3.32                | 3.05             |
 | `line` (decorative, no minimum) | 1.47            | 1.37         | 1.26                | 1.16             |
+| `danger`                        | 9.08            | 8.40         | 7.77                | 7.14             |
 
 Other pairs in use:
 
@@ -89,6 +91,7 @@ Other pairs in use:
 - `foreground` on `brand` fill: 4.71.
 - Primary button, `foreground` on `neon` at 15% over `background` / `surface`: 15.00 / 13.40; at 25% (hover): 12.26 / 10.90.
 - Secondary button hover, `glow` on `neon` at 10% over `background` / `surface`: 9.69 / 8.69.
+- Form control border, `muted` at 70% against the `background` well / the `surface` panel: 4.20 / 4.06.
 
 Do not use `brand` for small text: it fails 4.5:1 on every background.
 
@@ -124,6 +127,8 @@ In `src/components/ui/`, server components, each with a co-located test. Build p
 | `Label`                 | Small uppercase mono HUD label (`Player 1`, `Quest 02`). Write normal case, the uppercase is CSS. `rune` adds a decorative diamond. Not a form label.                                                                                                                 |
 | `StatTile` / `StatGrid` | Scoreboard values: `StatGrid` is a labelled `<dl>`, each `StatTile` a `dt` (mono label) and `dd` (large glowing value). Values come from content data.                                                                                                                |
 
+Form controls (inputs, selects, textareas) use `fieldControlClasses(invalid)` from `src/components/ui/fieldStyles.ts`: a dark `background` well, a `muted/70` border (`danger` when invalid), 44 px minimum height and a neon border on focus. Every control has a visible `<label>`; hints and errors are linked with `aria-describedby`. `ContactFormField` in `src/components/` lays out one labelled field.
+
 Button variants: `primary` is the glowing blue CTA, one per view; `secondary` is outlined for alternatives; `ghost` is text-only for low-emphasis actions. Join class names with `cx()` from `src/lib/cx.ts`.
 
 ## Development
@@ -144,12 +149,13 @@ This Next.js version has breaking changes from what you may remember. Read the r
 
 ### Project structure
 
-- `src/app/`: pages (`/`, `/about`, `/projects`, `/projects/[slug]`, `/experience`), `error.tsx`, `global-error.tsx`, `not-found.tsx`, and API routes under `api/`.
+- `src/app/`: pages (`/`, `/about`, `/contact` with its server action in `actions.ts`, `/projects`, `/projects/[slug]`, `/experience`), `error.tsx`, `global-error.tsx`, `not-found.tsx`, and API routes under `api/`.
 - `src/components/`: UI components. Co-locate the component's `*.test.tsx`. Base primitives (`Card`, `Button`, `ButtonLink`, `Tag`, `Label`, `StatTile`, `StatGrid`) live in `src/components/ui/`.
 - `src/data/`: JSON content (`profile.json`, `projects.json`, `experience.json`).
 - `src/lib/schemas/`: zod schemas that validate the content and URLs.
 - `src/lib/data/`: `PortfolioRepository` interface and the JSON implementation. Pages and routes call `getRepository()`, never read JSON directly.
 - `src/lib/config/`: validated environment (`server.ts` is `server-only`, `public.ts` is for `NEXT_PUBLIC_*`).
+- `src/lib/contact/`: the contact form (#32). `schema.ts` (the zod schema, limits and form state, shared by the browser and the server), `spam.ts` (honeypot check), `form-token.ts` (`server-only`, the signed time-to-submit token), `rate-limit.ts` (in-memory per-IP limiter), `email.ts` (the plain-text email), and the `server-only` `submit.ts` (the action's logic), `resend-sender.ts` and `limiter.ts` (per-IP, no-token and global limits). `/contact` stays fully static so the form works without JavaScript.
 - `src/lib/http/`: API helpers (JSON responses, CORS, error wrapper).
 - `src/lib/routing/`, `src/lib/images.ts`, `src/lib/format.ts`, `src/lib/cx.ts`, `src/lib/stats.ts`: shared helpers. `src/lib/projects.ts` and `src/lib/experience.ts`: the redaction helpers every project and experience output goes through. `src/lib/skills.ts`: skill ranks, "Used in N quests" counts and the `/projects?tech=` matching. `src/lib/skill-tree.ts`: the About skill map's validation (`findSkillTreeIssues`), derivation and both layouts (`buildSkillMap`, `layoutConstellation`, `layoutWorldTree`) and path highlighting helpers; `src/lib/map-view.ts` (its pan and zoom maths, used by `useMapViewport`), `src/lib/skill-map-layout.ts` (the remembered layout, read with `useSkillMapLayout`) and `src/lib/skill-icons.ts` (the inlined Simple Icons and Lucide icons); the `skillTree` data format is documented in the README. `src/lib/names.ts`: `toNameKey`, the trimmed, lowercased comparison key for technology, skill and company names. `src/lib/hooks/`: client hooks (`usePrefersReducedMotion`, `useMediaQuery`, `FINE_POINTER_QUERY`). `src/lib/arcane-field.ts` and `src/lib/parallax.ts`: the backdrop and parallax geometry and frame loops. `src/lib/collectibles.ts` (the hidden rune shards: id, page, hint) and `src/lib/collectible-progress.ts` (their SSR-safe `localStorage` progress store, read with `useCollectibleProgress`). `src/lib/konami.ts` (the secret-input key-sequence matcher and listener guards for the `EasterEggs` component) and `src/lib/overdrive.ts` (the short "overdrive" effect store, read with `useOverdrive`). `src/lib/command-palette.ts` (the Ctrl+K palette's commands, built on the server from the repository, its filter, shortcut and key handling, and the `paletteStore` shared by `CommandPalette` and the header's `CommandPaletteButton`).
 - `src/proxy.ts`: runs for `/projects/:slug` only and answers unknown slugs with a real 404.
@@ -182,7 +188,7 @@ Every change must pass these before a PR is opened:
 
 - Environment variables are validated with zod at startup. Empty values count as unset.
 - Build-time variables (inlined or baked into the build): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CHATBOT_URL`, `DATA_SOURCE`. Changing them requires a rebuild.
-- Runtime variables: `CORS_ALLOWED_ORIGINS`, `CONTENT_API_URL`, `CONTENT_API_TOKEN`.
+- Runtime variables: `CORS_ALLOWED_ORIGINS`, `CONTENT_API_URL`, `CONTENT_API_TOKEN`, and the contact form's `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `CONTACT_TRUSTED_PROXY_HOPS` (server-only; the recipient address never reaches the client).
 - The full list with defaults is in `.env.example` and the README.
 - `.env*` is git-ignored. Only `.env.example` is committed. Never commit secrets.
 

@@ -190,7 +190,7 @@ describe("SiteHeader", () => {
       ["Projects", "/projects"],
       ["Experience", "/experience"],
       ["About", "/about"],
-      ["Contact", "/about#contact"],
+      ["Contact", "/contact"],
     ]);
     expect(within(nav).getByRole("link", { name: "Experience" })).toHaveAttribute(
       "aria-current",
@@ -198,7 +198,7 @@ describe("SiteHeader", () => {
     );
   });
 
-  it("keeps About as the only current item on /about; Contact is never current", () => {
+  it("keeps About as the only current item on /about; Contact is not current there", () => {
     pathname.current = "/about";
     render(<SiteHeader name="Ada Fixture" />);
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -207,6 +207,17 @@ describe("SiteHeader", () => {
       "page",
     );
     expect(within(nav).getByRole("link", { name: "Contact" })).not.toHaveAttribute("aria-current");
+    expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
+  it("marks Contact as the one current item on /contact", () => {
+    pathname.current = "/contact";
+    render(<SiteHeader name="Ada Fixture" />);
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Contact" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 

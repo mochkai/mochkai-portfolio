@@ -102,14 +102,15 @@ test.describe("Command palette", () => {
     expect(landedInside).toBeGreaterThanOrEqual(presses / 2);
   });
 
-  test("the Contact command goes to the contact section", async ({ page }) => {
+  test("the Contact command goes to the contact page", async ({ page }) => {
     await gotoHydrated(page);
     await page.keyboard.press("Control+k");
     await combobox(page).fill("contact");
     await palette(page)
       .getByRole("option", { name: /^Contact/ })
       .click();
-    await expect(page).toHaveURL(/\/about#contact$/);
+    await expect(page).toHaveURL(/\/contact$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
   });
 
   test("Ctrl+K inside another input does not open it", async ({ page }) => {

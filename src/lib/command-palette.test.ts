@@ -49,7 +49,7 @@ describe("buildCommands", () => {
       ["Pages", "Projects", { type: "navigate", href: "/projects" }],
       ["Pages", "Experience", { type: "navigate", href: "/experience" }],
       ["Pages", "About", { type: "navigate", href: "/about" }],
-      ["Pages", "Contact", { type: "navigate", href: "/about#contact" }],
+      ["Pages", "Contact", { type: "navigate", href: "/contact" }],
       ["Projects", "Project One", { type: "navigate", href: "/projects/project-one" }],
       ["Projects", "Project Two", { type: "navigate", href: "/projects/project-two" }],
       ["Contact", "Copy email address", { type: "copy", text: "you@example.com" }],

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseServerConfig } from "./server";
+import { getContactMailConfig, isValidSender, parseServerConfig } from "./server";
 
 describe("parseServerConfig", () => {
   it("applies defaults for an empty environment", () => {
     expect(parseServerConfig({})).toEqual({
       DATA_SOURCE: "json",
       CORS_ALLOWED_ORIGINS: [],
+      CONTACT_TRUSTED_PROXY_HOPS: 1,
     });
   });
 
@@ -19,6 +20,7 @@ describe("parseServerConfig", () => {
     expect(config).toEqual({
       DATA_SOURCE: "json",
       CORS_ALLOWED_ORIGINS: [],
+      CONTACT_TRUSTED_PROXY_HOPS: 1,
     });
   });
 
@@ -76,6 +78,72 @@ describe("parseServerConfig", () => {
     }
     expect(message).toContain("DATA_SOURCE");
     expect(message).toContain("CONTENT_API_URL");
+  });
+});
+
+describe("contact mail config", () => {
+  it("leaves the contact variables unset by default and reports all three as missing", () => {
+    const config = parseServerConfig({ RESEND_API_KEY: "", CONTACT_TO_EMAIL: "" });
+    expect(config).not.toHaveProperty("RESEND_API_KEY");
+    expect(getContactMailConfig(config)).toEqual({
+      configured: false,
+      missing: ["RESEND_API_KEY", "CONTACT_TO_EMAIL", "CONTACT_FROM_EMAIL"],
+    });
+  });
+
+  it("reports only the missing names, never the values that are set", () => {
+    const result = getContactMailConfig(parseServerConfig({ RESEND_API_KEY: "re_secret" }));
+    expect(result).toEqual({
+      configured: false,
+      missing: ["CONTACT_TO_EMAIL", "CONTACT_FROM_EMAIL"],
+    });
+    expect(JSON.stringify(result)).not.toContain("re_secret");
+  });
+
+  it("is configured when all three are set", () => {
+    const config = parseServerConfig({
+      RESEND_API_KEY: "re_secret",
+      CONTACT_TO_EMAIL: "owner@example.com",
+      CONTACT_FROM_EMAIL: "Portfolio <hello@example.com>",
+    });
+    expect(getContactMailConfig(config)).toEqual({
+      configured: true,
+      apiKey: "re_secret",
+      to: "owner@example.com",
+      from: "Portfolio <hello@example.com>",
+    });
+  });
+
+  it.each([
+    ["CONTACT_TO_EMAIL", "not-an-email"],
+    ["CONTACT_FROM_EMAIL", "Portfolio <nope>"],
+    ["CONTACT_FROM_EMAIL", "two words"],
+  ])("throws a readable error naming %s=%s", (key, value) => {
+    expect(() => parseServerConfig({ [key]: value })).toThrow(
+      new RegExp(`Invalid server environment variables[\\s\\S]*${key}`),
+    );
+  });
+
+  it("reads CONTACT_TRUSTED_PROXY_HOPS as a whole number from 1 to 10", () => {
+    expect(parseServerConfig({ CONTACT_TRUSTED_PROXY_HOPS: "2" }).CONTACT_TRUSTED_PROXY_HOPS).toBe(
+      2,
+    );
+    for (const bad of ["0", "11", "1.5", "two"]) {
+      expect(() => parseServerConfig({ CONTACT_TRUSTED_PROXY_HOPS: bad }), bad).toThrow(
+        /CONTACT_TRUSTED_PROXY_HOPS/,
+      );
+    }
+  });
+
+  it.each([
+    ["hello@example.com", true],
+    ["Portfolio <hello@example.com>", true],
+    ["<hello@example.com>", true],
+    ["Portfolio hello@example.com", false],
+    ["Portfolio <hello@example.com", false],
+    ["", false],
+  ])("isValidSender(%j) is %s", (value, expected) => {
+    expect(isValidSender(value)).toBe(expected);
   });
 });
 
