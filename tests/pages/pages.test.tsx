@@ -489,14 +489,14 @@ describe("AboutPage", () => {
     }
   });
 
-  it("shows a skill's quest usage in the details panel, linked when used", async () => {
+  it("shows a skill's quest usage in its card, linked when used", async () => {
     render(await AboutPage());
     const skills = profileData.skillTree.flatMap((branch) => branch.skills);
     for (const skill of skills) {
       fireEvent.click(
         screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(skill.name)},`) }),
       );
-      const details = screen.getByTestId("skill-details");
+      const details = screen.getByRole("dialog", { name: skill.name });
       const count = projectsUsing(skill.name).length;
       if (count > 0) {
         const label = `Used in ${count} ${count === 1 ? "quest" : "quests"}`;
@@ -505,12 +505,8 @@ describe("AboutPage", () => {
         ).toHaveAttribute("href", `/projects?tech=${encodeURIComponent(skill.name)}`);
       } else {
         expect(within(details).queryByRole("link")).not.toBeInTheDocument();
-        // The visible quest line; the sr-only live status repeats it for screen readers.
         expect(within(details).getByText("No quests yet", { selector: "span" })).toBeVisible();
       }
-      expect(screen.getByTestId("skill-details-status")).toHaveTextContent(
-        count > 0 ? `Used in ${count} ${count === 1 ? "quest" : "quests"}` : "No quests yet",
-      );
     }
   });
 

@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { Card } from "@/components/ui/Card";
+import type { Ref } from "react";
+import { CARD_PANEL } from "@/components/ui/Card";
+import { cx } from "@/lib/cx";
 import { joinNames, type SkillMapBranch, type SkillMapSkill } from "@/lib/skill-tree";
 import { questUsageLabel, rankLabel, techFilterHref } from "@/lib/skills";
 import { SkillDetailsChip } from "./SkillDetailsChip";
@@ -8,7 +10,7 @@ import { SkillIcon } from "./SkillIcon";
 import { SkillMapLogo } from "./SkillMapLogo";
 import { SkillRankPips } from "./SkillRankPips";
 
-/** What the details panel shows: the start node, a hub or a skill. */
+/** What the skill card shows: the start node, a hub or a skill. */
 export type SkillMapSelection =
   | { kind: "start"; branches: readonly SkillMapBranch[] }
   | { kind: "hub"; branch: SkillMapBranch; skills: readonly SkillMapSkill[] }
@@ -22,31 +24,42 @@ export type SkillMapSelection =
 
 /** Props for {@link SkillDetails}. */
 export interface SkillDetailsProps {
-  /** Element id, referenced by each node's `aria-controls`. */
+  /** Element id, referenced by the open node's `aria-controls`. */
   id: string;
-  /** The selected node, or `null` before anything is selected. */
-  selection: SkillMapSelection | null;
+  /** The node the card describes. */
+  selection: SkillMapSelection;
   /** Heading for the start node (the owner's name). */
   startTitle: string;
   /** Line under the start node's heading (the character class). */
   startSubtitle: string;
-  /** Selects a node from a chip and pans the map to it. */
+  /** Opens the card for another node (an Unlocks, skill or branch chip). */
   onNavigate: (nodeId: string) => void;
+  /** Closes the card (the X button; Escape is handled by the map). */
+  onClose: () => void;
+  /**
+   * Where the card sits in the map frame: its top centre, in CSS px, or `null` before the
+   * frame is measured (it then sits in the middle).
+   */
+  position: { x: number; y: number } | null;
+  /** The most the card may grow, in CSS px, before its content scrolls. */
+  maxHeight: number;
+  /** The card element, for focus and measuring its height. */
+  ref?: Ref<HTMLDivElement>;
 }
 
 /**
- * The skill map's details panel, beside the map on desktop and below it on phones:
+ * The skill card: a non-modal dialog (`role="dialog"`, named by its heading) that pops up in
+ * the map frame directly below the clicked node, its top edge across the lower half of the
+ * node's icon, and follows the node while the map moves. It shows:
  *
  * - a skill: its icon, branch, name, rank (pips plus label), "Builds on ..." (or the first
- *   skill of its branch), "Unlocks ..." chips that select that skill and pan the map to it, and
- *   "Used in N quests", which links to `/projects?tech=<name>` when N > 0;
+ *   skill of its branch), "Unlocks ..." chips that open that skill's card, and "Used in N
+ *   quests", which links to `/projects?tech=<name>` when N > 0;
  * - a hub: the branch's skill count and a chip per skill;
  * - the start node: the owner's name and class and a chip per branch.
  *
- * The panel itself is not a live region: the focused node's name already reads the name, rank
- * and prerequisites. Only a skill's quest line, the one fact the node name lacks, goes to a
- * small polite live region, which is always rendered so screen readers register it before it
- * changes.
+ * A labelled X button closes it (Escape is handled by `SkillTree`, for the whole page). The card powers up (opacity and glow, no movement)
+ * under `motion-safe:` only.
  */
 export function SkillDetails({
   id,
@@ -54,29 +67,44 @@ export function SkillDetails({
   startTitle,
   startSubtitle,
   onNavigate,
+  onClose,
+  position,
+  maxHeight,
+  ref,
 }: SkillDetailsProps) {
+  const headingId = `${id}-heading`;
   return (
-    <Card
-      as="div"
+    <div
+      ref={ref}
       id={id}
+      role="dialog"
+      aria-labelledby={headingId}
+      tabIndex={-1}
       data-testid="skill-details"
-      className="flex flex-col gap-4 bg-radial-[at_15%_0%] from-accent-soft to-surface to-70% px-5 py-5 sm:px-6"
-    >
-      {selection === null && (
-        <>
-          <p className="font-mono text-xs tracking-[0.2em] text-neon uppercase">Skill details</p>
-          <p className="max-w-prose text-sm text-muted">
-            Hover, tap or focus a skill to light its path back to the start and see the quests that
-            use it. Drag to explore the map. With a keyboard, the arrow keys move between nodes and
-            + and − zoom.
-          </p>
-        </>
+      style={{ left: position?.x ?? "50%", top: position?.y ?? "50%", maxHeight }}
+      className={cx(
+        CARD_PANEL,
+        "absolute z-20 flex w-[min(20rem,90vw)] -translate-x-1/2 flex-col gap-4 overflow-y-auto",
+        "bg-radial-[at_15%_0%] from-accent-soft to-surface to-70% px-5 pt-4 pb-5 shadow-glow-lg",
+        "outline-none focus-visible:border-neon motion-safe:animate-palette-in",
       )}
+    >
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-lg text-muted hover:bg-neon/10 hover:text-foreground motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out"
+      >
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none">
+          <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth={1.6} />
+        </svg>
+      </button>
 
-      {selection?.kind === "start" && (
+      {selection.kind === "start" && (
         <>
           <SkillDetailsHeading
             badge={<SkillMapLogo className="size-11" />}
+            id={headingId}
             label="Start node"
             name={startTitle}
           />
@@ -95,10 +123,11 @@ export function SkillDetails({
         </>
       )}
 
-      {selection?.kind === "hub" && (
+      {selection.kind === "hub" && (
         <>
           <SkillDetailsHeading
             badge={<SkillIcon name={selection.branch.iconName} className="size-6" />}
+            id={headingId}
             label="Branch"
             name={selection.branch.name}
           />
@@ -122,10 +151,11 @@ export function SkillDetails({
         </>
       )}
 
-      {selection?.kind === "skill" && (
+      {selection.kind === "skill" && (
         <>
           <SkillDetailsHeading
             badge={<SkillIcon name={selection.skill.iconName} className="size-6" />}
+            id={headingId}
             label={selection.branch.name}
             name={selection.skill.name}
           />
@@ -184,10 +214,6 @@ export function SkillDetails({
           </p>
         </>
       )}
-
-      <p aria-live="polite" data-testid="skill-details-status" className="sr-only">
-        {selection?.kind === "skill" ? questUsageLabel(selection.skill.questCount) : ""}
-      </p>
-    </Card>
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LAYOUT_STORAGE_KEY, layoutStore } from "@/lib/skill-map-layout";
 import { buildSkillMap, type SkillTreeBranchInput } from "@/lib/skill-tree";
+import { isEscapeClaimed } from "@/lib/toast-focus";
 import { makeProject } from "../../tests/fixtures";
 import { SkillTree } from "./SkillTree";
 
@@ -180,75 +181,307 @@ describe("SkillTree", () => {
       expect(localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe("constellation");
     });
 
-    it("keeps the selection across a layout switch", async () => {
+    it("closes an open card when the layout is switched (a click outside the card)", async () => {
       mockBrowser();
       const user = userEvent.setup();
       render(<Map />);
       await user.click(node("React"));
+      expect(screen.getByRole("dialog", { name: "React" })).toBeVisible();
       await user.click(screen.getByRole("button", { name: "World tree" }));
-      expect(node("React")).toHaveAttribute("data-selected", "true");
-      expect(screen.getByTestId("skill-details")).toHaveTextContent("React");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(node("React")).toHaveAttribute("data-selected", "false");
     });
   });
 
-  describe("selection and the details panel", () => {
-    it("invites a selection, then shows rank, what it builds on, unlocks and quests", async () => {
+  describe("the skill card", () => {
+    /** The open card. */
+    function card() {
+      return screen.getByRole("dialog");
+    }
+
+    it("opens only on a click: rank, what it builds on, unlocks and quests", async () => {
+      mockBrowser();
       const user = userEvent.setup();
       render(<Map />);
-      const details = screen.getByTestId("skill-details");
-      expect(details).toHaveTextContent(/Hover, tap or focus a skill/);
-      expect(details).not.toHaveAttribute("aria-live");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      // Hover previews the path but never opens a card.
+      fireEvent.pointerEnter(node("TypeScript"), { pointerType: "mouse" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(node("TypeScript")).toHaveAttribute("aria-haspopup", "dialog");
+      expect(node("TypeScript")).toHaveAttribute("aria-expanded", "false");
 
       await user.click(node("TypeScript"));
+      const details = screen.getByRole("dialog", { name: "TypeScript" });
       expect(node("TypeScript")).toHaveAttribute("data-selected", "true");
-      expect(node("TypeScript")).toHaveFocus();
-      expect(within(details).getByRole("heading", { level: 3 })).toHaveTextContent("TypeScript");
+      expect(node("TypeScript")).toHaveAttribute("aria-expanded", "true");
+      expect(node("TypeScript")).toHaveAttribute("aria-controls", details.id);
+      expect(details).toHaveFocus();
+      expect(details).not.toHaveAttribute("aria-modal");
       expect(details).toHaveTextContent("Mastered");
       expect(details).toHaveTextContent("First skill in the Front end branch");
       const unlocks = within(details).getByRole("list", { name: "Unlocked by TypeScript" });
       expect(within(unlocks).getByRole("button", { name: "React" })).toBeVisible();
       expect(details).toHaveTextContent("No quests yet");
       expect(within(details).queryByRole("link")).toBeNull();
+      expect(screen.queryByTestId("skill-details-status")).toBeNull();
+      expect(document.querySelector("[aria-live]")).toBeNull();
 
+      // Another skill swaps the card.
       await user.click(node("React"));
-      expect(details).toHaveTextContent("Builds on TypeScript");
-      const link = within(details).getByRole("link", { name: "Used in 2 quests (React)" });
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      expect(card()).toHaveAccessibleName("React");
+      expect(card()).toHaveTextContent("Builds on TypeScript");
+      expect(node("TypeScript")).toHaveAttribute("data-selected", "false");
+      const link = within(card()).getByRole("link", { name: "Used in 2 quests (React)" });
       expect(link).toHaveAttribute("href", "/projects?tech=React");
-      expect(screen.getByTestId("skill-details-status")).toHaveAttribute("aria-live", "polite");
-      expect(screen.getByTestId("skill-details-status")).toHaveTextContent("Used in 2 quests");
     });
 
-    it("selects and focuses the skill an Unlocks chip names", async () => {
+    it("opens with Enter or Space; Escape closes it and focus returns to the node", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(<Map />);
+      node("React").focus();
+      await user.keyboard("{Enter}");
+      expect(card()).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(node("React")).toHaveFocus();
+      await user.keyboard(" ");
+      expect(card()).toHaveAccessibleName("React");
+      // Escape from a node (focus outside the card) closes it too.
+      node("React").focus();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("stays open while the zoom and view buttons are pressed", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(<Map />);
+      await user.click(node("React"));
+      const before = viewWidth();
+      await user.click(screen.getByRole("button", { name: "Zoom in" }));
+      expect(viewWidth()).toBeLessThan(before);
+      expect(card()).toHaveAccessibleName("React");
+      for (const name of ["Zoom out", "Full view", "Centre"]) {
+        await user.click(screen.getByRole("button", { name }));
+        expect(card()).toHaveAccessibleName("React");
+      }
+    });
+
+    it("leaves Escape and clicks to an open modal dialog such as the command palette", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      const palette = document.createElement("dialog");
+      palette.innerHTML = "<button>Inside the palette</button>";
+      document.body.append(palette);
+      // jsdom has no `:modal`: report the palette as the open modal dialog.
+      const querySelector = document.querySelector.bind(document);
+      const spy = vi
+        .spyOn(document, "querySelector")
+        .mockImplementation((selector: string) =>
+          selector === "dialog:modal" ? palette : querySelector(selector),
+        );
+      render(<Map />);
+      await user.click(node("React"));
+      await user.keyboard("{Escape}");
+      expect(card()).toHaveAccessibleName("React");
+      fireEvent.click(palette.querySelector("button")!);
+      expect(card()).toHaveAccessibleName("React");
+      // Once the palette has closed, Escape is the card's again.
+      spy.mockRestore();
+      palette.remove();
+      card().focus();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(node("React")).toHaveFocus();
+    });
+
+    it("claims Escape, so a toast listening on the document stays open", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      // A toast's listener, registered first, as `CollectibleToast` and `EasterEggs` do.
+      const dismissToast = vi.fn();
+      const toastListener = (event: KeyboardEvent) => {
+        if (event.key === "Escape" && !isEscapeClaimed(event)) dismissToast();
+      };
+      document.addEventListener("keydown", toastListener);
+      render(<Map />);
+      await user.click(node("React"));
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(dismissToast).not.toHaveBeenCalled();
+      // With no card open, Escape reaches the toast.
+      await user.keyboard("{Escape}");
+      expect(dismissToast).toHaveBeenCalledTimes(1);
+      document.removeEventListener("keydown", toastListener);
+    });
+
+    it("closes with the X button and returns focus to the node", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(<Map />);
+      await user.click(node("LangGraph"));
+      await user.click(within(card()).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(node("LangGraph")).toHaveFocus();
+      expect(node("LangGraph")).toHaveAttribute("tabindex", "0");
+    });
+
+    it("closes on a click or tap outside the card, but not on one inside it", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(
+        <>
+          <Map />
+          <p>Outside</p>
+        </>,
+      );
+      await user.click(node("React"));
+      await user.click(within(card()).getByText("Builds on", { exact: false }));
+      expect(card()).toBeVisible();
+      await user.click(screen.getByText("Outside"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      // Focus had been in the card and went nowhere useful: it returns to the node.
+      expect(node("React")).toHaveFocus();
+      // An empty spot on the map is outside the card too.
+      await user.click(node("React"));
+      fireEvent.click(screen.getByTestId("skill-map-surface"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("stays open when a map drag ends (that click is not an outside click)", () => {
+      mockBrowser();
+      render(<Map />);
+      fireEvent.click(node("React"));
+      const surface = screen.getByTestId("skill-map-surface");
+      const before = card().style.left;
+      const press = { pointerId: 5, pointerType: "mouse", button: 0, clientX: 100, clientY: 100 };
+      fireEvent.pointerDown(surface, press);
+      fireEvent.pointerMove(surface, { ...press, buttons: 1, clientX: 160, clientY: 100 });
+      fireEvent.pointerUp(surface, { ...press, clientX: 160, clientY: 100 });
+      fireEvent.click(surface);
+      expect(card()).toHaveAccessibleName("React");
+      // The card follows its node: 60 px of drag moves both 60 px.
+      expect(parseFloat(card().style.left) - parseFloat(before)).toBeCloseTo(60, 0);
+    });
+
+    it("centres the node, even one at the map's edge, and eases back in on close", () => {
+      mockBrowser({ width: 340, height: 560 });
+      render(<Map />);
+      const { bounds, positions } = data.layouts.constellation;
+      /** The view's centre, in map units. */
+      const centre = () => {
+        const [x, y, width, height] = (svg().getAttribute("viewBox") ?? "").split(" ").map(Number);
+        return { x: x + width / 2, y: y + height / 2, width, height };
+      };
+      // LangGraph is the outermost AI dev skill; the plain clamp could not centre it.
+      for (const [id, name] of [
+        ["langgraph", "LangGraph"],
+        ["tailwind-css", "Tailwind CSS"],
+      ]) {
+        fireEvent.click(node(name));
+        // jsdom has no layout, so the card is 0 px tall and the node sits mid-frame.
+        expect(centre().x).toBeCloseTo(positions[id].x, 1);
+        expect(centre().y).toBeCloseTo(positions[id].y, 1);
+        expect(card().style.left).toBe("170px");
+        expect(card().style.top).toBe("280px");
+      }
+      fireEvent.click(within(card()).getByRole("button", { name: "Close" }));
+      // Reduced motion: back inside the map's box at once (centred on an axis it cannot fill).
+      const view = centre();
+      for (const [middle, span, start, length] of [
+        [view.x, view.width, bounds.x, bounds.width],
+        [view.y, view.height, bounds.y, bounds.height],
+      ]) {
+        if (span >= length) expect(middle).toBeCloseTo(start + length / 2, 1);
+        else {
+          expect(middle - span / 2).toBeGreaterThanOrEqual(start - 0.01);
+          expect(middle + span / 2).toBeLessThanOrEqual(start + length + 0.01);
+        }
+      }
+    });
+
+    it("keeps the loose clamp for a drag during the ease back in, then eases in", () => {
+      mockBrowser({ reducedMotion: false });
+      // Animation frames run only when flushed, so the ease can be caught half way.
+      let frames: FrameRequestCallback[] = [];
+      vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+      vi.stubGlobal("cancelAnimationFrame", () => {
+        frames = [];
+      });
+      /** Runs every queued frame as if the animation had finished. */
+      const flush = () => {
+        for (let i = 0; i < 5 && frames.length > 0; i++) {
+          const queued = frames;
+          frames = [];
+          act(() => queued.forEach((callback) => callback(performance.now() + 10_000)));
+        }
+      };
+      render(<Map />);
+      const { bounds } = data.layouts.constellation;
+      /** The left edge of the view, in map units. */
+      const left = () => Number(svg().getAttribute("viewBox")?.split(" ")[0]);
+      fireEvent.click(node("LangGraph"));
+      flush();
+      // LangGraph is centred: the view reaches past the map's edge.
+      const open = left();
+      fireEvent.click(within(card()).getByRole("button", { name: "Close" }));
+      // The ease back in has started but not run: a drag now must not snap inside the box.
+      const surface = screen.getByTestId("skill-map-surface");
+      const press = { pointerId: 9, pointerType: "mouse", button: 0, clientX: 100, clientY: 100 };
+      fireEvent.pointerDown(surface, press);
+      fireEvent.pointerMove(surface, { ...press, buttons: 1, clientX: 110, clientY: 100 });
+      const scale = 340 / viewWidth();
+      expect((open - left()) * scale).toBeCloseTo(10, 0);
+      fireEvent.pointerUp(surface, { ...press, clientX: 110, clientY: 100 });
+      flush();
+      // Released: it eases the rest of the way inside the box.
+      expect(left()).not.toBeCloseTo(open - 10 / scale, 0);
+      if (viewWidth() < bounds.width) expect(left()).toBeGreaterThanOrEqual(bounds.x - 0.01);
+    });
+
+    it("opens the skill an Unlocks chip names, with focus in its card", async () => {
+      mockBrowser();
       const user = userEvent.setup();
       render(<Map />);
       await user.click(node("LLM APIs"));
-      await user.click(screen.getByRole("button", { name: "LangGraph" }));
+      await user.click(within(card()).getByRole("button", { name: "LangGraph" }));
       expect(node("LangGraph")).toHaveAttribute("data-selected", "true");
+      expect(card()).toHaveAccessibleName("LangGraph");
+      expect(card()).toHaveFocus();
+      expect(card()).toHaveTextContent("Builds on LLM APIs");
+      // Closing returns focus to the skill the card is for now.
+      await user.keyboard("{Escape}");
       expect(node("LangGraph")).toHaveFocus();
-      expect(screen.getByTestId("skill-details")).toHaveTextContent("Builds on LLM APIs");
     });
 
     it("lists a hub's skills and the start node's branches", async () => {
+      mockBrowser();
       const user = userEvent.setup();
       render(<Map />);
-      const details = screen.getByTestId("skill-details");
       await user.click(screen.getByRole("button", { name: "Front end branch, 3 skills" }));
-      expect(details).toHaveTextContent("3 skills in this branch.");
+      expect(card()).toHaveAccessibleName("Front end");
+      expect(card()).toHaveTextContent("3 skills in this branch.");
       expect(
-        within(within(details).getByRole("list", { name: "Front end skills" }))
+        within(within(card()).getByRole("list", { name: "Front end skills" }))
           .getAllByRole("button")
           .map((chip) => chip.textContent),
       ).toEqual(["TypeScript", "React", "Tailwind CSS"]);
 
       await user.click(screen.getByRole("button", { name: "Start, 2 branches" }));
-      expect(within(details).getByRole("heading", { level: 3 })).toHaveTextContent("Ada");
-      expect(details).toHaveTextContent("Full-stack. Every branch starts here.");
-      const branches = within(details).getByRole("list", { name: "Branches" });
+      expect(card()).toHaveAccessibleName("Ada");
+      expect(card()).toHaveTextContent("Full-stack. Every branch starts here.");
+      const branches = within(card()).getByRole("list", { name: "Branches" });
       await user.click(within(branches).getByRole("button", { name: "AI dev" }));
       expect(screen.getByRole("button", { name: "AI dev branch, 2 skills" })).toHaveAttribute(
         "data-selected",
         "true",
       );
+      expect(card()).toHaveAccessibleName("AI dev");
     });
   });
 
@@ -291,7 +524,7 @@ describe("SkillTree", () => {
   });
 
   describe("keyboard", () => {
-    it("is one Tab stop with arrow-key roving focus that selects as it moves", async () => {
+    it("is one Tab stop with arrow-key roving focus that lights the path without opening", async () => {
       const user = userEvent.setup();
       render(<Map />);
       const start = screen.getByRole("button", { name: /^Start/ });
@@ -305,7 +538,9 @@ describe("SkillTree", () => {
       expect(screen.getByRole("button", { name: /^Front end branch/ })).toHaveFocus();
       await user.keyboard("{ArrowRight}{ArrowRight}");
       expect(node("React")).toHaveFocus();
-      expect(node("React")).toHaveAttribute("data-selected", "true");
+      expect(node("React")).toHaveAttribute("data-on-path", "true");
+      expect(node("React")).toHaveAttribute("data-selected", "false");
+      expect(screen.queryByRole("dialog")).toBeNull();
       expect(node("React")).toHaveAttribute("tabindex", "0");
       await user.keyboard("{End}");
       expect(node("LangGraph")).toHaveFocus();

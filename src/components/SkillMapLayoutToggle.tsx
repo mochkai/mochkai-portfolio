@@ -22,7 +22,7 @@ export function SkillMapLayoutToggle({ layout, onChange }: SkillMapLayoutToggleP
     <div
       role="group"
       aria-label="Map layout"
-      className="inline-flex rounded-lg border border-neon/30 bg-background/60 p-0.5"
+      className="inline-flex rounded-lg border border-neon/30 bg-background/85 p-0.5 backdrop-blur-sm"
     >
       {OPTIONS.map((option) => {
         const pressed = option.value === layout;

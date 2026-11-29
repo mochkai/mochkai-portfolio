@@ -9,14 +9,15 @@ export interface SkillMapZoomControlsProps {
  * than passed to `Button`, whose size classes would compete with a square size and glyph.
  */
 const SQUARE =
-  "grid size-11 place-items-center rounded-lg border border-neon/50 font-mono text-xl " +
+  "grid size-11 place-items-center rounded-lg border border-neon/50 bg-background/85 " +
+  "font-mono text-xl backdrop-blur-sm " +
   "leading-none text-glow hover:border-neon hover:bg-neon/10 hover:shadow-glow-sm " +
   "motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-150 " +
   "motion-safe:ease-out motion-safe:active:translate-y-px";
 
 /**
- * The − and + zoom buttons. They sit in the toolbar above the map, never over it, so they can
- * never cover a node or a name, and pressing them never starts a drag.
+ * The − and + zoom buttons. They float in the map's faded bottom edge on a translucent backdrop,
+ * outside the pan surface, so pressing them never starts a drag.
  */
 export function SkillMapZoomControls({ onZoomIn, onZoomOut }: SkillMapZoomControlsProps) {
   return (

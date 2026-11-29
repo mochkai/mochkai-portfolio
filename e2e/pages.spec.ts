@@ -520,11 +520,9 @@ test.describe("pages", () => {
     await expect(skills.getByTestId("skill-node").first()).toHaveAccessibleName(
       /, (Mastered|Proficient|Learning)/,
     );
-    // The ring is decoration; the rank is text in the details panel too.
+    // The ring is decoration; the rank is text in the skill card too.
     await skills.getByTestId("skill-node").first().click();
-    await expect(skills.getByTestId("skill-details")).toContainText(
-      /(Mastered|Proficient|Learning)/,
-    );
+    await expect(skills.getByRole("dialog")).toContainText(/(Mastered|Proficient|Learning)/);
     await expect(page.getByRole("progressbar")).toHaveCount(0);
     await expect(page.locator("progress, meter")).toHaveCount(0);
   });
@@ -547,7 +545,7 @@ test.describe("pages", () => {
     await page.goto("/about");
     const skills = page.getByRole("region", { name: "Skills" });
     await skills.getByRole("button", { name: new RegExp(`^${escapeRegExp(name!)},`) }).click();
-    const link = skills.getByTestId("skill-details").getByRole("link", {
+    const link = skills.getByRole("dialog").getByRole("link", {
       name: new RegExp(`^Used in \\d+ quests? \\(${escapeRegExp(name!)}\\)$`),
     });
     await link.click();
@@ -597,13 +595,18 @@ test.describe("pages", () => {
     }
     await expect(start).toBeFocused();
     await expect(start.getByTestId("node-focus-ring")).toHaveCSS("opacity", "1");
-    // Arrow to a skill with quests, then Tab moves on to its link in the details panel.
-    const link = skills.getByTestId("skill-details").getByRole("link");
-    for (let i = 0; i < 30 && (await link.count()) === 0; i++) {
+    // Arrow to a skill with quests and open its card with Enter (Escape closes one without a
+    // link, handing focus back to the node), then Tab moves on to the card's quest link.
+    const link = skills.getByRole("dialog").getByRole("link");
+    for (let i = 0; i < 30; i++) {
       await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(skills.getByRole("dialog")).toBeFocused();
+      if ((await link.count()) > 0) break;
+      await page.keyboard.press("Escape");
     }
-    // Past any "Unlocks" chips to the quest link.
-    for (let i = 0; i < 6 && !(await link.evaluate((el) => el === document.activeElement)); i++) {
+    // Past the Close button and any "Unlocks" chips to the quest link.
+    for (let i = 0; i < 8 && !(await link.evaluate((el) => el === document.activeElement)); i++) {
       await page.keyboard.press("Tab");
     }
     await expect(link).toBeFocused();

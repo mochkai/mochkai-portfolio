@@ -1,5 +1,4 @@
-import type { KeyboardEvent, RefObject } from "react";
-import { CARD_SURFACE } from "@/components/ui/Card";
+import type { KeyboardEvent, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import type { MapViewport } from "@/lib/hooks/use-map-viewport";
 import {
@@ -21,8 +20,10 @@ export interface SkillMapCanvasProps {
   layout: SkillMapLayout;
   /** Pan and zoom state and handlers, from `useMapViewport`. */
   viewport: MapViewport;
-  /** The frame element, so a details chip can scroll the map into view. */
-  frameRef: RefObject<HTMLDivElement | null>;
+  /** The floating toolbars, drawn over the map's faded top and bottom edges. */
+  controls: ReactNode;
+  /** The open skill card, if any, drawn above the map. */
+  overlay: ReactNode;
   /** Node ids on the lit path (empty when nothing is traced). */
   path: ReadonlySet<string>;
   /** The node traced right now (hovered or selected); keys the lit overlay so it re-charges. */
@@ -32,10 +33,12 @@ export interface SkillMapCanvasProps {
   tabbableId: string;
   /** Prefix for element ids (from `useId`). */
   idPrefix: string;
-  /** Id of the details panel the nodes control. */
-  detailsId: string;
+  /** Id of the skill card, which the open node controls. */
+  dialogId: string;
   onActivate: (id: string) => void;
   onFocusNode: (id: string) => void;
+  /** Focus left a node. */
+  onBlurNode: () => void;
   onHover: (id: string | null) => void;
   onNodeKeyDown: (event: KeyboardEvent<SVGGElement>, id: string) => void;
   registerNode: (id: string, element: SVGGElement | null) => void;
@@ -45,12 +48,17 @@ export interface SkillMapCanvasProps {
 export const SKILL_STAGGER_MS = 35;
 
 /**
- * The map frame: a fixed-height panel (about 70 % of the small viewport height on phones,
- * capped on desktop) holding only the SVG map: the zoom buttons live in the toolbar above it,
- * so nothing ever covers a node. The SVG is complete on the server, with a `viewBox` that fits
- * the whole map; panning and zooming only change that
- * `viewBox`. The pan surface has `touch-action: none`, so a finger on the map pans it while a
- * finger anywhere else still scrolls the page.
+ * The map area: a fixed-height band (about 70 % of the small viewport height on phones, capped
+ * on desktop) with no window around it: no border, panel or rounded box. The map draws
+ * straight onto the page background and the page bleeds it to the full viewport width.
+ *
+ * - Its top and bottom edges fade the map into the page (a `mask-image` gradient, 4.5 rem) under a
+ *   thin glowing rune line that dims towards the sides; the band clips its content, so no node
+ *   or line ever runs over the content above or below.
+ * - The toolbars float in those faded edges, and the skill card pops up above the map.
+ * - The SVG is complete on the server, with a `viewBox` that fits the whole map; panning and
+ *   zooming only change that `viewBox`. The pan surface has `touch-action: none`, so a finger on
+ *   the map pans it while a finger anywhere else still scrolls the page.
  *
  * Layers, bottom to top: connectors, the lit path (a neon copy plus a flowing dash under
  * `motion-safe:`), the start node and one group per branch (hub, then skills), then every
@@ -60,15 +68,17 @@ export function SkillMapCanvas({
   map,
   layout,
   viewport,
-  frameRef,
+  controls,
+  overlay,
   path,
   tracedId,
   selectedId,
   tabbableId,
   idPrefix,
-  detailsId,
+  dialogId,
   onActivate,
   onFocusNode,
+  onBlurNode,
   onHover,
   onNodeKeyDown,
   registerNode,
@@ -86,10 +96,11 @@ export function SkillMapCanvas({
     onPath: path.has(id),
     selected: selectedId === id,
     tabbable: tabbableId === id,
-    detailsId,
+    dialogId,
     glowId,
     onActivate,
     onFocusNode,
+    onBlurNode,
     onHover,
     onKeyDown: onNodeKeyDown,
     registerNode,
@@ -97,14 +108,10 @@ export function SkillMapCanvas({
 
   return (
     <div
-      ref={frameRef}
       data-testid="skill-map-frame"
-      className={cx(
-        CARD_SURFACE,
-        "h-[min(70svh,40rem)] min-h-80 overflow-hidden lg:h-[min(85svh,46rem)]",
-        "bg-radial-[at_50%_45%] from-neon/8 to-transparent to-60%",
-      )}
+      className="relative h-[min(70svh,40rem)] min-h-80 overflow-hidden lg:h-[min(88svh,48rem)]"
     >
+      {controls}
       <div
         ref={attachSurface}
         {...surfaceProps}
@@ -112,6 +119,11 @@ export function SkillMapCanvas({
         data-dragging={dragging}
         className={cx(
           "absolute inset-0 touch-none select-none",
+          "bg-radial-[at_50%_50%] from-neon/8 to-transparent to-60%",
+          // The edge fade: the map dissolves into the page over the top and bottom 4.5 rem, and
+          // stays dim (35 %) across the toolbar bands, so a label passing under a control reads
+          // as behind it.
+          "[mask-image:linear-gradient(to_bottom,transparent,rgb(0_0_0/0.35)_3.5rem,black_4.5rem,black_calc(100%_-_4.5rem),rgb(0_0_0/0.35)_calc(100%_-_3.5rem),transparent)]",
           dragging ? "cursor-grabbing" : "cursor-grab",
         )}
       >
@@ -247,6 +259,18 @@ export function SkillMapCanvas({
           </g>
         </svg>
       </div>
+      {/* The edge dividers: thin glowing rune lines that fade out towards the sides. */}
+      <div
+        aria-hidden="true"
+        data-testid="skill-map-edge"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-neon/45 to-transparent shadow-glow-sm"
+      />
+      <div
+        aria-hidden="true"
+        data-testid="skill-map-edge"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-neon/45 to-transparent shadow-glow-sm"
+      />
+      {overlay}
     </div>
   );
 }
