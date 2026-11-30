@@ -22,7 +22,7 @@ export interface SkillMapCanvasProps {
   viewport: MapViewport;
   /** The floating toolbars, drawn over the map's faded top and bottom edges. */
   controls: ReactNode;
-  /** The open skill card, if any, drawn above the map. */
+  /** The open skill card, if any, drawn above the map (and below the open node's emblem). */
   overlay: ReactNode;
   /** Node ids on the lit path (empty when nothing is traced). */
   path: ReadonlySet<string>;
@@ -62,7 +62,11 @@ export const SKILL_STAGGER_MS = 35;
  *
  * Layers, bottom to top: connectors, the lit path (a neon copy plus a flowing dash under
  * `motion-safe:`), the start node and one group per branch (hub, then skills), then every
- * label, so no disc ever covers a name.
+ * label, so no disc ever covers a name (the open node's label is hidden: its card names it).
+ * Above the map sits the open skill card (z-20), then the open node itself (z-30), then the
+ * toolbars (z-40), so neither the card nor the emblem ever covers a control. While its card is
+ * open, the node moves out of the map SVG into that emblem layer (a second SVG with the same
+ * `viewBox`, so it stays exactly in place), so the card never hides it.
  */
 export function SkillMapCanvas({
   map,
@@ -83,12 +87,16 @@ export function SkillMapCanvas({
   onNodeKeyDown,
   registerNode,
 }: SkillMapCanvasProps) {
-  const { attachSurface, surfaceProps, dragging, viewBox } = viewport;
+  const { attachSurface, attachFrame, surfaceProps, dragging, viewBox } = viewport;
   const glowId = `${idPrefix}-glow`;
   const { positions } = layout;
   const litEdges = layout.edges.filter((edge) => isLinkOnPath(edge, path));
   const skillIndex = new Map(map.skills.map((skill, index) => [skill.id, index]));
   const lit = (id: string) => path.has(id) || selectedId === id;
+  const skillsById = new Map(map.skills.map((skill) => [skill.id, skill]));
+  const hubsById = new Map(map.branches.map((branch) => [branch.nodeId, branch]));
+  /** Whether a node is drawn in the map SVG (the open node is drawn in the emblem layer). */
+  const inMap = (id: string) => id !== selectedId;
   /** Props every node shares. */
   const common = (id: string) => ({
     id,
@@ -106,8 +114,63 @@ export function SkillMapCanvas({
     registerNode,
   });
 
+  /**
+   * One node of any kind, by id.
+   *
+   * @param id - The start id, a hub id or a skill id.
+   * @param emblem - Drawn as the open card's emblem (see `SkillMapNode`).
+   * @returns The node, or `null` for an unknown id.
+   */
+  const renderNode = (id: string, emblem = false) => {
+    if (id === START_ID) {
+      return (
+        <SkillMapNode
+          key={id}
+          {...common(id)}
+          emblem={emblem}
+          kind="start"
+          accessibleName={startNodeLabel(map.branches.length)}
+          labelText={nodeLabelText("start", "")}
+          iconName={null}
+          unlockDelayMs={0}
+        />
+      );
+    }
+    const hub = hubsById.get(id);
+    if (hub) {
+      return (
+        <SkillMapNode
+          key={id}
+          {...common(id)}
+          emblem={emblem}
+          kind="hub"
+          accessibleName={hubNodeLabel(hub)}
+          labelText={hub.name}
+          iconName={hub.iconName}
+          unlockDelayMs={0}
+        />
+      );
+    }
+    const skill = skillsById.get(id);
+    if (!skill) return null;
+    return (
+      <SkillMapNode
+        key={id}
+        {...common(id)}
+        emblem={emblem}
+        kind="skill"
+        accessibleName={skillNodeLabel(skill)}
+        labelText={skill.name}
+        iconName={skill.iconName}
+        rank={skill.rank}
+        unlockDelayMs={emblem ? 0 : (skillIndex.get(id) ?? 0) * SKILL_STAGGER_MS}
+      />
+    );
+  };
+
   return (
     <div
+      ref={attachFrame}
       data-testid="skill-map-frame"
       className="relative h-[min(70svh,40rem)] min-h-80 overflow-hidden lg:h-[min(88svh,48rem)]"
     >
@@ -190,14 +253,7 @@ export function SkillMapCanvas({
             </g>
           )}
 
-          <SkillMapNode
-            {...common(START_ID)}
-            kind="start"
-            accessibleName={startNodeLabel(map.branches.length)}
-            labelText={nodeLabelText("start", "")}
-            iconName={null}
-            unlockDelayMs={0}
-          />
+          {inMap(START_ID) && renderNode(START_ID)}
           {map.branches.map((branch) => (
             <g
               key={branch.id}
@@ -206,56 +262,45 @@ export function SkillMapCanvas({
               data-testid="skill-branch"
               data-branch-id={branch.id}
             >
-              <SkillMapNode
-                {...common(branch.nodeId)}
-                kind="hub"
-                accessibleName={hubNodeLabel(branch)}
-                labelText={branch.name}
-                iconName={branch.iconName}
-                unlockDelayMs={0}
-              />
+              {inMap(branch.nodeId) && renderNode(branch.nodeId)}
               {map.skills
-                .filter((skill) => skill.branchId === branch.id)
-                .map((skill) => (
-                  <SkillMapNode
-                    key={skill.id}
-                    {...common(skill.id)}
-                    kind="skill"
-                    accessibleName={skillNodeLabel(skill)}
-                    labelText={skill.name}
-                    iconName={skill.iconName}
-                    rank={skill.rank}
-                    unlockDelayMs={(skillIndex.get(skill.id) ?? 0) * SKILL_STAGGER_MS}
-                  />
-                ))}
+                .filter((skill) => skill.branchId === branch.id && inMap(skill.id))
+                .map((skill) => renderNode(skill.id))}
             </g>
           ))}
 
           <g aria-hidden="true">
-            <SkillMapLabel
-              kind="start"
-              placement={positions[START_ID]}
-              text={nodeLabelText("start", "")}
-              lit
-            />
-            {map.branches.map((branch) => (
+            {inMap(START_ID) && (
               <SkillMapLabel
-                key={branch.id}
-                kind="hub"
-                placement={positions[branch.nodeId]}
-                text={branch.name}
+                kind="start"
+                placement={positions[START_ID]}
+                text={nodeLabelText("start", "")}
                 lit
               />
-            ))}
-            {map.skills.map((skill) => (
-              <SkillMapLabel
-                key={skill.id}
-                kind="skill"
-                placement={positions[skill.id]}
-                text={skill.name}
-                lit={lit(skill.id)}
-              />
-            ))}
+            )}
+            {map.branches
+              .filter((branch) => inMap(branch.nodeId))
+              .map((branch) => (
+                <SkillMapLabel
+                  key={branch.id}
+                  kind="hub"
+                  placement={positions[branch.nodeId]}
+                  text={branch.name}
+                  lit
+                />
+              ))}
+            {/* The open node's name is in its card, so its label hides while it is the emblem. */}
+            {map.skills
+              .filter((skill) => inMap(skill.id))
+              .map((skill) => (
+                <SkillMapLabel
+                  key={skill.id}
+                  kind="skill"
+                  placement={positions[skill.id]}
+                  text={skill.name}
+                  lit={lit(skill.id)}
+                />
+              ))}
           </g>
         </svg>
       </div>
@@ -271,6 +316,20 @@ export function SkillMapCanvas({
         className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-neon/45 to-transparent shadow-glow-sm"
       />
       {overlay}
+      {selectedId !== null && positions[selectedId] && (
+        // The open node, above its card. Only the node takes pointer events, so the rest of the
+        // card stays usable; a press on the node never starts a drag.
+        <svg
+          role="group"
+          aria-label="Open skill"
+          data-testid="skill-map-emblem"
+          viewBox={viewBox}
+          preserveAspectRatio="xMidYMid meet"
+          className="pointer-events-none absolute inset-0 z-30 block size-full"
+        >
+          <g className="pointer-events-auto">{renderNode(selectedId, true)}</g>
+        </svg>
+      )}
     </div>
   );
 }

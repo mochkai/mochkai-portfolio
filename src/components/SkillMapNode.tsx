@@ -3,7 +3,10 @@ import { cx } from "@/lib/cx";
 import type { SkillRank } from "@/lib/schemas";
 import type { SkillIconName } from "@/lib/skill-icons";
 import {
+  HALO_GAP,
   SKILL_MAP_METRICS,
+  drawnRadius,
+  hexagonPath,
   labelBox,
   type NodePlacement,
   type SkillMapNodeKind,
@@ -49,6 +52,11 @@ export interface SkillMapNodeProps {
   onKeyDown: (event: KeyboardEvent<SVGGElement>, id: string) => void;
   /** Keeps the element for roving focus. */
   registerNode: (id: string, element: SVGGElement | null) => void;
+  /**
+   * Drawn as the open card's emblem, in the layer above the card: no click target under the
+   * label (the label is under the card), and a mouse press never focuses it before the click.
+   */
+  emblem?: boolean;
 }
 
 /** Disc classes per kind and state. One stroke and one fill per state, so no two compete. */
@@ -63,17 +71,20 @@ function discClasses(kind: SkillMapNodeKind, onPath: boolean, selected: boolean)
 const DISC_STROKE: Record<SkillMapNodeKind, number> = { start: 2.2, hub: 1.8, skill: 1.5 };
 
 /** Icon size per kind, in map units. */
-const ICON_SIZE: Record<Exclude<SkillMapNodeKind, "start">, number> = { hub: 26, skill: 22 };
+const ICON_SIZE: Record<Exclude<SkillMapNodeKind, "start">, number> = { hub: 30, skill: 22 };
 
 /**
- * One round node on the skill map: the start node (the owner's logo), a branch hub or a skill
- * (icon plus a rank ring), as an SVG `<g role="button">` placed from the server-computed
+ * One node on the skill map: the start node (the owner's logo, the largest), a branch hub (a
+ * hexagonal crest in a double rune ring, about 1.5x a skill's disc) or a round skill (icon
+ * plus a rank ring), as an SVG `<g role="button">` placed from the server-computed
  * layout. Its visible name is drawn by the label layer on top of every node, so a neighbour's
  * disc never covers it; a transparent target under the label keeps the name clickable.
  *
- * Focus shows a solid ring (`:focus-visible` only); an open card adds a dashed halo. A click,
- * tap, Enter or Space opens the node's skill card (`aria-haspopup="dialog"`, `aria-expanded`). Colour
- * changes transition under `motion-safe:` only.
+ * Focus shows a solid ring (`:focus-visible` only); an open card adds a dashed halo, and the
+ * open node is drawn as the card's emblem in a layer above the card (`emblem`). Its drawing
+ * (not its hit target) is marked to magnify near a hovering pointer. A click, tap, Enter or
+ * Space opens the node's skill card (`aria-haspopup="dialog"`, `aria-expanded`). Colour changes
+ * transition under `motion-safe:` only.
  */
 export function SkillMapNode({
   id,
@@ -95,10 +106,11 @@ export function SkillMapNode({
   onHover,
   onKeyDown,
   registerNode,
+  emblem = false,
 }: SkillMapNodeProps) {
-  const { radius: radii, ringGap } = SKILL_MAP_METRICS;
+  const { radius: radii, hubCrest } = SKILL_MAP_METRICS;
   const radius = radii[kind];
-  const outer = kind === "skill" ? radius + ringGap : radius;
+  const outer = drawnRadius(kind);
   // The click target under the label, relative to the node centre: the label only, never a
   // neighbour's disc.
   const label = labelBox(kind, placement, labelText);
@@ -132,47 +144,88 @@ export function SkillMapNode({
       onKeyDown={(event) => onKeyDown(event, id)}
       onPointerEnter={(event) => hover(event, id)}
       onPointerLeave={(event) => hover(event, null)}
+      onMouseDown={emblem ? (event) => event.preventDefault() : undefined}
     >
-      <rect {...hit} fill="transparent" />
-      {kind !== "skill" && <circle r={radius * 1.6} fill={`url(#${glowId})`} />}
-      <circle
-        r={outer + 9}
-        fill="none"
-        strokeWidth={1.2}
-        strokeDasharray="2 5"
-        data-testid="node-halo"
-        className={cx("stroke-neon", selected ? "opacity-100" : "opacity-0")}
-      />
-      <circle
-        r={outer + 5}
-        fill="none"
-        strokeWidth={2}
-        data-testid="node-focus-ring"
-        className="stroke-foreground opacity-0 group-focus-visible:opacity-100"
-      />
-      <circle
-        r={radius}
-        strokeWidth={selected ? 2.4 : DISC_STROKE[kind]}
-        className={cx(
-          "motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out",
-          discClasses(kind, onPath, selected),
-        )}
-      />
-      {kind === "skill" && rank && (
-        <SkillRankRing rank={rank} radius={outer} unlockDelayMs={unlockDelayMs} />
-      )}
-      {kind === "start" ? (
-        <SkillMapLogo x={-radius} y={-radius} width={radius * 2} height={radius * 2} />
-      ) : (
-        <SkillIcon
-          name={iconName}
-          x={-ICON_SIZE[kind] / 2}
-          y={-ICON_SIZE[kind] / 2}
-          width={ICON_SIZE[kind]}
-          height={ICON_SIZE[kind]}
-          className={cx(onPath || selected ? "text-foreground" : "text-glow")}
+      {!emblem && <rect {...hit} fill="transparent" />}
+      {/* The drawn node; it magnifies near a hovering pointer (`useProximityMagnify`), about its
+          own centre, except as the emblem. */}
+      <g
+        data-magnify={emblem ? undefined : id}
+        className="origin-center [transform-box:fill-box] motion-safe:transition-[scale] motion-safe:duration-100 motion-safe:ease-out"
+      >
+        {kind !== "skill" && <circle r={radius * 1.6} fill={`url(#${glowId})`} />}
+        <circle
+          r={outer + HALO_GAP}
+          fill="none"
+          strokeWidth={1.2}
+          strokeDasharray="2 5"
+          data-testid="node-halo"
+          className={cx("stroke-neon", selected ? "opacity-100" : "opacity-0")}
         />
-      )}
+        <circle
+          r={outer + 5}
+          fill="none"
+          strokeWidth={2}
+          data-testid="node-focus-ring"
+          className="stroke-foreground opacity-0 group-focus-visible:opacity-100"
+        />
+        {kind === "hub" ? (
+          // A branch hub is a hexagonal crest inside a double rune ring, so it reads as a
+          // category rather than a skill.
+          <>
+            <path
+              d={hexagonPath(radius + hubCrest)}
+              fill="none"
+              strokeWidth={1}
+              strokeDasharray="3 4"
+              data-testid="hub-rune-ring"
+              className="stroke-neon/50"
+            />
+            <path
+              d={hexagonPath(radius + hubCrest / 2)}
+              fill="none"
+              strokeWidth={1.2}
+              data-testid="hub-rune-ring"
+              className="stroke-neon/70"
+            />
+            <path
+              d={hexagonPath(radius)}
+              strokeWidth={selected ? 2.4 : DISC_STROKE[kind]}
+              strokeLinejoin="round"
+              data-testid="node-disc"
+              className={cx(
+                "motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out",
+                discClasses(kind, onPath, selected),
+              )}
+            />
+          </>
+        ) : (
+          <circle
+            r={radius}
+            strokeWidth={selected ? 2.4 : DISC_STROKE[kind]}
+            data-testid="node-disc"
+            className={cx(
+              "motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out",
+              discClasses(kind, onPath, selected),
+            )}
+          />
+        )}
+        {kind === "skill" && rank && (
+          <SkillRankRing rank={rank} radius={outer} unlockDelayMs={unlockDelayMs} />
+        )}
+        {kind === "start" ? (
+          <SkillMapLogo x={-radius} y={-radius} width={radius * 2} height={radius * 2} />
+        ) : (
+          <SkillIcon
+            name={iconName}
+            x={-ICON_SIZE[kind] / 2}
+            y={-ICON_SIZE[kind] / 2}
+            width={ICON_SIZE[kind]}
+            height={ICON_SIZE[kind]}
+            className={cx(onPath || selected ? "text-foreground" : "text-glow")}
+          />
+        )}
+      </g>
     </g>
   );
 }

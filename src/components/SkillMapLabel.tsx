@@ -41,7 +41,7 @@ export function SkillMapLabel({ kind, placement, text, lit }: SkillMapLabelProps
       data-label-side={placement.label}
       strokeWidth={4}
       strokeLinejoin="round"
-      data-testid={kind === "skill" ? "skill-name" : undefined}
+      data-testid={kind === "skill" ? "skill-name" : kind === "start" ? "start-name" : undefined}
       className={cx(
         "pointer-events-none stroke-surface [paint-order:stroke]",
         KIND_CLASSES[kind],

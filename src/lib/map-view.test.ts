@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_SCALE,
   DRAG_THRESHOLD_PX,
   MAX_SCALE,
   MIN_LABEL_PX,
-  LOOSE_PAN_SHARE,
   boxViewBox,
   cardAnchorY,
-  clampView,
-  clampViewLoose,
+  clampScale,
   decayVelocity,
   easeInOutCubic,
   fitArea,
@@ -16,7 +15,6 @@ import {
   frameToMap,
   interpolateView,
   isDrag,
-  looseBounds,
   mapToFrame,
   panBy,
   pinchView,
@@ -50,30 +48,47 @@ describe("fitView and startView", () => {
     expect(fitView(bounds, phone).scale).toBeCloseTo(0.34);
   });
 
-  it("opens at the full view when its labels are readable", () => {
-    // 16-unit labels are readable at 0.66, below the 0.8 fit.
-    expect(startView(bounds, desktop, { x: 0, y: 0 }, readableScale(16))).toEqual(
-      fitView(bounds, desktop),
-    );
+  it("opens with the start node in the middle at the fixed default scale, whatever the map", () => {
+    expect(DEFAULT_SCALE).toBe(1);
+    expect(startView({ x: 0, y: 0 })).toEqual({ cx: 0, cy: 0, scale: 1 });
+    // A World tree's start node sits at one end of its box: it is still exactly centred.
+    expect(startView({ x: 12, y: -400 })).toEqual({ cx: 12, cy: -400, scale: DEFAULT_SCALE });
+    for (const frame of [phone, desktop]) {
+      const start = { x: 30, y: -80 };
+      expect(mapToFrame(startView(start), frame, start)).toEqual({
+        x: frame.width / 2,
+        y: frame.height / 2,
+      });
+    }
+    expect(13 * DEFAULT_SCALE).toBeGreaterThanOrEqual(MIN_LABEL_PX);
   });
 
-  it("opens zoomed to the readable scale, centred on the start node, on a phone", () => {
-    const view = startView(bounds, phone, { x: 0, y: 0 }, readableScale(13));
-    expect(view).toEqual({ cx: 0, cy: 0, scale: MIN_LABEL_PX / 13 });
-    expect(13 * view.scale).toBeGreaterThanOrEqual(10);
+  it("differs from the full view, which zooms out to show every node", () => {
+    const start = startView({ x: 0, y: 0 });
+    const full = fitView(bounds, fitArea(desktop, 64));
+    expect(full.scale).toBeLessThan(start.scale);
+    // The full view's visible span holds the whole box.
+    expect(desktop.width / full.scale).toBeGreaterThanOrEqual(bounds.width - 0.01);
+    expect(desktop.height / full.scale).toBeGreaterThanOrEqual(bounds.height - 0.01);
   });
 
-  it("keeps a start node near the edge of the box from leaving empty space in view", () => {
-    // A World tree: the start node at the top edge of the box.
-    const tree = { x: -500, y: -100, width: 1000, height: 800 };
-    const view = startView(tree, phone, { x: 0, y: 0 }, readableScale(13));
-    const halfHeight = phone.height / view.scale / 2;
-    expect(view.cy - halfHeight).toBeCloseTo(tree.y);
-    expect(view.cx).toBe(0);
+  it("pins the start node near the bottom for a map that grows upward", () => {
+    const start = { x: 30, y: -80 };
+    const frame = { width: 400, height: 600 };
+    const view = startView(start, DEFAULT_SCALE, { frame, below: 60, bottomPx: 88 });
+    // Horizontally centred; its lowest point (60 units below) is 88 px above the bottom.
+    const at = mapToFrame(view, frame, start);
+    expect(at.x).toBe(200);
+    expect(at.y + 60 * DEFAULT_SCALE).toBeCloseTo(600 - 88, 10);
+    expect(view.scale).toBe(DEFAULT_SCALE);
+  });
+
+  it("takes another scale when asked", () => {
+    expect(startView({ x: 0, y: 0 }, 2)).toEqual({ cx: 0, cy: 0, scale: 2 });
   });
 });
 
-describe("zoomLimits and clampView", () => {
+describe("zoomLimits and clampScale", () => {
   it("allows zooming out a little past the full view and in to the maximum", () => {
     const fit = fitView(bounds, phone).scale;
     expect(limits.min).toBeCloseTo(fit * 0.85);
@@ -81,20 +96,22 @@ describe("zoomLimits and clampView", () => {
     expect(zoomLimits(0.2, 2).max).toBe(4);
   });
 
-  it("clamps the scale into the zoom range", () => {
-    expect(clampView({ cx: 0, cy: 0, scale: 99 }, bounds, limits, phone).scale).toBe(limits.max);
-    expect(clampView({ cx: 0, cy: 0, scale: 0.01 }, bounds, limits, phone).scale).toBe(limits.min);
+  it("always contains the default scale", () => {
+    // A map that fits at 3x would otherwise not zoom out to the default scale.
+    const range = zoomLimits(3, 2);
+    expect(range.min).toBeLessThanOrEqual(DEFAULT_SCALE);
+    expect(range.max).toBeGreaterThanOrEqual(DEFAULT_SCALE);
   });
 
-  it("keeps the visible area inside the box, so the map never slides away", () => {
-    const view = clampView({ cx: 10_000, cy: -10_000, scale: 1 }, bounds, limits, phone);
-    expect(view.cx + phone.width / 2).toBeCloseTo(bounds.x + bounds.width);
-    expect(view.cy - phone.height / 2).toBeCloseTo(bounds.y);
+  it("clamps only the scale into the zoom range", () => {
+    expect(clampScale({ cx: 0, cy: 0, scale: 99 }, limits).scale).toBe(limits.max);
+    expect(clampScale({ cx: 0, cy: 0, scale: 0.01 }, limits).scale).toBe(limits.min);
   });
 
-  it("centres an axis where the whole box fits in the frame", () => {
-    const view = clampView({ cx: 300, cy: 200, scale: 0.3 }, bounds, limits, phone);
-    expect(view).toMatchObject({ cx: 0, cy: 0 });
+  it("never constrains the position: the map may be panned right out of view", () => {
+    const far = { cx: 10_000, cy: -10_000, scale: 1 };
+    expect(clampScale(far, limits)).toBe(far);
+    expect(clampScale({ ...far, scale: 99 }, limits)).toEqual({ ...far, scale: limits.max });
   });
 });
 
@@ -124,7 +141,7 @@ describe("panBy, zoomAt and pinchView", () => {
     const view = { cx: 0, cy: 0, scale: 1 };
     const anchor = { x: 100, y: 80 };
     const before = frameToMap(view, phone, anchor);
-    const zoomed = zoomAt(view, 1.5, anchor, phone, bounds, limits);
+    const zoomed = zoomAt(view, 1.5, anchor, phone, limits);
     expect(zoomed.scale).toBeCloseTo(1.5);
     const after = frameToMap(zoomed, phone, anchor);
     expect(after.x).toBeCloseTo(before.x);
@@ -134,7 +151,7 @@ describe("panBy, zoomAt and pinchView", () => {
   it("stops at the zoom limits", () => {
     const view = { cx: 0, cy: 0, scale: 2 };
     const middle = { x: phone.width / 2, y: phone.height / 2 };
-    expect(zoomAt(view, 10, middle, phone, bounds, limits).scale).toBe(limits.max);
+    expect(zoomAt(view, 10, middle, phone, limits).scale).toBe(limits.max);
   });
 
   it("pinches by the change in finger distance and follows the midpoint", () => {
@@ -147,13 +164,21 @@ describe("panBy, zoomAt and pinchView", () => {
       { x: 70, y: 280 },
       { x: 270, y: 280 },
     ] as const;
-    expect(pinchView(begin, from, apart, phone, bounds, limits).scale).toBeCloseTo(2);
+    expect(pinchView(begin, from, apart, phone, limits).scale).toBeCloseTo(2);
     const moved = [
       { x: 140, y: 300 },
       { x: 240, y: 300 },
     ] as const;
-    const panned = pinchView(begin, from, moved, phone, bounds, limits);
+    const panned = pinchView(begin, from, moved, phone, limits);
     expect(panned).toMatchObject({ cx: -20, cy: -20, scale: 1 });
+  });
+
+  it("never stops a pan or zoom at the map's edge", () => {
+    const view = { cx: 0, cy: 0, scale: 1 };
+    expect(panBy(view, 50_000, 0)).toEqual({ cx: -50_000, cy: 0, scale: 1 });
+    // Zooming at a corner moves the centre wherever the anchor needs it.
+    const zoomed = zoomAt({ cx: 9000, cy: 9000, scale: 1 }, 2, { x: 0, y: 0 }, phone, limits);
+    expect(zoomed.cx).toBeGreaterThan(9000 - phone.width);
   });
 });
 
@@ -197,30 +222,8 @@ describe("animation helpers", () => {
   });
 });
 
-describe("centring a node for its card (loose clamping)", () => {
-  const bounds = { x: 0, y: 0, width: 1000, height: 600 };
+describe("centring a node for its card", () => {
   const frame = { width: 400, height: 300 };
-  const limits = { min: 0.2, max: 2.5 };
-
-  it("grows the box by a share of the visible span on every side", () => {
-    // At scale 1 the frame shows 400 x 300 units.
-    expect(looseBounds(bounds, frame, 1)).toEqual({
-      x: -400 * LOOSE_PAN_SHARE,
-      y: -300 * LOOSE_PAN_SHARE,
-      width: 1000 + 800 * LOOSE_PAN_SHARE,
-      height: 600 + 600 * LOOSE_PAN_SHARE,
-    });
-  });
-
-  it("lets a node at the edge of the map be centred, which the plain clamp forbids", () => {
-    const corner = { cx: 0, cy: 0, scale: 1 };
-    expect(clampView(corner, bounds, limits, frame)).toMatchObject({ cx: 200, cy: 150 });
-    expect(clampViewLoose(corner, bounds, limits, frame)).toEqual(corner);
-    // Still never further than the loose box allows.
-    expect(clampViewLoose({ cx: -5000, cy: 0, scale: 1 }, bounds, limits, frame).cx).toBe(
-      -400 * LOOSE_PAN_SHARE + 200,
-    );
-  });
 
   it("puts a map point at a frame position and maps it back", () => {
     const view = { cx: 500, cy: 300, scale: 2 };
@@ -230,35 +233,48 @@ describe("centring a node for its card (loose clamping)", () => {
     expect(mapToFrame(next, frame, node)).toEqual({ x: 200, y: 90 });
     expect(frameToMap(next, frame, { x: 200, y: 90 })).toEqual(node);
   });
+
+  it("can put the point there at another scale (an open card's default scale)", () => {
+    const view = { cx: 500, cy: 300, scale: 0.4 };
+    const node = { x: 640, y: 420 };
+    const next = viewWithPointAt(view, frame, node, 90, DEFAULT_SCALE);
+    expect(next.scale).toBe(DEFAULT_SCALE);
+    expect(mapToFrame(next, frame, node)).toEqual({ x: 200, y: 90 });
+  });
 });
 
 describe("cardAnchorY", () => {
-  it("centres the node when its card fits below, else lifts it, never into the top band", () => {
-    expect(cardAnchorY(600, 200, 64)).toBe(300);
-    // 600 - 64 - 380 = 156: lifted so the card ends 64 px above the bottom.
-    expect(cardAnchorY(600, 380, 64)).toBe(156);
+  it("centres the emblem and card together between the bands", () => {
+    // No emblem: a 200 px card under the node, centred in 600 px: the node sits at 200.
+    expect(cardAnchorY(600, 200, 64)).toBe(200);
+    // A 37 px emblem above the node: the 237 px block spans 181.5 to 418.5, centred on 300.
+    const anchor = cardAnchorY(600, 200, 64, 37);
+    expect(anchor).toBe(218.5);
+    expect((anchor - 37 + anchor + 200) / 2).toBe(300);
+  });
+
+  it("keeps a block too tall for the space with its emblem just below the top band", () => {
     expect(cardAnchorY(600, 560, 64)).toBe(64);
+    expect(cardAnchorY(600, 560, 64, 37)).toBe(101);
   });
 });
 
 describe("fitArea", () => {
-  const bounds = { x: 0, y: 0, width: 1000, height: 600 };
-
-  it("keeps the edge bands clear when the map stays readable, and less when it would not", () => {
-    // Readable at 1 px per unit: 600 px of map in a 800 px frame leaves 100 px a side.
-    expect(fitArea({ width: 1200, height: 800 }, bounds, 1, 64)).toEqual({
-      width: 1200,
-      height: 672,
-    });
-    // Only 30 px a side to spare: trim 30, not 64.
-    expect(fitArea({ width: 1200, height: 660 }, bounds, 1, 64).height).toBe(600);
-    // No room at all: the whole frame.
-    expect(fitArea({ width: 1200, height: 500 }, bounds, 1, 64).height).toBe(500);
+  it("keeps the toolbar bands at the top and bottom clear", () => {
+    expect(fitArea({ width: 1200, height: 800 }, 64)).toEqual({ width: 1200, height: 672 });
+    expect(fitArea({ width: 1200, height: 800 }, 0).height).toBe(800);
   });
 
-  it("feeds the start view, which fits the map into it", () => {
+  it("keeps at least half of a very short frame", () => {
+    expect(fitArea({ width: 1200, height: 200 }, 64).height).toBe(100);
+  });
+
+  it("feeds the full view, which then shows the whole map clear of the bands", () => {
+    const box = { x: 0, y: 0, width: 1000, height: 600 };
     const frame = { width: 1200, height: 800 };
-    const area = fitArea(frame, bounds, 1, 64);
-    expect(startView(bounds, frame, { x: 500, y: 300 }, 1, area).scale).toBeCloseTo(672 / 600, 5);
+    const full = fitView(box, fitArea(frame, 64));
+    expect(full.scale).toBeCloseTo(672 / 600, 5);
+    // The map's top edge sits 64 px below the frame's.
+    expect(mapToFrame(full, frame, { x: 0, y: 0 }).y).toBeCloseTo(64, 5);
   });
 });

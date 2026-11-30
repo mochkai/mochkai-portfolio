@@ -10,25 +10,31 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { Button } from "@/components/ui/Button";
 import { useMapViewport } from "@/lib/hooks/use-map-viewport";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
+import { useProximityMagnify } from "@/lib/hooks/use-proximity-magnify";
 import { usePrefersReducedMotion } from "@/lib/hooks/use-prefers-reduced-motion";
 import { useSkillMapLayout } from "@/lib/hooks/use-skill-map-layout";
-import { cardAnchorY, readableScale } from "@/lib/map-view";
+import { DEFAULT_SCALE, cardAnchorY, readableScale } from "@/lib/map-view";
 import { isEscapeClaimed } from "@/lib/toast-focus";
 import { layoutStore } from "@/lib/skill-map-layout";
 import {
   SKILL_MAP_METRICS,
   START_ID,
   focusOrder,
+  haloRadius,
+  labelBox,
+  nodeLabelText,
   pathToStart,
   rovingIndex,
   type SkillMapData,
+  type SkillMapLayout,
 } from "@/lib/skill-tree";
 import { SkillDetails, type SkillMapSelection } from "./SkillDetails";
 import { SkillMapCanvas } from "./SkillMapCanvas";
 import { SkillMapLayoutToggle } from "./SkillMapLayoutToggle";
-import { SkillMapZoomControls } from "./SkillMapZoomControls";
+import { SkillMapViewIcon } from "./SkillMapViewIcon";
+import { MAP_SQUARE_BUTTON, SkillMapZoomControls } from "./SkillMapZoomControls";
 
 /** Props for {@link SkillTree}. */
 export interface SkillTreeProps {
@@ -53,6 +59,9 @@ const REVEAL_RADIUS = 60;
  */
 const CARD_EDGE_RESERVE_PX = 64;
 
+/** Space between the World tree's root (and its label) and the bottom toolbar band, in px. */
+const TREE_ROOT_GAP_PX = 24;
+
 /**
  * The About page skill map: a game-like map of every skill that the visitor can pan and zoom,
  * in one of two layouts (Constellation, the default, or World tree; the choice is remembered
@@ -61,22 +70,32 @@ const CARD_EDGE_RESERVE_PX = 64;
  *
  * - The whole map renders on the server (Constellation, fitted); pan, zoom and the stored
  *   layout are client enhancements applied after hydration, so the markup always matches.
+ *   The live map opens on the start node at the fixed default scale (`DEFAULT_SCALE`, the
+ *   same whatever the number of skills): centred in the Constellation, low and centred in the
+ *   World tree (which grows upward); Centre and a double tap return there and Full view fits
+ *   every node.
  * - Hover previews a node's path back to the start node (so does keyboard focus); hover never
  *   opens anything.
  * - A click, tap, Enter or Space opens the node's skill card (a non-modal dialog): the map
- *   centres the node (instantly under reduced motion), higher when the card needs the room,
- *   and the card appears just below it, over the lower half of its icon. Focus moves into the
- *   card and returns to the node when the X button or Escape closes it; a click or tap outside
- *   the card closes it too (not the click that ends a map drag, the zoom and view buttons, or
- *   anything inside the command palette). Another node, or a chip
- *   in the card, swaps the card for that node's.
- * - While a card is open the map may pan past its edges, so any node can be centred, and the
- *   card follows its node when the map is dragged or zoomed. Closing eases the map back in.
+ *   eases to the default scale (instantly under reduced motion) so the node, drawn above the
+ *   card as its emblem, and the card hanging from its centre are centred together between the
+ *   toolbar bands. Focus moves into the card and returns to the node when the X button or
+ *   Escape closes it; a click or tap outside the card closes it too (not anything inside the
+ *   command palette). Another node, or a chip in the card, swaps the card for that node's.
+ * - Panning is never constrained: the whole map may be dragged out of view, and Centre brings
+ *   the start node back. Nothing eases or snaps back after a drag or when a card closes.
+ * - Any pan or zoom while a card is open (a drag past the threshold, a pinch, Ctrl or Cmd +
+ *   wheel, the zoom buttons and keys, Full view, Centre, a double tap) closes the card and goes
+ *   ahead in the same gesture, from the view on screen; focus is left where it is.
+ * - With a hovering mouse or pen, nodes near the pointer magnify a little (dock-style, off under
+ *   reduced motion, while dragging and for the open node).
  * - The nodes are one Tab stop (roving tabindex): arrow keys, Home and End move between them in
- *   reading order (start, then each hub and its skills), focus pans the node into view, and
+ *   reading order (start, then each hub and its skills; ArrowUp moves outward in the World
+ *   tree, which grows upward, and ArrowDown elsewhere), focus pans the node into view, and
  *   +, − and 0 zoom and reset while focus is in the map.
  * - Motion (the path power-up and flowing dash, ring unlock, card power-up, zoom and centring
- *   animations and the drag glide) runs only when the visitor allows motion.
+ *   animations, the drag glide and the proximity magnification) runs only when the visitor
+ *   allows motion.
  *
  * Ids come from `useId`, because Next keeps the previous page mounted during navigation.
  */
@@ -96,7 +115,14 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   const [rovingId, setRovingId] = useState<string>(START_ID);
   const nodeRefs = useRef(new Map<string, SVGGElement>());
   const cardRef = useRef<HTMLDivElement>(null);
-  // The zoom, Full view and Centre group: pressing them keeps the card open.
+  const rootRef = useRef<HTMLDivElement>(null);
+  // The node to focus once a closed card's node is back in the map (it moves out of the emblem
+  // layer, which mounts it afresh).
+  const focusAfterClose = useRef<string | null>(null);
+  // Set while a quiet close restores focus: that one focus must not pan the map.
+  const skipReveal = useRef(false);
+  // The zoom, Full view and Centre group: a press there is never an outside click (Centre
+  // closes the card itself).
   const viewGroupRef = useRef<HTMLDivElement>(null);
   const viewport = useMapViewport({
     bounds: layout.bounds,
@@ -105,8 +131,30 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     viewKey: layoutKind,
     reducedMotion,
     edgeInset: CARD_EDGE_RESERVE_PX,
-    loose: openId !== null,
+    // The World tree grows upward: its start view pins the root near the bottom.
+    startPin: layoutKind === "tree" ? treeStartPin(layout) : null,
+    // Any pan or zoom closes an open card, and the pan or zoom goes ahead in the same gesture.
+    // Focus that was inside the closing card goes back to its node, without the reveal pan that
+    // would fight the gesture; focus anywhere else (a pressed toolbar button) stays put.
+    onInteract: () => {
+      if (openId === null) return;
+      const active = document.activeElement;
+      const inCard = active !== null && (cardRef.current?.contains(active) ?? false);
+      closeCard(inCard, inCard);
+    },
   });
+  // Dock-style magnification near a hovering mouse or pen; never under reduced motion, on a
+  // hover-less (touch) device or while dragging.
+  const canHover = useMediaQuery("(hover: hover)");
+  useProximityMagnify(
+    viewport.frameElement,
+    canHover && !reducedMotion && !viewport.dragging,
+    (id) => {
+      const placement = layout.positions[id];
+      return placement ? viewport.toFrame(placement) : null;
+    },
+    viewport.viewBox,
+  );
 
   const dialogId = `${uid}-card`;
   const tracedId = hoveredId ?? openId ?? focusedId;
@@ -115,10 +163,18 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   const selection = useMemo(() => selectionFor(data, openId), [data, openId]);
   const anchor = openId === null ? null : viewport.toFrame(layout.positions[openId]);
   const frameHeight = viewport.frameSize?.height ?? 0;
+  // How far the open node (the card's emblem) reaches below and above its centre, in CSS px,
+  // at the default scale every card opens at.
+  const emblemReach = selection === null ? 0 : haloRadius(selection.kind) * DEFAULT_SCALE;
 
-  /** Opens a node's card (or re-centres it when it is already open). */
+  /**
+   * Opens a node's card (or re-centres it when it is already open). The node moves into the
+   * emblem layer (it is mounted afresh, so it never fires a blur) and focus moves into the card,
+   * so no node keeps the focused state that would keep its path lit.
+   */
   const openCard = (id: string) => {
     setOpenId(id);
+    setFocusedId(null);
     setOpenCount((count) => count + 1);
     setRovingId(id);
   };
@@ -126,23 +182,41 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   /**
    * Closes the card.
    *
-   * @param restoreFocus - Move focus back to the node (the X button, Escape, or an outside
-   *   click that left focus nowhere useful).
+   * @param restoreFocus - Move focus back to the node (the X button, Escape, an outside click
+   *   that left focus nowhere useful, or a pan or zoom while focus was in the card).
+   * @param quiet - Restore focus without panning the node into view (a pan or zoom is moving
+   *   the map right now).
    */
-  const closeCard = (restoreFocus: boolean) => {
+  const closeCard = (restoreFocus: boolean, quiet = false) => {
     const id = openId;
     setOpenId(null);
-    if (restoreFocus && id !== null) nodeRefs.current.get(id)?.focus({ preventScroll: true });
+    // The node moves back into the map without a blur; focusing it again (below) re-marks it.
+    setFocusedId(null);
+    focusAfterClose.current = restoreFocus ? id : null;
+    skipReveal.current = restoreFocus && quiet;
   };
 
-  /** Centres the open node, high enough for its card to fit below it. */
+  /** Focuses the node whose card just closed, now back in the map. */
+  const restoreNodeFocus = useEffectEvent(() => {
+    const id = focusAfterClose.current;
+    focusAfterClose.current = null;
+    if (id !== null) nodeRefs.current.get(id)?.focus({ preventScroll: true });
+    // Only that one focus is quiet.
+    skipReveal.current = false;
+  });
+
+  /**
+   * Brings the open node to the default scale, horizontally centred, with the emblem and card
+   * together centred between the toolbar bands (`cardAnchorY`).
+   */
   const centreCard = useEffectEvent(() => {
     const card = cardRef.current;
     const placement = openId === null ? undefined : layout.positions[openId];
     if (!card || !placement || viewport.frameSize === null) return;
     viewport.centreOn(
       placement,
-      cardAnchorY(viewport.frameSize.height, card.offsetHeight, CARD_EDGE_RESERVE_PX),
+      cardAnchorY(viewport.frameSize.height, card.offsetHeight, CARD_EDGE_RESERVE_PX, emblemReach),
+      DEFAULT_SCALE,
     );
   });
 
@@ -152,17 +226,21 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   // A newly opened (or swapped, or pressed again) card: centre its node and move focus into it.
   // A layout effect, so the card's height is measured before the browser paints it.
   useLayoutEffect(() => {
-    if (openId === null) return;
+    if (openId === null) {
+      restoreNodeFocus();
+      return;
+    }
     centreCard();
     focusCard();
   }, [openId, openCount]);
 
   /**
    * A click or tap anywhere else closes the card. Left alone: clicks on the card itself, on a
-   * node (whose own click opens its card), on the zoom and view buttons (zooming keeps the card
-   * on its node, as the wheel and a pinch do), and anything while a modal dialog such as the
-   * command palette is open or inside another `<dialog>`. The click that ends a map drag never
-   * reaches here: the pan surface stops it in the capture phase.
+   * node (whose own click opens its card), on the zoom and view buttons (they close the card
+   * themselves through `onInteract`, keeping focus on the button), and anything while a modal
+   * dialog such as the command palette is open or inside another `<dialog>`. The click that
+   * ends a map drag never reaches here: the pan surface stops it in the capture phase (the drag
+   * closed the card as it began).
    */
   const onDocumentClick = useEffectEvent((event: MouseEvent) => {
     const card = cardRef.current;
@@ -172,12 +250,12 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     if (path.some((target) => target instanceof Element && target.id === dialogId)) return;
     if (path.some((target) => target instanceof HTMLDialogElement)) return;
     if (viewGroupRef.current && path.includes(viewGroupRef.current)) return;
-    const onNode = path.some(
-      (target) =>
-        target instanceof Element &&
-        target.hasAttribute("data-node-id") &&
-        [...nodeRefs.current.values()].includes(target as SVGGElement),
-    );
+    // A node of this map. Matched by attribute within this map's root, not by element: opening
+    // a card moves the node into the emblem layer, so the clicked element may be gone already.
+    const onNode =
+      rootRef.current !== null &&
+      path.includes(rootRef.current) &&
+      path.some((target) => target instanceof Element && target.hasAttribute("data-node-id"));
     if (onNode) return;
     const active = document.activeElement;
     // Focus left in the closing card (or nowhere) goes back to the node; elsewhere it stays.
@@ -212,6 +290,10 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   const onFocusNode = (id: string) => {
     setFocusedId(id);
     setRovingId(id);
+    if (skipReveal.current) {
+      skipReveal.current = false;
+      return;
+    }
     const placement = layout.positions[id];
     if (placement) viewport.reveal(placement, REVEAL_RADIUS);
   };
@@ -223,7 +305,8 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
       openCard(id);
       return;
     }
-    const next = rovingIndex(event.key, order.indexOf(id), order.length);
+    // The vertical arrows follow the picture: the World tree grows upward.
+    const next = rovingIndex(event.key, order.indexOf(id), order.length, layoutKind === "tree");
     if (next === null) return;
     event.preventDefault();
     nodeRefs.current.get(order[next])?.focus({ preventScroll: true });
@@ -237,14 +320,14 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
 
   const controls = (
     <>
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
+      <div data-map-toolbar className="pointer-events-none absolute inset-x-0 top-0 z-40">
         <div className="mx-auto flex max-w-5xl px-4 pt-3 sm:px-6">
           <div className="pointer-events-auto">
             <SkillMapLayoutToggle layout={layoutKind} onChange={layoutStore.set} />
           </div>
         </div>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10">
+      <div data-map-toolbar className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
         <div className="mx-auto flex max-w-5xl justify-end px-4 pb-3 sm:px-6">
           <div
             ref={viewGroupRef}
@@ -253,22 +336,25 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
             className="pointer-events-auto flex gap-2"
           >
             <SkillMapZoomControls onZoomIn={viewport.zoomIn} onZoomOut={viewport.zoomOut} />
-            <Button
-              variant="secondary"
-              size="sm"
+            {/* Square icon buttons like the zoom buttons, named and titled by their action. */}
+            <button
+              type="button"
+              aria-label="Full view"
+              title="Full view"
               onClick={viewport.fullView}
-              className="bg-background/85 backdrop-blur-sm"
+              className={MAP_SQUARE_BUTTON}
             >
-              Full view
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
+              <SkillMapViewIcon name="full-view" />
+            </button>
+            <button
+              type="button"
+              aria-label="Centre"
+              title="Centre"
               onClick={viewport.centre}
-              className="bg-background/85 backdrop-blur-sm"
+              className={MAP_SQUARE_BUTTON}
             >
-              Centre
-            </Button>
+              <SkillMapViewIcon name="centre" />
+            </button>
           </div>
         </div>
       </div>
@@ -287,12 +373,13 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
         onNavigate={openCard}
         onClose={() => closeCard(true)}
         position={anchor}
-        maxHeight={Math.max(160, frameHeight - CARD_EDGE_RESERVE_PX * 2)}
+        maxHeight={Math.max(160, frameHeight - CARD_EDGE_RESERVE_PX * 2 - emblemReach)}
+        emblemReach={emblemReach}
       />
     ) : null;
 
   return (
-    <div data-testid="skill-tree" className="flex flex-col gap-3">
+    <div ref={rootRef} data-testid="skill-tree" className="flex flex-col gap-3">
       <SkillMapCanvas
         map={map}
         layout={layout}
@@ -323,6 +410,20 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
       </p>
     </div>
   );
+}
+
+/**
+ * Where the World tree's start view pins its root: the start node's lowest point (its label,
+ * below it) sits {@link TREE_ROOT_GAP_PX} above the bottom toolbar band.
+ *
+ * @param layout - The World tree layout.
+ * @returns The pin for `useMapViewport`'s `startPin`.
+ */
+function treeStartPin(layout: SkillMapLayout): { below: number; bottomPx: number } {
+  const start = layout.positions[START_ID];
+  const label = labelBox("start", start, nodeLabelText("start", ""));
+  const below = Math.max(label.y + label.height, start.y + haloRadius("start")) - start.y;
+  return { below, bottomPx: CARD_EDGE_RESERVE_PX + TREE_ROOT_GAP_PX };
 }
 
 /**
