@@ -206,7 +206,8 @@ test.describe("reduced motion audit", () => {
     page,
   }) => {
     await page.goto("/experience");
-    const chapter = page.getByTestId("quest-chapter").nth(1);
+    // An earlier role, which starts closed.
+    const chapter = page.locator('[id="quest-role-contractor"]').getByTestId("quest-chapter");
     await chapter.locator("summary").click();
     await expect(chapter.getByTestId("chapter-body")).toBeVisible();
     await expect(chapter.getByTestId("chapter-body")).toHaveCSS("animation-name", "none");

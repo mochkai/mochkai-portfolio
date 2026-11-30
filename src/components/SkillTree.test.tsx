@@ -218,6 +218,38 @@ describe("SkillTree", () => {
     });
   });
 
+  describe("opening a skill from the URL (?skill=, #41)", () => {
+    afterEach(() => {
+      window.history.replaceState(null, "", "/");
+    });
+
+    it("opens that skill's card once the map is measured, with focus in the card", async () => {
+      window.history.replaceState(null, "", "/about?skill=react#skills");
+      mockBrowser();
+      render(<Map />);
+      const card = await screen.findByRole("dialog", { name: "React" });
+      expect(card).toBeVisible();
+      expect(card).toContainElement(document.activeElement as HTMLElement);
+      expect(node("React")).toHaveAttribute("data-selected", "true");
+    });
+
+    it("ignores an unknown skill id and a missing param", () => {
+      mockBrowser();
+      window.history.replaceState(null, "", "/about?skill=cobol#skills");
+      const { unmount } = render(<Map />);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      unmount();
+      window.history.replaceState(null, "", "/about#skills");
+      render(<Map />);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("renders no card on the server whatever the URL", () => {
+      window.history.replaceState(null, "", "/about?skill=react#skills");
+      expect(renderToString(<Map />)).not.toContain('role="dialog"');
+    });
+  });
+
   describe("the skill card", () => {
     /** The open card. */
     function card() {

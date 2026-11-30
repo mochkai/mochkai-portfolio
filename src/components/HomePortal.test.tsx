@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AchievementList } from "./AchievementList";
 import { HomePortal } from "./HomePortal";
-import { QuestLogTeaser, otherGuilds } from "./QuestLogTeaser";
+import { QuestLogTeaser, earlierEmployers } from "./QuestLogTeaser";
 
 describe("HomePortal", () => {
   it("is a section named by its heading, with one stretched link", () => {
@@ -52,16 +52,18 @@ describe("QuestLogTeaser", () => {
     ]);
   });
 
-  it("lists the remaining employers once each as Other guilds, with no count or dates", () => {
+  it("lists the remaining employers once each as Earlier experience, with no count or dates", () => {
     const withRepeats = [
       ...entries,
       { id: "r1", role: "Again", company: " company 1 " },
       { id: "r2", role: "Again", company: "Company 5" },
     ];
-    expect(otherGuilds(withRepeats)).toEqual(["Company 4", "Company 5"]);
+    expect(earlierEmployers(withRepeats)).toEqual(["Company 4", "Company 5"]);
     render(<QuestLogTeaser entries={withRepeats} />);
-    const others = screen.getByTestId("other-guilds");
-    expect(within(others).getByRole("heading", { level: 3, name: "Other guilds" })).toBeVisible();
+    const others = screen.getByTestId("earlier-experience");
+    expect(
+      within(others).getByRole("heading", { level: 3, name: "Earlier experience" }),
+    ).toBeVisible();
     expect(
       within(others)
         .getAllByRole("listitem")
@@ -70,9 +72,9 @@ describe("QuestLogTeaser", () => {
     expect(others).toHaveClass("mt-auto");
   });
 
-  it("shows no Other guilds when every entry fits on the rail", () => {
+  it("shows no Earlier experience when every entry fits on the rail", () => {
     render(<QuestLogTeaser entries={entries.slice(0, 3)} />);
-    expect(screen.queryByTestId("other-guilds")).toBeNull();
+    expect(screen.queryByTestId("earlier-experience")).toBeNull();
   });
 
   it("renders nothing without entries", () => {

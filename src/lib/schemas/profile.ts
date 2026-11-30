@@ -72,14 +72,17 @@ export const skillTreeSchema = z
   });
 
 /**
- * One "achievement unlocked" on the Home title screen: a short headline metric and what it
- * measured, both taken from the resume, e.g. `{ "value": "40+", "label": "Production serverless
- * integrations deployed" }`. Never invented numbers, never a date, duration of employment or age
- * signal, and never a customer's name (DESIGN.md "Content and privacy").
+ * One "achievement unlocked" (Home title screen and the Experience page's Key achievements): a
+ * short headline metric and what it measured, both taken from the resume, e.g. `{ "value": "40+",
+ * "label": "Production serverless integrations deployed" }`. Never invented numbers, never a
+ * date, duration of employment or age signal, and never a customer's name (DESIGN.md "Content
+ * and privacy"). `experienceId` (optional) is the id of the role in `experience.json` where it
+ * was earned; the Experience page links to that role (an unknown id is shown without a link).
  */
 export const achievementSchema = z.object({
   value: z.string().regex(/\S/, "Achievement value must not be empty").max(16),
   label: z.string().regex(/\S/, "Achievement label must not be empty").max(90),
+  experienceId: z.string().min(1).optional(),
 });
 
 /**

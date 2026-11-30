@@ -8,10 +8,11 @@ import ProjectsPage from "@/app/projects/page";
 import experienceData from "@/data/experience.json";
 import profileData from "@/data/profile.json";
 import projectsData from "@/data/projects.json";
-import { formatDateRange, formatMonth } from "@/lib/format";
+import { formatMonth } from "@/lib/format";
 import { projectStatus } from "@/lib/projects";
 import { projectListSchema } from "@/lib/schemas";
 import { RANK_PIPS, rankLabel } from "@/lib/skills";
+import { expectedDateRange } from "../fixtures";
 
 /**
  * Every way a project date from the content data could show up in markup: the raw `YYYY-MM`
@@ -21,7 +22,7 @@ const PROJECTS = projectListSchema.parse(projectsData);
 const PROJECT_DATE_STRINGS = PROJECTS.flatMap((p) => {
   if (p.startDate === undefined || p.endDate === undefined) return [];
   const months = [p.startDate, p.endDate].filter((d): d is string => d !== null);
-  return [...months, ...months.map(formatMonth), formatDateRange(p.startDate, p.endDate)];
+  return [...months, ...months.map(formatMonth), expectedDateRange(p.startDate, p.endDate)];
 });
 
 /**
@@ -220,13 +221,13 @@ describe("HomePage", () => {
     expect(items.map((item) => item.textContent)).toEqual(
       experienceData.slice(0, 4).map((entry) => `${entry.role}${entry.company}`),
     );
-    const others = within(portal).getByTestId("other-guilds");
+    const others = within(portal).getByTestId("earlier-experience");
     expect(
       within(others)
         .getAllByRole("listitem")
         .map((item) => item.textContent?.replace(/·$/, "")),
     ).toEqual(experienceData.slice(4).map((entry) => entry.company));
-    expect(portal.textContent).not.toMatch(/\bearlier\b/i);
+    expect(within(others).getByRole("heading", { name: "Earlier experience" })).toBeVisible();
     expect(portal.textContent).not.toMatch(/\b(19|20)\d{2}\b|\byears?\b/);
   });
 
@@ -429,28 +430,32 @@ describe("ProjectPage", () => {
 });
 
 describe("ExperiencePage", () => {
-  it("renders one entry per role", async () => {
+  it("renders one heading per role: featured roles as h2, the others as h3", async () => {
     render(await ExperiencePage());
     expect(screen.getByRole("heading", { level: 1, name: "Experience" })).toBeInTheDocument();
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    const h2 = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    const h3 = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     for (const entry of experienceData) {
-      expect(headings).toContain(`${entry.role}, ${entry.company}`);
+      expect(entry.featured ? h2 : h3).toContain(entry.role);
     }
+    expect(h2).toContain("Earlier experience");
   });
 
-  // DATED_COMPANY_LIMIT is 0: no experience dates on the page (DESIGN.md "Content and privacy").
-  it("renders no experience dates with the real content data", async () => {
+  // Only roles with showDates publish dates (DESIGN.md "Content and privacy", #41).
+  it("renders dates for showDates roles only, with the real content data", async () => {
     const { container } = render(await ExperiencePage());
     const html = container.innerHTML;
     for (const entry of experienceData) {
       const months = [entry.startDate, entry.endDate].filter(
         (d): d is string => typeof d === "string",
       );
-      for (const value of [...months, ...months.map(formatMonth)]) {
-        expect(html).not.toContain(value);
+      for (const value of months) expect(html).not.toContain(value);
+      for (const value of months.map(formatMonth)) {
+        if (entry.showDates) expect(html).toContain(value);
+        else expect(html).not.toContain(value);
       }
     }
-    expect(container.textContent).not.toMatch(/\b(19|20)\d{2}\b|\bpresent\b/i);
+    expect(container.textContent).not.toMatch(/\bpresent\b|\b\d+\s*(yrs?|years?)\b/i);
   });
 });
 

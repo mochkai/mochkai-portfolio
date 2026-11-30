@@ -1,3 +1,4 @@
+import { formatMonth } from "@/lib/format";
 import type { Experience, Profile, Project } from "@/lib/schemas";
 
 /**
@@ -92,24 +93,23 @@ export const projectFixtures: Project[] = [
 
 /**
  * Eight roles at six companies, newest first (the repository's order), for the experience
- * redaction tests:
+ * redaction tests. Every entry has real dates (every month is unique, so a test can look for
+ * each one), but only the four featured roles publish them (`showDates: true`):
  *
- * 1. `nova-staff` Nova Labs, ongoing (`endDate: null`)
- * 2. `nova-senior` Nova Labs
- * 3. `orbit` Orbit Systems
- * 4. `pixel` Pixel Forge
+ * 1. `nova-staff` Nova Labs, ongoing (`endDate: null`), featured, dates shown
+ * 2. `nova-senior` Nova Labs, featured, dates shown
+ * 3. `orbit` Orbit Systems, featured, dates shown
+ * 4. `pixel` Pixel Forge, featured, dates shown
  * 5. `quanta` Quanta Data
- * 6. `nova-intern` `" Nova Labs "` (padded: the same company after trimming, an older role)
+ * 6. `nova-intern` `" Nova Labs "` (padded company, an older role at a dated company)
  * 7. `relay` Relay Works
  * 8. `summit` Summit Apps
- *
- * With a limit of 4 the dated companies are Nova Labs, Orbit Systems, Pixel Forge and Quanta
- * Data, so entries 1 to 6 are dated and 7 and 8 are not. With a limit of 0 none is dated.
- * Every month is unique so a test can look for each one.
  */
 export const experienceFixtures: Experience[] = [
   makeExperience({
     id: "nova-staff",
+    showDates: true,
+    featured: true,
     company: "Nova Labs",
     role: "Staff Engineer",
     startDate: "2024-03",
@@ -119,6 +119,8 @@ export const experienceFixtures: Experience[] = [
   }),
   makeExperience({
     id: "nova-senior",
+    showDates: true,
+    featured: true,
     company: "Nova Labs",
     role: "Senior Engineer",
     startDate: "2022-05",
@@ -128,6 +130,8 @@ export const experienceFixtures: Experience[] = [
   }),
   makeExperience({
     id: "orbit",
+    showDates: true,
+    featured: true,
     company: "Orbit Systems",
     role: "Software Engineer",
     startDate: "2020-01",
@@ -137,6 +141,8 @@ export const experienceFixtures: Experience[] = [
   }),
   makeExperience({
     id: "pixel",
+    showDates: true,
+    featured: true,
     company: "Pixel Forge",
     role: "Frontend Engineer",
     startDate: "2018-06",
@@ -182,12 +188,17 @@ export const experienceFixtures: Experience[] = [
   }),
 ];
 
-/** Ids of the {@link experienceFixtures} entries that stay dated with a limit of 4. */
-export const DATED_AT_FOUR = [
-  "nova-staff",
-  "nova-senior",
-  "orbit",
-  "pixel",
-  "quanta",
-  "nova-intern",
-];
+/** Ids of the {@link experienceFixtures} entries with `showDates: true` (also the featured ones). */
+export const SHOWN_DATES = ["nova-staff", "nova-senior", "orbit", "pixel"];
+
+/**
+ * The test oracle for a rendered month range, e.g. `Nov 2022 – Jun 2026` (`Present` for an open
+ * end): what the Experience page's dates must read, and what a page without dates must not.
+ *
+ * @param startDate - `YYYY-MM`.
+ * @param endDate - `YYYY-MM`, or `null` for an open role.
+ * @returns The range text.
+ */
+export function expectedDateRange(startDate: string, endDate: string | null): string {
+  return `${formatMonth(startDate)} – ${endDate ? formatMonth(endDate) : "Present"}`;
+}

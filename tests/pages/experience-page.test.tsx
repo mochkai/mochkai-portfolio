@@ -3,103 +3,175 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Experience } from "@/lib/schemas";
-import { formatDateRange, formatMonth } from "@/lib/format";
-import { DATED_AT_FOUR, experienceFixtures } from "../fixtures";
+import { formatMonth } from "@/lib/format";
+import {
+  SHOWN_DATES,
+  expectedDateRange,
+  experienceFixtures,
+  makeExperience,
+  makeProfile,
+} from "../fixtures";
 
 /** Every way an entry's dates could show up in markup: raw months, formatted months, the range. */
 function dateStrings(entry: Experience): string[] {
   const { startDate, endDate } = entry;
   if (startDate === undefined || endDate === undefined) return [];
   const months = [startDate, endDate].filter((d): d is string => d !== null);
-  return [...months, ...months.map(formatMonth), formatDateRange(startDate, endDate)];
+  return [...months, ...months.map(formatMonth), expectedDateRange(startDate, endDate)];
 }
 
-/** Duration or "earlier experience" wording that must never appear for undated entries. */
+/** Duration wording that must never appear on the page. */
 const FORBIDDEN_TEXT = [
   /\b\d+\s*(yrs?|years?|mos?|months?)\b/i,
-  /\bearlier\b/i,
   /\bprevious(ly)?\b/i,
   /\bsince\b/i,
 ];
 
+const featured = experienceFixtures.filter((e) => e.featured);
+const others = experienceFixtures.filter((e) => !e.featured);
+
 /**
- * Loads the Experience page with the fixture repository and, when given, a different
- * `DATED_COMPANY_LIMIT` (the page passes the constant explicitly, so mocking it takes effect).
+ * A profile whose skill map has TypeScript and Python, so those tags link to it, and two
+ * achievements: one earned at Orbit Systems, one pointing at a role that is not published.
  */
-async function loadPage({
-  entries = experienceFixtures,
-  limit,
-}: { entries?: Experience[]; limit?: number } = {}) {
+const profile = makeProfile({
+  achievements: [
+    { value: "40+", label: "Pipelines shipped", experienceId: "orbit" },
+    { value: "−80%", label: "Onboarding time", experienceId: "nowhere" },
+  ],
+  skillTree: [
+    {
+      id: "code",
+      name: "Code",
+      skills: [
+        { id: "typescript", name: "TypeScript", rank: "mastered" },
+        { id: "python", name: "Python", rank: "proficient" },
+      ],
+    },
+  ],
+});
+
+/** Loads the Experience page with the fixture repository. */
+async function loadPage({ entries = experienceFixtures }: { entries?: Experience[] } = {}) {
   vi.resetModules();
   vi.doMock("@/lib/data", () => ({
-    getRepository: () => ({ getExperience: async () => entries }),
+    getRepository: () => ({
+      getExperience: async () => entries,
+      getProfile: async () => profile,
+    }),
   }));
-  if (limit !== undefined) {
-    vi.doMock("@/lib/experience", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/lib/experience")>()),
-      DATED_COMPANY_LIMIT: limit,
-    }));
-  }
   const { default: ExperiencePage } = await import("@/app/experience/page");
   return ExperiencePage;
 }
 
 afterEach(() => {
   vi.doUnmock("@/lib/data");
-  vi.doUnmock("@/lib/experience");
 });
 
 describe("ExperiencePage quest log", () => {
-  it("renders one chapter per role in an ordered list, newest first, numbered from the newest", async () => {
+  it("renders the featured roles as open cards on the log, newest first", async () => {
     const ExperiencePage = await loadPage();
     render(await ExperiencePage());
     expect(screen.getByText("Quest log")).toHaveClass("font-mono");
     const log = screen.getByTestId("quest-log");
-    expect(log.tagName).toBe("OL");
-    const chapters = within(log).getAllByTestId("quest-chapter");
+    // Two lists share the rail: one item per role, and nothing else, in each.
+    const mainList = within(log).getByRole("list", { name: "Main roles" });
+    expect(mainList.tagName).toBe("OL");
+    expect([...mainList.children].map((li) => li.id)).toEqual(
+      featured.map((e) => `quest-role-${e.id}`),
+    );
+    const chapters = within(log).getAllByTestId("quest-chapter") as HTMLDetailsElement[];
     expect(chapters).toHaveLength(experienceFixtures.length);
-    chapters.forEach((chapter, index) => {
-      const entry = experienceFixtures[index];
-      expect(chapter.tagName).toBe("DETAILS");
-      const summary = chapter.querySelector("summary");
-      expect(summary).not.toBeNull();
-      expect(within(summary as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent(
-        `${entry.role}, ${entry.company.trim()}`,
-      );
-      expect(summary).toHaveTextContent(`Chapter ${String(index + 1).padStart(2, "0")}`);
+    featured.forEach((entry, index) => {
+      const chapter = chapters[index];
+      expect(chapter.open).toBe(true);
+      const summary = chapter.querySelector("summary") as HTMLElement;
+      expect(within(summary).getByRole("heading", { level: 2 })).toHaveTextContent(entry.role);
+      expect(within(summary).getByTestId("quest-company")).toHaveTextContent(entry.company);
+      expect(summary.textContent).not.toMatch(/chapter/i);
+      expect(chapter.closest("li")).toHaveAttribute("id", `quest-role-${entry.id}`);
     });
   });
 
-  it("opens only the latest chapter and keeps every chapter's content in the DOM", async () => {
+  it("lists every earlier role, always visible and collapsed, after an Earlier experience divider", async () => {
     const ExperiencePage = await loadPage();
     render(await ExperiencePage());
-    const chapters = screen.getAllByTestId("quest-chapter") as HTMLDetailsElement[];
-    expect(chapters.map((c) => c.open)).toEqual(chapters.map((_, i) => i === 0));
+    const log = screen.getByTestId("quest-log");
+    const divider = within(log).getByTestId("earlier-divider");
+    expect(within(divider).getByRole("heading", { level: 2 })).toHaveTextContent(
+      "Earlier experience",
+    );
+    // The heading sits between the lists (not inside one) and names the earlier list.
+    expect(divider.tagName).not.toBe("LI");
+    const earlierList = within(log).getByRole("list", { name: "Earlier experience" });
+    expect(earlierList.tagName).toBe("OL");
+    expect(
+      divider.compareDocumentPosition(earlierList) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const earlier = [...earlierList.children] as HTMLElement[];
+    expect(earlier.every((item) => item.dataset.variant === "earlier")).toBe(true);
+    expect(earlier.map((item) => item.id)).toEqual(others.map((e) => `quest-role-${e.id}`));
+    earlier.forEach((item, index) => {
+      const details = within(item).getByTestId("quest-chapter") as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      // The title and company stay visible while collapsed.
+      const summary = details.querySelector("summary") as HTMLElement;
+      expect(within(summary).getByRole("heading", { level: 3 })).toHaveTextContent(
+        others[index].role,
+      );
+      expect(within(summary).getByTestId("quest-company")).toHaveTextContent(
+        others[index].company.trim(),
+      );
+    });
+    expect(screen.queryByTestId("other-guilds-group")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/guild|chapter/i);
+  });
+
+  it("shows an earlier role with nothing to expand as a plain card with its summary", async () => {
+    const plain = makeExperience({
+      id: "plain",
+      company: "Plain Co",
+      role: "Builder",
+      summary: "Built things.",
+      highlights: [],
+      tech: [],
+      startDate: undefined,
+      endDate: undefined,
+      order: 1,
+    });
+    const ExperiencePage = await loadPage({ entries: [experienceFixtures[0], plain] });
+    render(await ExperiencePage());
+    const item = document.getElementById("quest-role-plain") as HTMLElement;
+    expect(within(item).queryByTestId("quest-chapter")).toBeNull();
+    expect(within(item).queryByTestId("chapter-marker")).toBeNull();
+    expect(within(item).getByTestId("quest-summary")).toHaveTextContent("Built things.");
+    expect(item).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("keeps every chapter's content in the DOM", async () => {
+    const ExperiencePage = await loadPage();
+    render(await ExperiencePage());
     for (const entry of experienceFixtures) {
       for (const highlight of entry.highlights) {
         expect(screen.getByText(highlight, { exact: true })).toBeInTheDocument();
       }
     }
-    expect(
-      screen.getByRole("list", { name: "Technologies used at Summit Apps", hidden: true }),
-    ).toBeInTheDocument();
   });
 
-  // jsdom has no keyboard activation for <summary>; Enter/Space is covered in e2e/pages.spec.ts.
-  it("toggles a collapsed chapter with a click on its summary", async () => {
+  // jsdom has no keyboard activation for <summary>; Enter/Space is covered in e2e.
+  it("expands an earlier role with a click", async () => {
     const user = userEvent.setup();
     const ExperiencePage = await loadPage();
     render(await ExperiencePage());
-    const second = screen.getAllByTestId("quest-chapter")[1] as HTMLDetailsElement;
-    const summary = second.querySelector("summary") as HTMLElement;
-    expect(second.open).toBe(false);
-    await user.click(summary);
-    expect(second.open).toBe(true);
-    await user.click(summary);
-    expect(second.open).toBe(false);
+    const item = document.getElementById(`quest-role-${others[0].id}`) as HTMLElement;
+    const older = within(item).getByTestId("quest-chapter") as HTMLDetailsElement;
+    await user.click(older.querySelector("summary") as HTMLElement);
+    expect(older.open).toBe(true);
+    await user.click(older.querySelector("summary") as HTMLElement);
+    expect(older.open).toBe(false);
   });
 
-  it("marks only the ongoing role as Current, without dates", async () => {
+  it("marks only the ongoing role as Current", async () => {
     const ExperiencePage = await loadPage();
     render(await ExperiencePage());
     const chapters = screen.getAllByTestId("quest-chapter");
@@ -107,10 +179,38 @@ describe("ExperiencePage quest log", () => {
     for (const chapter of chapters.slice(1)) {
       expect(within(chapter).queryByText("Current")).not.toBeInTheDocument();
     }
-    expect(document.body.textContent).not.toMatch(/active quest|\bpresent\b/i);
   });
 
-  it("turns the reveal animation and the marker rotation transition off under reduced motion", async () => {
+  it("links tags that match a skill to the About skill map; others stay plain", async () => {
+    const ExperiencePage = await loadPage();
+    render(await ExperiencePage());
+    const [nova] = screen.getAllByRole("list", { name: "Technologies used at Nova Labs" });
+    expect(within(nova).getByRole("link", { name: /^TypeScript/ })).toHaveAttribute(
+      "href",
+      "/about?skill=typescript#skills",
+    );
+    expect(within(nova).queryByRole("link", { name: /Next\.js/ })).not.toBeInTheDocument();
+    expect(within(nova).getByText("Next.js").closest("a")).toBeNull();
+    const orbit = screen.getByRole("list", { name: "Technologies used at Orbit Systems" });
+    expect(within(orbit).getByRole("link", { name: /^Python/ })).toHaveAttribute(
+      "href",
+      "/about?skill=python#skills",
+    );
+  });
+
+  it("lists every role title in the Class progression nav, linking to its anchor", async () => {
+    const ExperiencePage = await loadPage();
+    render(await ExperiencePage());
+    const nav = screen.getByRole("navigation", { name: "Class progression", hidden: true });
+    const links = within(nav).getAllByRole("link", { hidden: true });
+    expect(links.map((link) => link.textContent)).toEqual(experienceFixtures.map((e) => e.role));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      experienceFixtures.map((e) => `#quest-role-${e.id}`),
+    );
+    expect(nav.textContent).not.toMatch(/\b(19|20)\d{2}\b|\blv\b|\blevel \d/i);
+  });
+
+  it("turns the reveal animations and marker transitions off under reduced motion", async () => {
     const ExperiencePage = await loadPage();
     render(await ExperiencePage());
     for (const body of screen.getAllByTestId("chapter-body")) {
@@ -120,12 +220,32 @@ describe("ExperiencePage quest log", () => {
       expect(body.className).not.toMatch(/(^|\s)group-open:animate-/);
     }
     for (const marker of screen.getAllByTestId("chapter-marker")) {
-      expect(marker).toHaveClass("group-open:rotate-90", "motion-reduce:transition-none");
+      // The turn exists only under motion-safe: no unconditional transition.
+      expect(marker).toHaveClass("motion-safe:transition-transform");
+      expect(marker.getAttribute("class")).not.toMatch(/(^|\s)transition-/);
       expect(marker).toHaveAttribute("aria-hidden", "true");
     }
-    for (const node of screen.getAllByTestId("chapter-node")) {
-      expect(node).toHaveAttribute("aria-hidden", "true");
-    }
+  });
+
+  it("shows Key achievements before the log, linking each to the role it was earned at", async () => {
+    const ExperiencePage = await loadPage();
+    render(await ExperiencePage());
+    const section = screen.getByRole("region", { name: "Key achievements" });
+    const items = within(section).getAllByTestId("key-achievement");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "40+Pipelines shippedEarned at Orbit Systems",
+      "−80%Onboarding time",
+    ]);
+    expect(within(items[0]).getByRole("link", { name: "Earned at Orbit Systems" })).toHaveAttribute(
+      "href",
+      "#quest-role-orbit",
+    );
+    // An unknown role gets no link.
+    expect(within(items[1]).queryByRole("link")).toBeNull();
+    expect(
+      section.compareDocumentPosition(screen.getByTestId("quest-log")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("keeps the empty state", async () => {
@@ -133,54 +253,41 @@ describe("ExperiencePage quest log", () => {
     render(await ExperiencePage());
     expect(screen.getByText("No experience entries published yet.")).toBeInTheDocument();
     expect(screen.queryByTestId("quest-log")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { hidden: true })).not.toBeInTheDocument();
   });
 });
 
-describe("ExperiencePage dates with the current setting (DATED_COMPANY_LIMIT = 0)", () => {
-  it("renders no date, range or duration for any entry, in text or attributes", async () => {
+describe("ExperiencePage dates", () => {
+  const dated = experienceFixtures.filter((e) => SHOWN_DATES.includes(e.id));
+  const hidden = experienceFixtures.filter((e) => !SHOWN_DATES.includes(e.id));
+
+  it("shows the month range of every showDates role once, inside its card header", async () => {
+    const ExperiencePage = await loadPage();
+    render(await ExperiencePage());
+    for (const entry of dated) {
+      const item = document.getElementById(`quest-role-${entry.id}`) as HTMLElement;
+      const copies = within(item).getAllByTestId("quest-dates");
+      expect(copies).toHaveLength(1);
+      expect(copies[0]).toHaveTextContent(
+        expectedDateRange(entry.startDate!, entry.endDate ?? null),
+      );
+      expect(item.querySelector("summary")).toContainElement(copies[0]);
+    }
+    expect(screen.getAllByText(/Present$/).length).toBeGreaterThan(0);
+  });
+
+  it("puts no date of any other role in the HTML, and no durations anywhere", async () => {
     const ExperiencePage = await loadPage();
     const html = renderToString(await ExperiencePage());
     const { container } = render(await ExperiencePage());
-    const text = container.textContent ?? "";
-    for (const entry of experienceFixtures) {
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const entry of hidden) {
       for (const value of dateStrings(entry)) expect(html).not.toContain(value);
+      const item = container.querySelector(`[id="quest-role-${entry.id}"]`) as HTMLElement;
+      expect(within(item).queryByTestId("quest-dates")).not.toBeInTheDocument();
     }
+    // Raw YYYY-MM values never reach the markup, even for the dated roles.
     expect(html).not.toMatch(/\b(19|20)\d{2}-(0[1-9]|1[0-2])\b/);
-    expect(html).not.toMatch(/<time|datetime=/i);
-    expect(text).not.toMatch(/\b(19|20)\d{2}\b/);
-    for (const pattern of FORBIDDEN_TEXT) expect(text).not.toMatch(pattern);
-  });
-});
-
-describe("ExperiencePage dates with a non-zero limit (4)", () => {
-  const dated = experienceFixtures.filter((e) => DATED_AT_FOUR.includes(e.id));
-  const undated = experienceFixtures.filter((e) => !DATED_AT_FOUR.includes(e.id));
-
-  it("shows the date range of every entry at the 4 most recent companies", async () => {
-    const ExperiencePage = await loadPage({ limit: 4 });
-    render(await ExperiencePage());
-    const chapters = screen.getAllByTestId("quest-chapter");
-    for (const entry of dated) {
-      const chapter = chapters[experienceFixtures.indexOf(entry)];
-      const summary = chapter.querySelector("summary") as HTMLElement;
-      expect(summary).toHaveTextContent(formatDateRange(entry.startDate!, entry.endDate ?? null));
-    }
-  });
-
-  it("renders no dates, durations or 'earlier' heading for the older entries", async () => {
-    const ExperiencePage = await loadPage({ limit: 4 });
-    const html = renderToString(await ExperiencePage());
-    const { container } = render(await ExperiencePage());
-    const text = container.textContent ?? "";
-    expect(undated.length).toBeGreaterThan(0);
-    for (const entry of undated) {
-      for (const value of dateStrings(entry)) expect(html).not.toContain(value);
-      // Still listed, with the same content as the dated chapters.
-      expect(
-        screen.getByRole("heading", { name: `${entry.role}, ${entry.company.trim()}` }),
-      ).toBeVisible();
-    }
-    for (const pattern of FORBIDDEN_TEXT) expect(text).not.toMatch(pattern);
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(experienceFixtures.length);
+    for (const pattern of FORBIDDEN_TEXT) expect(container.textContent).not.toMatch(pattern);
   });
 });

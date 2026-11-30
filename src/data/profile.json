@@ -221,19 +221,23 @@
   "achievements": [
     {
       "value": "40+",
-      "label": "Production serverless integrations designed and deployed"
+      "label": "Production serverless integrations designed and deployed",
+      "experienceId": "bigpanda"
     },
     {
       "value": "~40–50%",
-      "label": "Less integration tech debt with an AI-assisted integration builder"
+      "label": "Less integration tech debt with an AI-assisted integration builder",
+      "experienceId": "bigpanda"
     },
     {
       "value": "−80%",
-      "label": "Customer onboarding time, by automating provisioning with Terraform"
+      "label": "Customer onboarding time, by automating provisioning with Terraform",
+      "experienceId": "bigpanda"
     },
     {
       "value": "1–2 h",
-      "label": "To configure an integration, down from 2–3 days"
+      "label": "To configure an integration, down from 2–3 days",
+      "experienceId": "bigpanda"
     }
   ]
 }

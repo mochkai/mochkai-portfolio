@@ -17,6 +17,7 @@ import { usePrefersReducedMotion } from "@/lib/hooks/use-prefers-reduced-motion"
 import { useSkillMapLayout } from "@/lib/hooks/use-skill-map-layout";
 import { DEFAULT_SCALE, cardAnchorY, readableScale } from "@/lib/map-view";
 import { isEscapeClaimed } from "@/lib/toast-focus";
+import { readSkillParam } from "@/lib/skill-links";
 import { layoutStore } from "@/lib/skill-map-layout";
 import {
   SKILL_MAP_METRICS,
@@ -96,6 +97,11 @@ const TREE_ROOT_GAP_PX = 24;
  * - Motion (the path power-up and flowing dash, ring unlock, card power-up, zoom and centring
  *   animations, the drag glide and the proximity magnification) runs only when the visitor
  *   allows motion.
+ *
+ * - A `?skill=<id>` search param (`skillMapHref`, used by the Experience page's skill tags) opens
+ *   that skill's card once the map is measured, centred like a click, with focus in the card.
+ *   It is read from `location` in an effect, so the server render and the static page are
+ *   unaffected; an unknown id is ignored.
  *
  * Ids come from `useId`, because Next keeps the previous page mounted during navigation.
  */
@@ -272,6 +278,22 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     event.preventDefault();
     closeCard(true);
   });
+
+  /** Opens the card named by the URL's `?skill=` param, if it is a skill on this map. */
+  const openFromUrl = useEffectEvent(() => {
+    const id = readSkillParam(window.location.search, new Set(map.skills.map((s) => s.id)));
+    if (id !== null) openCard(id);
+  });
+
+  // Once the frame is measured (the card is centred in it), and again whenever the page is shown
+  // after client navigation (Next keeps it mounted, hidden, and re-runs its effects). Deferred
+  // one frame, so a stored World tree layout has applied before the card is centred.
+  const frameMeasured = viewport.frameSize !== null;
+  useEffect(() => {
+    if (!frameMeasured) return;
+    const frame = requestAnimationFrame(() => openFromUrl());
+    return () => cancelAnimationFrame(frame);
+  }, [frameMeasured]);
 
   const cardOpen = openId !== null;
   useEffect(() => {
