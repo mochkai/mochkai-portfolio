@@ -11,9 +11,7 @@ export type CommandAction =
   /** Client-side navigation to a site path (`/projects`, `/contact`, ...). */
   | { type: "navigate"; href: string }
   /** Opens an external `http(s)` URL in a new tab. */
-  | { type: "external"; href: string }
-  /** Copies `text` to the clipboard (the palette stays open to show the result). */
-  | { type: "copy"; text: string };
+  | { type: "external"; href: string };
 
 /** The groups, in their default display order. */
 export const COMMAND_GROUPS = ["Pages", "Projects", "Contact"] as const;
@@ -52,20 +50,19 @@ export const PAGE_COMMANDS: readonly { label: string; href: string; keywords: st
 export interface BuildCommandsInput {
   /** Every project (only the slug and title are used, so no dates reach the client). */
   projects: readonly { slug: string; title: string }[];
-  /** `profile.email`; without it there is no "Copy email" command. */
-  email?: string;
   /** `profile.socials`. */
   socials: readonly { label: string; url: string }[];
 }
 
 /**
  * Builds the palette's commands from the site content: one per page, one per project (opening
- * its detail page), "Copy email" when there is an address, and one per social link.
+ * its detail page) and one per social link. No contact details (email, location) are included:
+ * contact goes only through the `/contact` form.
  *
- * @param input - Projects, email and socials from the repository.
+ * @param input - Projects and socials from the repository.
  * @returns The commands, grouped in {@link COMMAND_GROUPS} order.
  */
-export function buildCommands({ projects, email, socials }: BuildCommandsInput): PaletteCommand[] {
+export function buildCommands({ projects, socials }: BuildCommandsInput): PaletteCommand[] {
   const pages: PaletteCommand[] = PAGE_COMMANDS.map((page) => ({
     id: `page-${page.label.toLowerCase()}`,
     label: page.label,
@@ -80,25 +77,13 @@ export function buildCommands({ projects, email, socials }: BuildCommandsInput):
     keywords: ["project", "quest"],
     action: { type: "navigate", href: `/projects/${project.slug}` },
   }));
-  const contact: PaletteCommand[] = [];
-  if (email) {
-    contact.push({
-      id: "copy-email",
-      label: "Copy email address",
-      group: "Contact",
-      keywords: ["mail", "contact", email],
-      action: { type: "copy", text: email },
-    });
-  }
-  socials.forEach((social, index) => {
-    contact.push({
-      id: `social-${index}`,
-      label: social.label,
-      group: "Contact",
-      keywords: ["social", "profile", "contact"],
-      action: { type: "external", href: social.url },
-    });
-  });
+  const contact: PaletteCommand[] = socials.map((social, index) => ({
+    id: `social-${index}`,
+    label: social.label,
+    group: "Contact",
+    keywords: ["social", "profile", "contact"],
+    action: { type: "external", href: social.url },
+  }));
   return [...pages, ...projectCommands, ...contact];
 }
 

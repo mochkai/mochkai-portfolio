@@ -14,7 +14,6 @@ const commands = buildCommands({
     { slug: "project-one", title: "Project One" },
     { slug: "project-two", title: "Project Two" },
   ],
-  email: "you@example.com",
   socials: [{ label: "GitHub", url: "https://github.com/x" }],
 });
 
@@ -210,26 +209,11 @@ describe("CommandPalette", () => {
     expect(dialog().open).toBe(false);
   });
 
-  it("copies the email and stays open to show the result", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    const user = userEvent.setup();
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  it("offers no email or copy command: contact goes through /contact", () => {
     renderPalette();
     ctrlK();
-    await user.click(within(dialog()).getByRole("option", { name: /Copy email address/ }));
-    expect(writeText).toHaveBeenCalledWith("you@example.com");
-    expect(dialog().open).toBe(true);
-    expect(screen.getByTestId("command-status")).toHaveTextContent("Email address copied");
-  });
-
-  it("shows the address when copying is not available", async () => {
-    const user = userEvent.setup();
-    // After setup: user-event installs its own clipboard stub.
-    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
-    renderPalette();
-    ctrlK();
-    await user.click(within(dialog()).getByRole("option", { name: /Copy email address/ }));
-    expect(screen.getByTestId("command-status")).toHaveTextContent("you@example.com");
+    expect(within(dialog()).queryByRole("option", { name: /email|copy/i })).toBeNull();
+    expect(within(dialog()).getByRole("option", { name: /Contact/ })).toBeInTheDocument();
   });
 
   it("the header button opens it and focus returns there on close", async () => {

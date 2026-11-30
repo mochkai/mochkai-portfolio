@@ -83,9 +83,6 @@ export default async function AboutPage() {
                 <Label as="p" rune>
                   Class · {getCharacterClass(profile)}
                 </Label>
-                <Label as="p" rune>
-                  Region · {profile.location}
-                </Label>
               </div>
               {/* Hidden rune shard 5 (src/lib/collectibles.ts). */}
               <Collectible id="character-sheet" className="-mt-3 -mr-2" />

@@ -343,8 +343,8 @@ test.describe("Header room for the palette button", () => {
         expect(m.logo?.width, `${label}: logo width`).toBeCloseTo(32, 0);
         expect(m.logo?.height, `${label}: logo height`).toBeCloseTo(32, 0);
         expect(m.name.client, `${label}: name width`).toBeGreaterThanOrEqual(40);
-        // Depends on the profile name's length: the fixture name ("Your Name") fits at 768 px
-        // next to two shards; a much longer real name may legitimately truncate here.
+        // Depends on the profile name's length: the real name fits at 768 px next to two
+        // shards; a much longer name may legitimately truncate here.
         if (width >= 768) {
           expect(m.name.scroll, `${label}: name not truncated`).toBeLessThanOrEqual(m.name.client);
         }

@@ -3,7 +3,6 @@ import { Card } from "@/components/ui/Card";
 import { Label } from "@/components/ui/Label";
 import { cx } from "@/lib/cx";
 import type { SocialLink } from "@/lib/schemas";
-import { CopyEmailButton } from "./CopyEmailButton";
 
 /** The `/contact` page panel's id. */
 export const CONTACT_DIRECT_ID = "contact-direct";
@@ -19,8 +18,6 @@ export const CONTACT_PATH = "/contact";
 
 /** Props for {@link JoinTheParty}. */
 export interface JoinThePartyProps {
-  /** The owner's email (`profile.email`). Without it there is no mail button and no copy row. */
-  email?: string;
   /** The owner's social links (`profile.socials`), shown as secondary buttons. */
   socials: readonly SocialLink[];
   /**
@@ -37,22 +34,22 @@ export interface JoinThePartyProps {
  * The direct ways to get in touch, in a glowing panel with a `Player 2 wanted` HUD label:
  *
  * - `band` (Home): "Join the party", one line of copy, a primary "Send a message" CTA to
- *   `/contact` (its glow pulses while hovered or keyboard focused, under `motion-safe:` only),
- *   an "Email me" `mailto:` link (only when `email` is set) and the socials as secondary
- *   buttons (external, new tab), then the address as selectable text with a
- *   {@link CopyEmailButton}.
- * - `page` (`/contact`): "Reach me directly", the same address row, "Email me" and socials, all
- *   secondary because the form's "Send message" is that page's one primary action. Stacked, to
- *   fit the narrow column beside the form.
+ *   `/contact` (its glow pulses while hovered or keyboard focused, under `motion-safe:` only)
+ *   and the socials as secondary buttons (external, new tab).
+ * - `page` (`/contact`): "Find me elsewhere" with the socials, all secondary because the
+ *   form's "Send message" is that page's one primary action. Stacked, to fit the narrow column
+ *   beside the form.
  *
- * A `<section>` labelled by its heading (`id="contact-direct"` or `id="contact-band"`). The
- * address is shown in the same places as before #32 (the contact section and the Home band).
- * Renders nothing when there is no email and no social link, unless it is the band, which
- * still links to `/contact`.
+ * There is deliberately no email address, `mailto:` link or copy button: contact goes only
+ * through the `/contact` form, so no personal contact details are published (#37).
+ *
+ * A `<section>` labelled by its heading (`id="contact-direct"` or `id="contact-band"`).
+ * Renders nothing when there is no social link, unless it is the band, which still links to
+ * `/contact`.
  */
-export function JoinTheParty({ email, socials, variant = "page", className }: JoinThePartyProps) {
+export function JoinTheParty({ socials, variant = "page", className }: JoinThePartyProps) {
   const band = variant === "band";
-  if (!band && !email && socials.length === 0) return null;
+  if (!band && socials.length === 0) return null;
   const id = band ? CONTACT_BAND_ID : CONTACT_DIRECT_ID;
   const headingId = `${id}-heading`;
 
@@ -85,12 +82,12 @@ export function JoinTheParty({ email, socials, variant = "page", className }: Jo
               band ? "text-2xl sm:text-3xl" : "text-2xl",
             )}
           >
-            {band ? "Join the party" : "Reach me directly"}
+            {band ? "Join the party" : "Find me elsewhere"}
           </h2>
           <p className="mt-2 max-w-prose text-muted">
             {band
               ? "Hiring or building something? Let's talk."
-              : "Prefer your own inbox? Email me or find me here."}
+              : "Prefer another channel? I'm here too."}
           </p>
         </div>
 
@@ -110,17 +107,6 @@ export function JoinTheParty({ email, socials, variant = "page", className }: Jo
                 </ButtonLink>
               </li>
             )}
-            {email && (
-              <li>
-                <ButtonLink
-                  href={`mailto:${email}`}
-                  data-testid="contact-email"
-                  variant="secondary"
-                >
-                  Email me
-                </ButtonLink>
-              </li>
-            )}
             {socials.map((social) => (
               <li key={social.url}>
                 <ButtonLink
@@ -136,12 +122,6 @@ export function JoinTheParty({ email, socials, variant = "page", className }: Jo
               </li>
             ))}
           </ul>
-          {email && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="font-mono text-sm break-all text-foreground select-all">{email}</p>
-              <CopyEmailButton email={email} />
-            </div>
-          )}
         </div>
       </div>
     </Card>

@@ -9,7 +9,7 @@ vi.mock("@/app/contact/actions", () => ({
 }));
 
 describe("ContactPage", () => {
-  it("has one h1, the message form and the direct ways to get in touch", async () => {
+  it("has one h1, the message form and the social links, with no email address", async () => {
     render(await ContactPage());
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
       "Contact",
@@ -19,12 +19,10 @@ describe("ContactPage", () => {
     expect(within(form).getByLabelText("Name")).toBeInTheDocument();
     expect(within(form).getByRole("button", { name: "Send message" })).toBeInTheDocument();
 
-    const direct = screen.getByRole("region", { name: "Reach me directly" });
-    expect(within(direct).getByRole("link", { name: "Email me" })).toHaveAttribute(
-      "href",
-      `mailto:${profileData.email}`,
-    );
-    expect(within(direct).getByText(profileData.email)).toBeInTheDocument();
+    const direct = screen.getByRole("region", { name: "Find me elsewhere" });
+    // The form is the only direct contact route: no address, mailto: link or copy button (#37).
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: /copy/i })).toBeNull();
     for (const social of profileData.socials) {
       expect(
         within(direct).getByRole("link", { name: new RegExp(`^${social.label}\\b`) }),

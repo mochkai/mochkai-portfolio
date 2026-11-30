@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeExperience, makeProfile, makeProject, projectFixtures } from "../../../tests/fixtures";
 import { JsonRepository } from "./json-repository";
-import { sortByStartDateDesc } from "./repository";
+import { sortForDisplay } from "./repository";
 
 /** A repository over fixture content, so assertions do not depend on the bundled JSON. */
 function fixtureRepository() {
@@ -113,14 +113,36 @@ describe("JsonRepository", () => {
   });
 });
 
-describe("sortByStartDateDesc", () => {
+describe("sortForDisplay", () => {
   it("sorts newest first and leaves the input untouched", () => {
     const input = [{ startDate: "2020-01" }, { startDate: "2024-12" }, { startDate: "2022-06" }];
-    expect(sortByStartDateDesc(input).map((i) => i.startDate)).toEqual([
+    expect(sortForDisplay(input).map((i) => i.startDate)).toEqual([
       "2024-12",
       "2022-06",
       "2020-01",
     ]);
     expect(input[0].startDate).toBe("2020-01");
+  });
+
+  it("puts undated items after dated ones, by order, with unordered ones last", () => {
+    const input = [
+      { id: "none" },
+      { id: "u2", order: 2 },
+      { id: "old", startDate: "2015-01" },
+      { id: "u1", order: 1 },
+      { id: "new", startDate: "2024-01" },
+    ];
+    expect(sortForDisplay(input).map((i) => i.id)).toEqual(["new", "old", "u1", "u2", "none"]);
+  });
+
+  it("breaks a same-month tie by order and otherwise keeps the input order", () => {
+    const input = [
+      { id: "a", startDate: "2024-01" },
+      { id: "b", startDate: "2024-01", order: 2 },
+      { id: "c", startDate: "2024-01", order: 1 },
+      { id: "d" },
+      { id: "e" },
+    ];
+    expect(sortForDisplay(input).map((i) => i.id)).toEqual(["c", "b", "a", "d", "e"]);
   });
 });

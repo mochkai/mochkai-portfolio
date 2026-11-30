@@ -13,7 +13,7 @@ const STORAGE_KEY = "mochkai:collectibles:v1";
 const SHARDS = [
   { id: "title-screen", path: "/" },
   { id: "quest-board", path: "/projects" },
-  { id: "quest-loot", path: "/projects/project-one" },
+  { id: "quest-loot", path: "/projects/ai-integration-builder" },
   { id: "quest-log-end", path: "/experience" },
   { id: "character-sheet", path: "/about" },
 ] as const;

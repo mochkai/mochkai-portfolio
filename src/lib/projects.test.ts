@@ -26,6 +26,16 @@ describe("toPublicProject", () => {
     expect(toPublicProject(makeProject({ endDate: "2024-06" })).status).toBe("complete");
   });
 
+  it("uses an explicit status and never outputs order; undated defaults to complete", () => {
+    const undated = { ...makeProject(), startDate: undefined, endDate: undefined, order: 3 };
+    expect(toPublicProject(undated).status).toBe("complete");
+    expect(toPublicProject({ ...undated, status: "active" }).status).toBe("active");
+    expect(toPublicProject({ ...makeProject({ endDate: null }), status: "complete" }).status).toBe(
+      "complete",
+    );
+    expect(toPublicProject(undated)).not.toHaveProperty("order");
+  });
+
   it("leaves no date string anywhere in the serialized result", () => {
     const json = JSON.stringify(
       toPublicProject(makeProject({ startDate: "2021-03", endDate: "2022-11" })),

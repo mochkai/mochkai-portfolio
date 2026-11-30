@@ -260,7 +260,7 @@ test.describe("pages", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      for (const path of ["/projects", "/projects/project-one"]) {
+      for (const path of ["/projects", "/projects/ai-integration-builder"]) {
         await page.goto(path);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -324,7 +324,7 @@ test.describe("pages", () => {
   }
 
   test("nav keeps Projects current on a project detail page", async ({ page }) => {
-    await page.goto("/projects/project-one");
+    await page.goto("/projects/ai-integration-builder");
     await expect(mainNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -423,7 +423,8 @@ test.describe("pages", () => {
       "href",
       "/contact",
     );
-    await expect(band.getByRole("link", { name: "Email me" })).toHaveAttribute("href", /^mailto:/);
+    // No email anywhere: the form on /contact is the only contact route (#37).
+    await expect(band.locator('a[href^="mailto:"]')).toHaveCount(0);
   });
 
   for (const path of ["/", "/projects", "/experience", "/about"]) {
@@ -440,14 +441,6 @@ test.describe("pages", () => {
       );
     });
   }
-
-  test("copy email confirms through the live region", async ({ page, context }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.goto("/contact");
-    const contact = page.getByRole("region", { name: "Reach me directly" });
-    await contact.getByRole("button", { name: "Copy email" }).click();
-    await expect(contact.getByRole("status")).toHaveText("Copied");
-  });
 
   test("band CTA pulses on hover only when motion is allowed", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });

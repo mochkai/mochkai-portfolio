@@ -1,41 +1,109 @@
 [
   {
-    "slug": "project-one",
-    "title": "Project One",
-    "summary": "Placeholder summary for a featured project, in one sentence.",
-    "description": "Placeholder description. Explain the problem, what you built, the decisions you made and the result. Replace this text with the real story of the project.",
-    "tech": ["Next.js", "TypeScript", "Tailwind CSS"],
+    "slug": "mochkai-portfolio",
+    "title": "This portfolio",
+    "summary": "The site you are on: a Next.js portfolio with an RPG skill map, built issue by issue with a team of Claude Code agents.",
+    "description": "A personal portfolio framed as a game, kept clean enough to skim in 30 seconds: a title screen, a quest log of roles, completed quests for projects and a character sheet with a pannable, zoomable skill map in two layouts. It is built with Next.js (App Router), React, TypeScript and Tailwind CSS. Content lives in JSON validated with zod at build time and is also served by a small read-only JSON API, with privacy rules enforced in code: no dates and no personal contact details leave the server. I build it with an agentic workflow in Claude Code: each GitHub issue becomes a spec, coder, tester and reviewer subagents implement and check it, and every change lands as a reviewed pull request backed by unit and Playwright end-to-end tests.",
+    "tech": [
+      "Next.js",
+      "React",
+      "TypeScript",
+      "Tailwind CSS",
+      "Claude Code & Cursor",
+      "Agentic workflows"
+    ],
     "links": {
-      "repo": "https://github.com/your-handle/project-one",
-      "live": "https://example.com"
+      "repo": "https://github.com/mochkai/mochkai-portfolio"
     },
     "featured": true,
-    "image": "/images/projects/project-one.svg",
-    "startDate": "2025-01",
-    "endDate": "2025-06"
+    "image": "/images/projects/mochkai-portfolio.svg",
+    "order": 1,
+    "status": "active"
   },
   {
-    "slug": "project-two",
-    "title": "Project Two",
-    "summary": "Placeholder summary for a second featured project.",
-    "description": "Placeholder description. Describe the scope, your role and what you learned while building it.",
-    "tech": ["Python", "FastAPI", "PostgreSQL"],
-    "links": { "repo": "https://github.com/your-handle/project-two" },
-    "featured": true,
-    "image": "/images/projects/project-two.svg",
-    "startDate": "2024-03",
-    "endDate": "2024-11"
-  },
-  {
-    "slug": "project-three",
-    "title": "Project Three",
-    "summary": "Placeholder summary for a smaller side project.",
-    "description": "Placeholder description. A short note about a side project, experiment or open-source contribution.",
-    "tech": ["Node.js", "Docker"],
-    "links": { "repo": "https://github.com/your-handle/project-three" },
+    "slug": "code-factory",
+    "title": "code-factory",
+    "summary": "A self-hosted harness for Claude coding agents that takes a task through plan, code, test, review and a pull request, with a CLI and API to see and steer it.",
+    "description": "code-factory is in early, active development. The published design runs coding agents (Claude Code, with Codex as an alternative) in hardened sandbox containers and takes each task from a GitHub issue through plan, code, test, review and a pull request. A LangGraph graph orchestrates the steps, Postgres records every event, and a CLI and an HTTP API let you watch and steer the work. So far it has a reviewed design plan; the first milestone, a scaffold with configuration and doctor commands, tests and CI, is next. The design is still evolving as I learn what a team of agents needs to be useful day to day.",
+    "tech": ["Python", "LangGraph", "Agentic workflows", "Claude Code & Cursor"],
+    "links": {
+      "repo": "https://github.com/mochkai/code-factory"
+    },
     "featured": false,
-    "image": "/images/projects/project-three.svg",
-    "startDate": "2023-08",
-    "endDate": null
+    "image": "/images/projects/code-factory.svg",
+    "order": 2,
+    "status": "active"
+  },
+  {
+    "slug": "ai-integration-builder",
+    "title": "AI-assisted integration builder",
+    "summary": "A no-code builder that turns a plain-language request into a visual integration workflow you can review and adjust.",
+    "description": "Enterprise customers wanted new integrations faster than custom code could deliver them. I designed and built the frontend and the schema-driven interaction model for an AI-assisted, no-code integration builder at BigPanda. A large language model answers a natural-language request with JSON generated against a strict schema, and the builder renders that JSON as a configurable visual workflow. Constraining the model to a schema keeps every answer valid, inspectable and editable instead of a black box. The proof of concept progressed into the BigPanda product and reduced integration technical debt by an estimated 40–50%.",
+    "tech": ["React", "TypeScript", "LLM integration", "Schema-driven generation"],
+    "links": {},
+    "featured": true,
+    "image": "/images/projects/ai-integration-builder.svg",
+    "status": "complete",
+    "order": 3
+  },
+  {
+    "slug": "integration-config-framework",
+    "title": "JSON-driven configuration framework",
+    "summary": "One configuration layer for 20+ integrations that cut setup from 2–3 days to 1–2 hours.",
+    "description": "Every customer-specific change to an integration used to mean a code edit and a deployment. I designed and implemented a JSON-driven configuration framework used across 20+ integrations for 8 enterprise customers. Behaviour now lives in validated configuration rather than code, so changes no longer depend on a deployment. Configuration and maintenance effort dropped from 2–3 days to 1–2 hours.",
+    "tech": ["Node.js", "Serverless", "AWS"],
+    "links": {},
+    "featured": false,
+    "image": "/images/projects/integration-config-framework.svg",
+    "status": "complete",
+    "order": 4
+  },
+  {
+    "slug": "terraform-provisioning",
+    "title": "Customer provisioning automation",
+    "summary": "Terraform automation that cut enterprise customer onboarding by 80%.",
+    "description": "Onboarding a new enterprise customer took 6–8 weeks of manual provisioning. I automated the process with Terraform, describing each customer's infrastructure as code so environments are created the same way every time and every change can be reviewed. Onboarding dropped to 1–2 weeks, and the approach became the new working standard for the Custom Solutions team.",
+    "tech": ["Terraform & IaC", "AWS", "Git"],
+    "links": {},
+    "featured": false,
+    "image": "/images/projects/terraform-provisioning.svg",
+    "status": "complete",
+    "order": 5
+  },
+  {
+    "slug": "serverless-integration-platform",
+    "title": "Serverless integration platform",
+    "summary": "40+ production-grade serverless integrations connecting enterprise customers' monitoring, ticketing and collaboration tools.",
+    "description": "Large enterprises run dozens of operational tools that all need to feed one observability platform. I designed and deployed more than 40 production-grade serverless integration microservices connecting PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems. Each one handles customer-specific authentication with OAuth or API keys, caches OAuth tokens, keeps dedicated data persistence where a workflow needs it, and is monitored in AWS CloudWatch.",
+    "tech": ["Node.js", "Serverless", "AWS", "REST & OAuth", "CloudWatch monitoring"],
+    "links": {},
+    "featured": true,
+    "image": "/images/projects/serverless-integration-platform.svg",
+    "status": "complete",
+    "order": 6
+  },
+  {
+    "slug": "headless-cms-sleep-brand",
+    "title": "Headless CMS for a sleep brand",
+    "summary": "A custom headless CMS on Magento that took campaign changes from 1–2 weeks to same day.",
+    "description": "At a direct-to-consumer sleep and lifestyle brand, storefront content was hardcoded, so every campaign waited for a developer release. After evaluating existing CMS options, I designed and built a custom headless CMS integrated with Magento. The marketing team could then manage storefront content, launch campaigns and run A/B tests on their own, often several times a day, and campaign turnaround went from 1–2 weeks to same-day delivery.",
+    "tech": ["PHP", "Magento", "JavaScript", "HTML & CSS"],
+    "links": {},
+    "featured": false,
+    "image": "/images/projects/headless-cms-sleep-brand.svg",
+    "status": "complete",
+    "order": 7
+  },
+  {
+    "slug": "travel-commerce-storefront",
+    "title": "Travel commerce storefront",
+    "summary": "A new booking and commerce channel for a global sightseeing tour operator, built from the ground up.",
+    "description": "A global sightseeing tour operator needed a new digital commerce channel. I architected and delivered it on Magento from the ground up, owning the storefront architecture, frontend development, backend integrations, booking and payment workflows, and localisation for international markets.",
+    "tech": ["Magento", "PHP", "JavaScript", "HTML & CSS"],
+    "links": {},
+    "featured": false,
+    "image": "/images/projects/travel-commerce-storefront.svg",
+    "status": "complete",
+    "order": 8
   }
 ]

@@ -9,7 +9,13 @@ import { expect, test } from "@playwright/test";
 const STORAGE_KEY = "mochkai:collectibles:v1";
 
 test.describe("Hidden collectibles: keyboard and focus", () => {
-  for (const path of ["/", "/projects", "/projects/project-one", "/experience", "/about"]) {
+  for (const path of [
+    "/",
+    "/projects",
+    "/projects/ai-integration-builder",
+    "/experience",
+    "/about",
+  ]) {
     test(`the shard on ${path} is reachable with Tab and shows a focus ring`, async ({ page }) => {
       await page.goto(path);
       const shard = page.getByRole("button", { name: /^Collect rune shard \d of 5$/ });

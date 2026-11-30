@@ -11,7 +11,7 @@ import type { Experience } from "@/lib/schemas";
 export const DATED_COMPANY_LIMIT = 0;
 
 /** Every public field of an entry except the dates, plus a date-free `current` flag. */
-interface PublicExperienceBase extends Omit<Experience, "startDate" | "endDate"> {
+interface PublicExperienceBase extends Omit<Experience, "startDate" | "endDate" | "order"> {
   /**
    * Whether the role is ongoing (`endDate: null`). Carries no date, range or duration, so it is
    * kept on undated entries too and may be shown as "Current".
@@ -21,8 +21,8 @@ interface PublicExperienceBase extends Omit<Experience, "startDate" | "endDate">
 
 /** An entry at one of the most recent companies: it keeps `startDate` and `endDate`. */
 export interface DatedExperience extends PublicExperienceBase {
-  startDate: Experience["startDate"];
-  endDate: Experience["endDate"];
+  startDate: string;
+  endDate: string | null;
 }
 
 /**
@@ -74,7 +74,8 @@ export function getDatedCompanies(
 /**
  * Redacts experience for public output. Order is kept; entries at the `limit` most recent
  * companies (see {@link getDatedCompanies}) keep `startDate`/`endDate`, every other entry has both
- * keys removed. Every entry gets a date-free `current` flag. The input is not mutated (nested
+ * keys removed, and so does every entry without dates in the data. `order` is never output.
+ * Every entry gets a date-free `current` flag. The input is not mutated (nested
  * `highlights` and `tech` arrays are shared, not copied; repository data is deep-frozen).
  *
  * The repository keeps returning full entries so it can still order them by date; every output
@@ -94,17 +95,20 @@ export function toPublicExperience(
   return entries.map((entry): PublicExperience => {
     // An allowlist rather than "everything but the dates": a field added to the schema later
     // fails the type check here until it is deliberately listed, so nothing new leaks by default.
-    const { id, company, role, location, highlights, tech } = entry;
+    const { id, company, role, highlights, tech } = entry;
     const base: PublicExperienceBase = {
       id,
       company,
       role,
-      location,
       highlights,
       tech,
       current: entry.endDate === null,
     };
-    if (!datedCompanies.has(company.trim())) return base;
-    return { ...base, startDate: entry.startDate, endDate: entry.endDate };
+    // Undated entries (no real dates in the data) stay undated even inside the limit.
+    const { startDate, endDate } = entry;
+    if (!datedCompanies.has(company.trim()) || startDate === undefined || endDate === undefined) {
+      return base;
+    }
+    return { ...base, startDate, endDate };
   });
 }

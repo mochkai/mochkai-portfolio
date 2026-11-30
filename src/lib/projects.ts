@@ -1,16 +1,26 @@
-import type { Project } from "@/lib/schemas";
+import type { Project, ProjectStatus } from "@/lib/schemas";
+
+export type { ProjectStatus };
 
 /**
- * Whether a project is finished (`complete`) or still being worked on (`active`).
- * Derived from `endDate` before the dates are removed; it carries no date, range or duration.
+ * A project's status: its explicit `status` when set, otherwise derived from `endDate` before
+ * the dates are removed (`null` is active; a date, or no dates at all, is complete). It carries
+ * no date, range or duration.
+ *
+ * @param project - A full project from the repository.
+ * @returns `active` or `complete`.
  */
-export type ProjectStatus = "complete" | "active";
+export function projectStatus(project: Project): ProjectStatus {
+  return project.status ?? (project.endDate === null ? "active" : "complete");
+}
 
 /**
  * A project as it may leave the server: every field except `startDate` and `endDate`
  * (DESIGN.md "Content and privacy": no dates anywhere), plus its {@link ProjectStatus}.
  */
-export type PublicProject = Omit<Project, "startDate" | "endDate"> & { status: ProjectStatus };
+export type PublicProject = Omit<Project, "startDate" | "endDate" | "order" | "status"> & {
+  status: ProjectStatus;
+};
 
 /**
  * Redacts one project for public output (pages, API responses, metadata). The date keys are
@@ -21,7 +31,7 @@ export type PublicProject = Omit<Project, "startDate" | "endDate"> & { status: P
  * output boundary must go through this function (or {@link toPublicProjects}).
  *
  * @param project - A full project from the repository.
- * @returns The project without `startDate`/`endDate`, with `status` set.
+ * @returns The project without `startDate`/`endDate`/`order`, with `status` set.
  */
 export function toPublicProject(project: Project): PublicProject {
   // An allowlist rather than "everything but the dates": a field added to the schema later fails
@@ -36,7 +46,7 @@ export function toPublicProject(project: Project): PublicProject {
     links,
     featured,
     image,
-    status: project.endDate === null ? "active" : "complete",
+    status: projectStatus(project),
   };
 }
 

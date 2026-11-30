@@ -5,7 +5,8 @@ import experienceData from "@/data/experience.json";
 import profileData from "@/data/profile.json";
 import projectsData from "@/data/projects.json";
 import { toPublicProject } from "@/lib/projects";
-import type { Project } from "@/lib/schemas";
+import { sortForDisplay } from "@/lib/data/repository";
+import { projectListSchema, type Project } from "@/lib/schemas";
 import { DATED_AT_FOUR, experienceFixtures } from "../fixtures";
 
 const BASE = "http://localhost:3000";
@@ -37,9 +38,9 @@ function slugCtx(slug: string) {
 }
 
 /** Every raw `YYYY-MM` project date in the content data. */
-const PROJECT_DATES = projectsData.flatMap((p) =>
-  [p.startDate, p.endDate].filter((d): d is string => d !== null),
-);
+const PROJECT_DATES = projectListSchema
+  .parse(projectsData)
+  .flatMap((p) => [p.startDate, p.endDate].filter((d): d is string => typeof d === "string"));
 
 /** Asserts that a response body carries no project date keys or values. */
 function expectNoProjectDates(text: string) {
@@ -47,9 +48,7 @@ function expectNoProjectDates(text: string) {
   for (const date of PROJECT_DATES) expect(text).not.toContain(date);
 }
 
-const sortedSlugs = [...projectsData]
-  .sort((a, b) => b.startDate.localeCompare(a.startDate))
-  .map((p) => p.slug);
+const sortedSlugs = sortForDisplay(projectListSchema.parse(projectsData)).map((p) => p.slug);
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -72,6 +71,12 @@ describe("GET /api/profile", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/application\/json/);
     expect(await res.json()).toEqual(profileData);
+  });
+
+  it("never returns an email, phone number or location (#37)", async () => {
+    const { profile } = await loadRoutes();
+    const body = (await (await profile.GET(req("/api/profile"))).json()) as Record<string, unknown>;
+    for (const key of ["email", "phone", "location"]) expect(body).not.toHaveProperty(key);
   });
 
   it("returns the skill tree as branches of ranked { id, name, rank, requires?, icon? } skills", async () => {

@@ -8,7 +8,7 @@ test.describe("HUD frame layout", () => {
       for (const path of [
         "/",
         "/projects",
-        "/projects/project-one",
+        "/projects/ai-integration-builder",
         "/experience",
         "/about",
         "/contact",

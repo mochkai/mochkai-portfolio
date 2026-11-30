@@ -216,6 +216,19 @@ test.describe("reduced motion audit", () => {
 
   test("about: the skill map stays still on hover and focus", async ({ page }) => {
     await page.goto("/about");
+    // Wait for the hydrated, live view (its viewBox takes the frame's aspect ratio): a hover that
+    // lands before hydration never reaches React, so the path would stay unlit.
+    const surface = page.getByTestId("skill-map-surface");
+    await expect
+      .poll(async () => {
+        const [frame, viewBox] = await Promise.all([
+          surface.evaluate((el) => el.getBoundingClientRect()),
+          page.getByTestId("skill-map").evaluate((svg) => svg.getAttribute("viewBox") ?? ""),
+        ]);
+        const [, , width, height] = viewBox.split(" ").map(Number);
+        return Math.abs(width / height - frame.width / frame.height) < 0.01;
+      })
+      .toBe(true);
     // Tracing a skill path lights it without any animation or transition (no flowing dash).
     const node = page.getByTestId("skill-node").first();
     await node.hover();

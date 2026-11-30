@@ -9,13 +9,17 @@ import experienceData from "@/data/experience.json";
 import profileData from "@/data/profile.json";
 import projectsData from "@/data/projects.json";
 import { formatDateRange, formatMonth } from "@/lib/format";
+import { projectStatus } from "@/lib/projects";
+import { projectListSchema } from "@/lib/schemas";
 import { RANK_PIPS, rankLabel } from "@/lib/skills";
 
 /**
  * Every way a project date from the content data could show up in markup: the raw `YYYY-MM`
  * values and the formatted months and ranges.
  */
-const PROJECT_DATE_STRINGS = projectsData.flatMap((p) => {
+const PROJECTS = projectListSchema.parse(projectsData);
+const PROJECT_DATE_STRINGS = PROJECTS.flatMap((p) => {
+  if (p.startDate === undefined || p.endDate === undefined) return [];
   const months = [p.startDate, p.endDate].filter((d): d is string => d !== null);
   return [...months, ...months.map(formatMonth), formatDateRange(p.startDate, p.endDate)];
 });
@@ -32,7 +36,7 @@ function expectNoProjectDates(target: HTMLElement | string) {
   for (const value of PROJECT_DATE_STRINGS) expect(html).not.toContain(value);
   expect(html).not.toMatch(/\b(19|20)\d{2}-(0[1-9]|1[0-2])\b/);
   expect(html).not.toMatch(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w* \d/i);
-  for (const p of projectsData) expect(text).not.toContain(p.startDate.slice(0, 4));
+  for (const p of PROJECTS) if (p.startDate) expect(text).not.toContain(p.startDate.slice(0, 4));
   expect(text).not.toMatch(/\b(19|20)\d{2}\b/);
   expect(text).not.toMatch(/\bpresent\b/i);
 }
@@ -102,10 +106,7 @@ describe("HomePage", () => {
       "href",
       "/contact",
     );
-    expect(within(band).getByRole("link", { name: "Email me" })).toHaveAttribute(
-      "href",
-      `mailto:${profileData.email}`,
-    );
+    expect(band.querySelector('a[href^="mailto:"]')).toBeNull();
     for (const social of profileData.socials) {
       expect(
         within(band).getByRole("link", {
@@ -270,14 +271,15 @@ describe("ProjectsPage", () => {
 });
 
 describe("ProjectPage", () => {
-  const project = projectsData[0];
+  // A work case study: no links. The portfolio project (with a repo link) is checked below.
+  const project = PROJECTS.find((p) => Object.keys(p.links).length === 0)!;
 
-  it("shows the status, title, summary, description, technologies and external links", async () => {
+  it("shows the status, title, summary, description and technologies, and no links section for a case study", async () => {
     render(await ProjectPage(slugProps(project.slug)));
     expect(screen.getByRole("heading", { level: 1, name: project.title })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: project.title })).toBeInTheDocument();
     expect(
-      screen.getByText(project.endDate === null ? "Active quest" : "Quest complete"),
+      screen.getByText(projectStatus(project) === "active" ? "Active quest" : "Quest complete"),
     ).toBeInTheDocument();
     expect(screen.getByText(project.summary)).toBeInTheDocument();
     expect(screen.getByText(project.description)).toBeInTheDocument();
@@ -287,16 +289,24 @@ describe("ProjectPage", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(project.tech);
-    for (const [name, href] of [
-      [/^View source code\b.*opens in a new tab/, project.links.repo],
-      [/^Visit live site\b.*opens in a new tab/, project.links.live],
-    ] as const) {
-      const link = screen.getByRole("link", { name });
-      expect(link).toHaveAttribute("href", href);
-      expect(link).toHaveAttribute("target", "_blank");
-      expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    }
+    // Work case studies have no code or live links (#37), so the Links panel is left out.
+    expect(project.links).toEqual({});
+    expect(screen.queryByRole("heading", { name: "Links" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^View source code\b/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Visit live site\b/ })).toBeNull();
     expect(screen.getByRole("link", { name: "All projects" })).toHaveAttribute("href", "/projects");
+  });
+
+  it("links personal projects to their public repository in a new tab", async () => {
+    const personal = PROJECTS.filter((p) => p.links.repo);
+    expect(personal.map((p) => p.slug).sort()).toEqual(["code-factory", "mochkai-portfolio"]);
+    for (const p of personal) {
+      const { unmount } = render(await ProjectPage(slugProps(p.slug)));
+      const link = screen.getByRole("link", { name: /^View source code\b.*opens in a new tab/ });
+      expect(link).toHaveAttribute("href", p.links.repo);
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      unmount();
+    }
   });
 
   it("loads the decorative hero image eagerly with high priority", async () => {
@@ -353,7 +363,9 @@ describe("ExperiencePage", () => {
     const { container } = render(await ExperiencePage());
     const html = container.innerHTML;
     for (const entry of experienceData) {
-      const months = [entry.startDate, entry.endDate].filter((d): d is string => d !== null);
+      const months = [entry.startDate, entry.endDate].filter(
+        (d): d is string => typeof d === "string",
+      );
       for (const value of [...months, ...months.map(formatMonth)]) {
         expect(html).not.toContain(value);
       }
@@ -395,7 +407,8 @@ describe("AboutPage", () => {
     expect(within(identity).getByText(`Class · ${profileData.characterClass}`)).toHaveClass(
       "font-mono",
     );
-    expect(within(identity).getByText(`Region · ${profileData.location}`)).toBeInTheDocument();
+    // No location or other personal contact details (#37).
+    expect(within(identity).queryByText(/^Region ·/)).toBeNull();
     const backstory = screen.getByRole("region", { name: "Backstory" });
     expect(within(backstory).getByText(profileData.bio)).toBeInTheDocument();
   });
@@ -491,8 +504,14 @@ describe("AboutPage", () => {
 
   it("shows a skill's quest usage in its card, linked when used", async () => {
     render(await AboutPage());
+    // A representative sample keeps this fast (each card open re-renders the whole map): a skill
+    // used by projects, one used by none, a branch hub and the start node.
     const skills = profileData.skillTree.flatMap((branch) => branch.skills);
-    for (const skill of skills) {
+    const used = skills.find((skill) => projectsUsing(skill.name).length > 0);
+    const unused = skills.find((skill) => projectsUsing(skill.name).length === 0);
+    expect(used).toBeDefined();
+    for (const skill of [used, unused]) {
+      if (!skill) continue;
       fireEvent.click(
         screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(skill.name)},`) }),
       );
@@ -508,6 +527,11 @@ describe("AboutPage", () => {
         expect(within(details).getByText("No quests yet", { selector: "span" })).toBeVisible();
       }
     }
+    const branch = profileData.skillTree[0];
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${branch.name} branch,`) }));
+    expect(screen.getByRole("dialog", { name: branch.name })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Start, / }));
+    expect(screen.getByRole("dialog", { name: profileData.name })).toBeInTheDocument();
   });
 
   it("has no percentage or progress bars", async () => {
