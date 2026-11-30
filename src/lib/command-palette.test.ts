@@ -48,6 +48,7 @@ describe("buildCommands", () => {
       ["Pages", "Projects", { type: "navigate", href: "/projects" }],
       ["Pages", "Experience", { type: "navigate", href: "/experience" }],
       ["Pages", "About", { type: "navigate", href: "/about" }],
+      ["Pages", "Skills", { type: "navigate", href: "/about#skills" }],
       ["Pages", "Contact", { type: "navigate", href: "/contact" }],
       ["Projects", "Project One", { type: "navigate", href: "/projects/project-one" }],
       ["Projects", "Project Two", { type: "navigate", href: "/projects/project-two" }],
@@ -64,7 +65,7 @@ describe("buildCommands", () => {
 
   it("has only the pages without projects or socials, and never an email", () => {
     const list = buildCommands({ projects: [], socials: [] });
-    expect(list).toHaveLength(5);
+    expect(list).toHaveLength(6);
     expect(commands.some((c) => /email|copy/i.test(c.label))).toBe(false);
   });
 });

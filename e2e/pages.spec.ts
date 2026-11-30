@@ -42,7 +42,7 @@ test.describe("pages", () => {
     );
   });
 
-  test("home is a title screen with a Press Start CTA, scoreboard and no dates", async ({
+  test("home is a title screen with a Press Start CTA, achievements and no dates", async ({
     page,
   }) => {
     await page.goto("/");
@@ -59,12 +59,11 @@ test.describe("pages", () => {
       "/experience",
     );
     await expect(hero.getByRole("link", { name: "About me" })).toHaveAttribute("href", "/about");
-    await expect(page.getByLabel("Player stats").getByRole("term")).toHaveText([
-      "Quests completed",
-      "Skills unlocked",
-      "Class",
-      /^Currently learning$/,
-    ]);
+    // The resume's key achievements replace the old scoreboard.
+    await expect(page.getByLabel("Player stats")).toHaveCount(0);
+    await expect(
+      hero.getByRole("region", { name: "Achievements unlocked" }).getByTestId("achievement"),
+    ).toHaveCount(4);
     // No age signals or dates anywhere on the page (DESIGN.md "Content and privacy").
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/\byears?\b|\bsince\b/i);
@@ -106,7 +105,8 @@ test.describe("pages", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "Press Start: view projects" })).toBeVisible();
-    await expect(page.getByLabel("Player stats")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Achievements unlocked" })).toBeVisible();
+    await expect(page.getByTestId("skill-preview")).toBeVisible();
     await context.close();
   });
 

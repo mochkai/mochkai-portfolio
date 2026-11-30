@@ -138,25 +138,105 @@ describe("HomePage", () => {
     expect(within(hero).getByRole("link", { name: "About me" })).toHaveAttribute("href", "/about");
   });
 
-  it("shows a scoreboard computed from the content data", async () => {
+  it("shows the resume's key achievements instead of a scoreboard", async () => {
     render(await HomePage());
-    const grid = screen.getByLabelText("Player stats");
-    const terms = within(grid)
-      .getAllByRole("term")
-      .map((t) => t.textContent);
-    const values = within(grid)
-      .getAllByRole("definition")
-      .map((d) => d.textContent);
-    const technologies = new Set(
-      projectsData.flatMap((p) => p.tech.map((t) => t.trim().toLowerCase())),
+    expect(screen.queryByLabelText("Player stats")).toBeNull();
+    const block = screen.getByRole("region", { name: "Achievements unlocked" });
+    const items = within(block).getAllByTestId("achievement");
+    expect(items.map((item) => item.textContent)).toEqual(
+      profileData.achievements.map((a) => `${a.value}${a.label}`),
     );
-    expect(terms).toEqual(["Quests completed", "Skills unlocked", "Class", "Currently learning"]);
-    expect(values).toEqual([
-      String(projectsData.length),
-      String(technologies.size),
-      profileData.characterClass,
-      profileData.currentlyLearning.join(" · "),
-    ]);
+    // Inside the hero, after the CTAs.
+    const hero = screen.getByRole("region", { name: profileData.name });
+    expect(hero).toContainElement(block);
+  });
+
+  it("links every section from the world map, in order", async () => {
+    render(await HomePage());
+    const order = [
+      ["Skills", "Explore the skill map", "/about#skills"],
+      ["Experience", "Open the quest log", "/experience"],
+      ["Featured projects", `All ${projectsData.length} quests`, "/projects"],
+      ["Join the party", "Send a message", "/contact"],
+    ] as const;
+    const regions = order.map(([name, link, href]) => {
+      const region = screen.getByRole("region", { name });
+      expect(within(region).getByRole("link", { name: new RegExp(`^${link}`) })).toHaveAttribute(
+        "href",
+        href,
+      );
+      return region;
+    });
+    for (let index = 1; index < regions.length; index++) {
+      expect(
+        regions[index - 1].compareDocumentPosition(regions[index]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("previews the real skill map as a decorative constellation", async () => {
+    render(await HomePage());
+    const portal = screen.getByRole("region", { name: "Skills" });
+    const preview = within(portal).getByTestId("skill-preview");
+    expect(preview).toHaveAttribute("aria-hidden", "true");
+    expect(preview).toHaveClass("pointer-events-none");
+    const skills = profileData.skillTree.flatMap((branch) => branch.skills);
+    expect(within(portal).getAllByTestId("skill-preview-node")).toHaveLength(skills.length);
+    expect(within(portal).getAllByTestId("skill-preview-hub")).toHaveLength(
+      profileData.skillTree.length,
+    );
+    expect(within(portal).getAllByTestId("skill-preview-start")).toHaveLength(1);
+    // Only one link per portal, and no ids inside the picture (Home stays mounted after
+    // navigation, so ids there could clash).
+    expect(within(portal).getAllByRole("link")).toHaveLength(1);
+    expect(preview.querySelectorAll("[id]")).toHaveLength(0);
+    expect(
+      within(portal).getByText(
+        new RegExp(`^${skills.length} skills on ${profileData.skillTree.length} branches`),
+      ),
+    ).toBeInTheDocument();
+    for (const branch of profileData.skillTree) {
+      expect(
+        within(within(portal).getByRole("list", { name: "Skill branches" })).getByText(branch.name),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("twinkles the preview's stars only under motion-safe", async () => {
+    render(await HomePage());
+    for (const node of screen.getAllByTestId("skill-preview-node")) {
+      expect(node).toHaveClass("motion-safe:animate-star-twinkle");
+      expect(node.getAttribute("class")).not.toMatch(/(^|\s)animate-/);
+    }
+  });
+
+  it("teases the quest log with the newest roles and employers, without dates", async () => {
+    render(await HomePage());
+    const portal = screen.getByRole("region", { name: "Experience" });
+    const items = within(within(portal).getByRole("list", { name: "Latest roles" })).getAllByRole(
+      "listitem",
+    );
+    expect(items.map((item) => item.textContent)).toEqual(
+      experienceData.slice(0, 4).map((entry) => `${entry.role}${entry.company}`),
+    );
+    const others = within(portal).getByTestId("other-guilds");
+    expect(
+      within(others)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent?.replace(/·$/, "")),
+    ).toEqual(experienceData.slice(4).map((entry) => entry.company));
+    expect(portal.textContent).not.toMatch(/\bearlier\b/i);
+    expect(portal.textContent).not.toMatch(/\b(19|20)\d{2}\b|\byears?\b/);
+  });
+
+  it("uses no element id that another page also uses", async () => {
+    const home = render(await HomePage());
+    const ids = Array.from(home.container.querySelectorAll("[id]"), (element) => element.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    home.unmount();
+    const about = render(await AboutPage());
+    for (const id of ids) expect(about.container.querySelector(`[id="${id}"]`)).toBeNull();
   });
 
   // DESIGN.md: no age signals and no dates anywhere, including the featured projects.
@@ -375,6 +455,13 @@ describe("ExperiencePage", () => {
 });
 
 describe("AboutPage", () => {
+  it("gives the skills section the stable #skills anchor", async () => {
+    render(await AboutPage());
+    const skills = screen.getByRole("region", { name: "Skills" });
+    expect(skills).toHaveAttribute("id", "skills");
+    expect(skills).toHaveClass("sm:scroll-mt-24");
+  });
+
   it("renders the skills and no longer has a contact section", async () => {
     render(await AboutPage());
     expect(screen.getByRole("heading", { level: 1, name: "About" })).toBeInTheDocument();

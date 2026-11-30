@@ -246,6 +246,22 @@ test.describe("reduced motion audit", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("home: the skill map preview stays still, also on portal hover and focus", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const portal = page.getByTestId("skills-portal");
+    await portal.scrollIntoViewIfNeeded();
+    await portal.hover();
+    await portal.getByRole("link").focus();
+    await expect(page.getByTestId("skill-preview-node").first()).toHaveCSS(
+      "animation-name",
+      "none",
+    );
+    expect(await movingAnimations(page)).toEqual([]);
+    expect(await animatedStyles(page)).toEqual([]);
+  });
+
   test("home: the contact band CTA stays still on hover and focus", async ({ page }) => {
     await page.goto("/");
     const cta = page

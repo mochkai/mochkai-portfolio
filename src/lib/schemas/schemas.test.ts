@@ -224,6 +224,23 @@ describe("profileSchema", () => {
     for (const key of ["email", "phone", "location"]) expect(parsed).not.toHaveProperty(key);
   });
 
+  it("accepts optional achievements and rejects blank or oversized ones", () => {
+    const achievements = [{ value: "40+", label: "Integrations deployed" }];
+    expect(profileSchema.parse(makeProfile({ achievements })).achievements).toEqual(achievements);
+    for (const bad of [
+      [{ value: " ", label: "Blank value" }],
+      [{ value: "1", label: "" }],
+      [{ value: "x".repeat(17), label: "Too long a value" }],
+      Array.from({ length: 7 }, (_, i) => ({ value: String(i), label: `Item ${i}` })),
+      [
+        { value: "1", label: "Same label" },
+        { value: "2", label: " same LABEL " },
+      ],
+    ]) {
+      expect(profileSchema.safeParse(makeProfile({ achievements: bad })).success).toBe(false);
+    }
+  });
+
   it("rejects an invalid social URL, avatar, empty tree or empty branch", () => {
     expect(
       profileSchema.safeParse(makeProfile({ socials: [{ label: "X", url: "x.com" }] })).success,
