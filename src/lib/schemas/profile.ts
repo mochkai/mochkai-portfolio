@@ -71,15 +71,17 @@ export const skillTreeSchema = z
     }
   });
 
-/** The site owner's profile. */
+/**
+ * The site owner's profile. It deliberately has no email, phone or location fields: no
+ * personal contact details or whereabouts are published (DESIGN.md "Content and privacy", #37).
+ * Contact goes only through the `/contact` form, whose inbox lives in server-only env vars.
+ * Unknown keys (such as a stray `email`) are stripped by zod, so they never reach the site.
+ */
 export const profileSchema = z.object({
   name: z.string().min(1),
   title: z.string().min(1),
   bio: z.string().min(1),
-  location: z.string().min(1),
   avatar: imageSrcSchema,
-  // Rendered as a `mailto:` link; z.email() only allows a plain address, so no scheme injection.
-  email: z.email().optional(),
   socials: z.array(socialLinkSchema),
   skillTree: skillTreeSchema,
   /** Scoreboard "Class", e.g. `Full-stack · Backend main`. Falls back to `title` when unset. */

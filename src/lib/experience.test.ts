@@ -61,7 +61,6 @@ describe("toPublicExperience with the current setting (limit 0)", () => {
         id: entry.id,
         company: entry.company,
         role: entry.role,
-        location: entry.location,
         highlights: entry.highlights,
         tech: entry.tech,
         current: true,
@@ -80,6 +79,15 @@ describe("toPublicExperience with a non-zero limit argument", () => {
   it("dates every entry when there are exactly as many companies as the limit", () => {
     const entries = experienceFixtures.slice(0, 5); // Nova, Orbit, Pixel, Quanta
     expect(datedIds(toPublicExperience(entries, 4))).toEqual(entries.map((e) => e.id));
+  });
+
+  it("keeps an undated entry undated, and drops order, even inside the limit", () => {
+    const undated = { ...makeExperience({ id: "old" }), startDate: undefined, endDate: undefined };
+    const [result] = toPublicExperience([{ ...undated, order: 1 }], 4);
+    expect(isDatedExperience(result)).toBe(false);
+    expectNoDateKeys(result);
+    expect(result).not.toHaveProperty("order");
+    expect(result.current).toBe(false);
   });
 
   it("dates only the most recent companies when there are more than the limit", () => {

@@ -70,6 +70,30 @@ const backEnd: SkillTreeBranchInput = {
   ],
 };
 
+/** A one-skill DevOps branch, so the AI chain below is the fourth (bottom-left) branch. */
+const opsChain: SkillTreeBranchInput = {
+  id: "devops",
+  name: "DevOps",
+  skills: [{ id: "git", name: "Git", rank: "mastered" }],
+};
+
+/** A one-wide AI dev branch: a straight chain of prerequisites down the diagonal. */
+const aiChain: SkillTreeBranchInput = {
+  id: "ai-dev",
+  name: "AI dev",
+  skills: [
+    { id: "llm-apis", name: "LLM APIs", rank: "proficient" },
+    {
+      id: "prompt-engineering",
+      name: "Prompt engineering",
+      rank: "proficient",
+      requires: ["llm-apis"],
+    },
+    { id: "ai-agents", name: "AI agents", rank: "learning", requires: ["prompt-engineering"] },
+    { id: "langgraph", name: "LangGraph", rank: "learning", requires: ["ai-agents"] },
+  ],
+};
+
 describe("findSkillTreeIssues", () => {
   it("accepts a valid tree, including the real profile.json", () => {
     expect(findSkillTreeIssues([frontEnd, backEnd])).toEqual([]);
@@ -482,6 +506,12 @@ describe("labels never cover nodes or other labels", () => {
   it("in the Constellation, including the diagonal AI dev chain", () => {
     const layout = layoutConstellation(map);
     expect(labelCollisions(map, layout)).toEqual([]);
+  });
+
+  it("in the Constellation, along a one-wide diagonal chain", () => {
+    const chainMap = deriveSkillMap([frontEnd, backEnd, opsChain, aiChain]);
+    const layout = layoutConstellation(chainMap);
+    expect(labelCollisions(chainMap, layout)).toEqual([]);
     // Below would put "Prompt engineering" on AI agents, the next node down the diagonal.
     expect(layout.positions["prompt-engineering"].label).not.toBe("below");
   });
@@ -532,8 +562,10 @@ describe("layoutConstellation", () => {
         CONSTELLATION.wedgeDeg / 2 + 0.1,
       );
     }
-    // A one-wide branch (AI dev) runs straight out along its hub's ray.
-    expect(Math.round(angleOf("langgraph"))).toBe(135);
+    // A one-wide branch runs straight out along its hub's ray.
+    const chain = layoutConstellation(deriveSkillMap([frontEnd, backEnd, opsChain, aiChain]));
+    const at = chain.positions["langgraph"];
+    expect(Math.round((Math.atan2(at.y, at.x) * 180) / Math.PI)).toBe(135);
   });
 
   it("puts hub labels on the side facing the start node", () => {

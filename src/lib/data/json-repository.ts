@@ -12,7 +12,7 @@ import {
 } from "@/lib/schemas";
 import {
   deepFreeze,
-  sortByStartDateDesc,
+  sortForDisplay,
   type GetProjectsOptions,
   type PortfolioRepository,
 } from "./repository";
@@ -57,9 +57,7 @@ export class JsonRepository implements PortfolioRepository {
 
   /** {@inheritDoc PortfolioRepository.getProjects} */
   async getProjects(options: GetProjectsOptions = {}): Promise<Project[]> {
-    this.projects ??= deepFreeze(
-      sortByStartDateDesc(projectListSchema.parse(this.source.projects)),
-    );
+    this.projects ??= deepFreeze(sortForDisplay(projectListSchema.parse(this.source.projects)));
     const { featured } = options;
     return featured === undefined
       ? this.projects
@@ -75,7 +73,7 @@ export class JsonRepository implements PortfolioRepository {
   /** {@inheritDoc PortfolioRepository.getExperience} */
   async getExperience(): Promise<Experience[]> {
     this.experience ??= deepFreeze(
-      sortByStartDateDesc(experienceListSchema.parse(this.source.experience)),
+      sortForDisplay(experienceListSchema.parse(this.source.experience)),
     );
     return this.experience;
   }

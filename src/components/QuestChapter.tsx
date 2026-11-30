@@ -29,7 +29,7 @@ export function chapterLabel(chapter: number): string {
  * One role in the Experience quest log, rendered as a list item on the rune line: a glowing
  * node plus a native `<details>` disclosure (works without JavaScript, toggles with Enter or
  * Space). The `<summary>` shows the chapter label, a "Current" tag for an ongoing role, the
- * role and company, the location and, only for dated entries, the date range. The body holds
+ * role and company and, only for dated entries, the date range. The body holds
  * the highlights and technology tags; it is always in the DOM, so it is searchable and
  * crawlable while collapsed.
  *
@@ -66,7 +66,6 @@ export function QuestChapter({ entry, chapter, defaultOpen = false }: QuestChapt
             <h2 className="mt-3 font-display text-xl font-semibold tracking-tight text-balance">
               {entry.role}, {entry.company}
             </h2>
-            <p className="mt-1 text-sm text-muted">{entry.location}</p>
             {isDatedExperience(entry) && (
               <p className="mt-2 font-mono text-xs text-muted">
                 {formatDateRange(entry.startDate, entry.endDate)}

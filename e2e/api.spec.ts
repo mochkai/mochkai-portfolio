@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import projectsData from "../src/data/projects.json";
+import { sortForDisplay } from "../src/lib/data/repository";
 
 // Browser-free API checks: these use only the `request` fixture (APIRequestContext).
 
@@ -34,12 +35,12 @@ test.describe("API", () => {
     expect(text).not.toMatch(/\b(19|20)\d{2}-\d{2}\b/);
   });
 
-  test("GET /api/projects keeps the newest-first order of projects.json", async ({ request }) => {
+  test("GET /api/projects keeps the display order of projects.json", async ({ request }) => {
     const body: { slug: string }[] = await (await request.get("/api/projects")).json();
-    // The API no longer exposes dates, so the expected order comes from the content data.
-    const expected = [...projectsData]
-      .sort((a, b) => b.startDate.localeCompare(a.startDate))
-      .map((p) => p.slug);
+    // The API exposes no dates or `order`, so the expected order comes from the content data.
+    const expected = sortForDisplay<{ slug: string; startDate?: string; order?: number }>(
+      projectsData,
+    ).map((p) => p.slug);
     expect(body.map((p) => p.slug)).toEqual(expected);
   });
 
@@ -112,7 +113,7 @@ test.describe("API", () => {
     expect(res.headers()["vary"]).toMatch(/Origin/i);
   });
 
-  for (const path of ["/", "/projects/project-one", "/api/profile", "/api/health"]) {
+  for (const path of ["/", "/projects/ai-integration-builder", "/api/profile", "/api/health"]) {
     test(`${path} sends security headers and no X-Powered-By`, async ({ request }) => {
       const res = await request.get(path, { headers: { Origin: "https://chat.example.com" } });
       expect(res.status()).toBe(200);

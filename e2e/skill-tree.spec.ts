@@ -490,16 +490,16 @@ test.describe("skill map", () => {
       // Hover never opens a card.
       await expect(card(page)).toHaveCount(0);
 
-      await skillNode(page, "REST APIs").click();
-      await expect(skillNode(page, "REST APIs")).toHaveAttribute("data-selected", "true");
-      const details = skills(page).getByRole("dialog", { name: "REST APIs" });
+      await skillNode(page, "REST & OAuth").click();
+      await expect(skillNode(page, "REST & OAuth")).toHaveAttribute("data-selected", "true");
+      const details = skills(page).getByRole("dialog", { name: "REST & OAuth" });
       await expect(details).toBeFocused();
       await expect(details).toContainText("Builds on Python and Node.js");
       await expect(details).toContainText(/Used in \d+ quests?|No quests yet/);
       await expect(skills(page).locator("[aria-live]")).toHaveCount(0);
-      await expectCardUnderNode(page, skillNode(page, "REST APIs"));
-      await expect(skillNode(page, "REST APIs")).toHaveAccessibleName(
-        "REST APIs, Mastered, requires Python and Node.js",
+      await expectCardUnderNode(page, skillNode(page, "REST & OAuth"));
+      await expect(skillNode(page, "REST & OAuth")).toHaveAccessibleName(
+        "REST & OAuth, Mastered, requires Python and Node.js",
       );
     });
 
@@ -929,15 +929,17 @@ test.describe("skill map", () => {
       await waitForLiveView(page);
       await page.getByRole("button", { name: "Zoom in" }).click();
       const before = await viewBox(page);
-      await mouseDrag(page, skillNode(page, "Python"), -120, 80);
+      // Git sits near the middle of the map, so it stays inside the frame after a zoom step
+      // (an outer skill such as Python leaves the visible frame once zoomed in).
+      await mouseDrag(page, skillNode(page, "Git"), -120, 80);
       await expect.poll(() => viewBox(page)).not.toBe(before);
       await expect(skills(page).locator('[data-selected="true"]')).toHaveCount(0);
       await expect(card(page)).toHaveCount(0);
       // A press without movement still opens the card.
       await waitForStill(page);
-      await skillNode(page, "Python").click();
-      await expect(skillNode(page, "Python")).toHaveAttribute("data-selected", "true");
-      await expect(card(page)).toHaveAccessibleName("Python");
+      await skillNode(page, "Git").click();
+      await expect(skillNode(page, "Git")).toHaveAttribute("data-selected", "true");
+      await expect(card(page)).toHaveAccessibleName("Git");
     });
 
     test("zoom buttons; Full view shows every node and Centre returns to the start", async ({
@@ -1107,43 +1109,68 @@ test.describe("skill map", () => {
     test("opens at the default scale, centred on the start node", async ({ page }) => {
       await page.goto("/about");
       await waitForLiveView(page);
-      expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+      // Poll until the view settles instead of reading it once: under parallel load the first
+      // frames after hydration can still be applying the start view.
+      await expect.poll(() => currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+      const startOffset = () =>
+        page.evaluate(() => {
+          const frame = document
+            .querySelector('[data-testid="skill-map-frame"]')!
+            .getBoundingClientRect();
+          const start = document
+            .querySelector('[data-testid="skill-map"] [role="button"][aria-label^="Start,"]')!
+            .getBoundingClientRect();
+          return Math.abs(start.x + start.width / 2 - (frame.x + frame.width / 2));
+        });
+      await expect.poll(startOffset).toBeLessThan(4);
       for (const { name, px } of await labelSizes(page)) {
         expect(px, name ?? "").toBeGreaterThanOrEqual(9.9);
       }
-      const names = await page.getByTestId("skill-name").all();
-      for (const name of names) await expect(name).toBeVisible();
+      // Every skill name is rendered (one round trip for all of them, not one per name).
+      const hiddenNames = await page.getByTestId("skill-name").evaluateAll((names) =>
+        names
+          .filter((name) => {
+            const box = name.getBoundingClientRect();
+            const style = getComputedStyle(name);
+            return box.width === 0 || style.visibility === "hidden" || style.display === "none";
+          })
+          .map((name) => name.textContent),
+      );
+      expect(hiddenNames).toEqual([]);
       // The controls float in the map's faded top and bottom edges, as 44 px targets.
-      const frameBox = (await page.getByTestId("skill-map-frame").boundingBox())!;
-      for (const control of await skills(page)
-        .getByRole("group", { name: "Map view" })
-        .getByRole("button")
-        .all()) {
-        const box = (await control.boundingBox())!;
+      const { frame, controls } = await page.evaluate(() => {
+        const frameBox = document
+          .querySelector('[data-testid="skill-map-frame"]')!
+          .getBoundingClientRect()
+          .toJSON() as DOMRect;
+        const group = document.querySelector('[role="group"][aria-label="Map view"]')!;
+        return {
+          frame: frameBox,
+          controls: [...group.querySelectorAll("button")].map((button) => ({
+            name: button.getAttribute("aria-label") ?? button.textContent ?? "",
+            title: button.getAttribute("title"),
+            box: button.getBoundingClientRect().toJSON() as DOMRect,
+          })),
+        };
+      });
+      expect(controls.length).toBeGreaterThan(0);
+      for (const { name, title, box } of controls) {
         expect(
-          box.y >= frameBox.y + frameBox.height - 64 &&
-            box.y + box.height <= frameBox.y + frameBox.height,
-          (await control.getAttribute("aria-label")) ?? (await control.textContent()) ?? "",
+          box.y >= frame.y + frame.height - 64 && box.y + box.height <= frame.y + frame.height,
+          name,
         ).toBe(true);
         expect(box.x + box.width).toBeLessThanOrEqual(375);
         expect(box.width).toBeGreaterThanOrEqual(44);
         expect(box.height).toBeGreaterThanOrEqual(44);
         // Square icon buttons, each with a tooltip.
         expect(Math.abs(box.width - box.height)).toBeLessThan(1);
-        expect(await control.getAttribute("title")).toBeTruthy();
+        expect(title).toBeTruthy();
       }
-      const [frame, start] = await Promise.all([
-        page.getByTestId("skill-map-frame").boundingBox(),
-        skills(page)
-          .getByRole("button", { name: /^Start,/ })
-          .boundingBox(),
-      ]);
-      expect(Math.abs(start!.x + start!.width / 2 - (frame!.x + frame!.width / 2))).toBeLessThan(4);
       // The frame is about 70 % of the viewport tall and spans its full width.
-      expect(frame!.height).toBeGreaterThan(500);
-      expect(frame!.height).toBeLessThanOrEqual(0.7 * 800 + 1);
-      expect(frame!.x).toBeLessThanOrEqual(1);
-      expect(frame!.width).toBeGreaterThanOrEqual(374);
+      expect(frame.height).toBeGreaterThan(500);
+      expect(frame.height).toBeLessThanOrEqual(0.7 * 800 + 1);
+      expect(frame.x).toBeLessThanOrEqual(1);
+      expect(frame.width).toBeGreaterThanOrEqual(374);
       expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
     });
 

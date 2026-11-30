@@ -104,9 +104,9 @@
   --animate-skill-flow: skill-flow 1s linear infinite;
 
   /*
-   * "Join the party" CTA. animate-party-pulse: while the email CTA is hovered or keyboard
-   * focused, its glow breathes (box-shadow only, no movement). Applied only under motion-safe:,
-   * so it never runs under reduced motion; the static hover glow stays.
+   * "Join the party" CTA. animate-party-pulse: while the "Send a message" CTA is hovered or
+   * keyboard focused, its glow breathes (box-shadow only, no movement). Applied only under
+   * motion-safe:, so it never runs under reduced motion; the static hover glow stays.
    */
   --animate-party-pulse: party-pulse 1.6s ease-in-out infinite;
 

@@ -16,7 +16,6 @@ const commands = buildCommands({
     { slug: "project-one", title: "Project One" },
     { slug: "project-two", title: "Project Two" },
   ],
-  email: "you@example.com",
   socials: [
     { label: "GitHub", url: "https://github.com/x" },
     { label: "LinkedIn", url: "https://www.linkedin.com/in/x" },
@@ -43,7 +42,7 @@ function press(overrides: Partial<ShortcutKeyPress>): ShortcutKeyPress {
 }
 
 describe("buildCommands", () => {
-  it("lists every page, every project, copy email and every social link", () => {
+  it("lists every page, every project and every social link", () => {
     expect(commands.map((c) => [c.group, c.label, c.action])).toEqual([
       ["Pages", "Home", { type: "navigate", href: "/" }],
       ["Pages", "Projects", { type: "navigate", href: "/projects" }],
@@ -52,7 +51,6 @@ describe("buildCommands", () => {
       ["Pages", "Contact", { type: "navigate", href: "/contact" }],
       ["Projects", "Project One", { type: "navigate", href: "/projects/project-one" }],
       ["Projects", "Project Two", { type: "navigate", href: "/projects/project-two" }],
-      ["Contact", "Copy email address", { type: "copy", text: "you@example.com" }],
       ["Contact", "GitHub", { type: "external", href: "https://github.com/x" }],
       ["Contact", "LinkedIn", { type: "external", href: "https://www.linkedin.com/in/x" }],
     ]);
@@ -64,10 +62,10 @@ describe("buildCommands", () => {
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
   });
 
-  it("omits Copy email without an address", () => {
+  it("has only the pages without projects or socials, and never an email", () => {
     const list = buildCommands({ projects: [], socials: [] });
-    expect(list.some((c) => c.action.type === "copy")).toBe(false);
     expect(list).toHaveLength(5);
+    expect(commands.some((c) => /email|copy/i.test(c.label))).toBe(false);
   });
 });
 
@@ -98,11 +96,14 @@ describe("filtering", () => {
   });
 
   it("matches keywords, weighted below the label", () => {
-    expect(labels("email")).toContain("Copy email address");
+    // "email" is a keyword of the Contact page, whose form is the only way to send one.
+    expect(labels("email")).toEqual(["Contact"]);
     const contact = commands.find((c) => c.label === "Contact");
-    const copy = commands.find((c) => c.id === "copy-email");
-    expect(contact && copy).toBeTruthy();
-    if (contact && copy) expect(scoreCommand(contact, "cont")).toBeGreaterThan(0);
+    expect(contact).toBeTruthy();
+    if (contact) {
+      expect(scoreCommand(contact, "cont")).toBeGreaterThan(scoreCommand(contact, "hire"));
+      expect(scoreCommand(contact, "hire")).toBeGreaterThan(0);
+    }
   });
 
   it("finds a word-start occurrence after an earlier mid-word one", () => {

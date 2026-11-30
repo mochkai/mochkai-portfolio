@@ -65,7 +65,7 @@ test.describe("Contact page", () => {
       }
       const submit = form.getByRole("button", { name: "Send message" });
       expect((await submit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expect(page.getByRole("region", { name: "Reach me directly" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Find me elsewhere" })).toBeVisible();
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -73,7 +73,7 @@ test.describe("Contact page", () => {
       // The direct panel sits beside the form on desktop and below it on a phone.
       const formBox = (await form.boundingBox())!;
       const directBox = (await page
-        .getByRole("region", { name: "Reach me directly" })
+        .getByRole("region", { name: "Find me elsewhere" })
         .boundingBox())!;
       if (label === "desktop") expect(directBox.x).toBeGreaterThan(formBox.x + formBox.width - 1);
       else expect(directBox.y).toBeGreaterThan(formBox.y + formBox.height - 1);
@@ -161,7 +161,7 @@ test.describe("Contact page", () => {
   });
 
   test("the header Contact link reaches /contact from a nested project page", async ({ page }) => {
-    await page.goto("/projects/project-one");
+    await page.goto("/projects/ai-integration-builder");
     await mainNav(page).getByRole("link", { name: "Contact" }).click();
     await expect(page).toHaveURL(/\/contact$/);
     await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
@@ -196,15 +196,22 @@ test.describe("Contact page", () => {
     }
   });
 
-  test("Copy email writes the address to the clipboard", async ({ page, context }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    const profile: { email?: string } = await (await page.request.get("/api/profile")).json();
-    test.skip(!profile.email, "no email in the content data");
-    await page.goto("/contact");
-    const direct = page.getByRole("region", { name: "Reach me directly" });
-    await direct.getByRole("button", { name: "Copy email" }).click();
-    await expect(direct.getByRole("status")).toHaveText("Copied");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(profile.email);
+  test("no page or API response publishes an email address, phone number or location", async ({
+    page,
+  }) => {
+    const profile: Record<string, unknown> = await (await page.request.get("/api/profile")).json();
+    for (const key of ["email", "phone", "location"]) expect(profile).not.toHaveProperty(key);
+    const experience: Record<string, unknown>[] = await (
+      await page.request.get("/api/experience")
+    ).json();
+    for (const entry of experience) expect(entry).not.toHaveProperty("location");
+    for (const path of ["/", "/about", "/contact", "/projects", "/experience"]) {
+      await page.goto(path);
+      await expect(page.locator('a[href^="mailto:"], a[href^="tel:"]'), path).toHaveCount(0);
+      // Only the contact form's own field mentions an address (its placeholder hint).
+      const text = await page.locator("body").innerText();
+      expect(text, path).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+    }
   });
 
   test("home band shows every social link as an external link", async ({ page }) => {

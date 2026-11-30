@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Illustration: infrastructure blocks assembled automatically">
+<defs><radialGradient id="g" cx="0.5" cy="0.45" r="0.7"><stop offset="0" stop-color="#0b2440"/><stop offset="1" stop-color="#0e1420"/></radialGradient></defs>
+<rect width="1200" height="675" fill="url(#g)"/>
+<g stroke="#12304d" stroke-width="1" opacity="0.6"><path d="M75 0V675" /><path d="M150 0V675" /><path d="M225 0V675" /><path d="M300 0V675" /><path d="M375 0V675" /><path d="M450 0V675" /><path d="M525 0V675" /><path d="M600 0V675" /><path d="M675 0V675" /><path d="M750 0V675" /><path d="M825 0V675" /><path d="M900 0V675" /><path d="M975 0V675" /><path d="M1050 0V675" /><path d="M1125 0V675" /><path d="M0 75H1200" /><path d="M0 150H1200" /><path d="M0 225H1200" /><path d="M0 300H1200" /><path d="M0 375H1200" /><path d="M0 450H1200" /><path d="M0 525H1200" /><path d="M0 600H1200" /></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+
+<path d="M150 300l110 -30.0l110 30.0l-110 30.0z" stroke="#39a8ff" stroke-width="6"/><path d="M150 300v70l110 30.0v-70M370 300v70l-110 30.0" stroke="#39a8ff" stroke-width="6"/><path d="M490 240l110 -30.0l110 30.0l-110 30.0z" stroke="#39a8ff" stroke-width="6"/><path d="M490 240v70l110 30.0v-70M710 240v70l-110 30.0" stroke="#39a8ff" stroke-width="6"/><path d="M490 380l110 -30.0l110 30.0l-110 30.0z" stroke="#7cc7ff" stroke-width="4"/><path d="M490 380v70l110 30.0v-70M710 380v70l-110 30.0" stroke="#7cc7ff" stroke-width="4"/><path d="M830 300l110 -30.0l110 30.0l-110 30.0z" stroke="#39a8ff" stroke-width="6"/><path d="M830 300v70l110 30.0v-70M1050 300v70l-110 30.0" stroke="#39a8ff" stroke-width="6"/>
+<path d="M390 335h70M730 335h70" stroke="#0071bc" stroke-width="3" stroke-dasharray="10 12"/>
+<path d="M455 320l18 15-18 15M795 320l18 15-18 15" stroke="#7cc7ff" stroke-width="4"/>
+<path d="M140 540h920" stroke="#0071bc" stroke-width="3" stroke-dasharray="10 12"/>
+</g>
+</svg>

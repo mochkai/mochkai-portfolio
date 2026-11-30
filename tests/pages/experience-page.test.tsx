@@ -8,8 +8,10 @@ import { DATED_AT_FOUR, experienceFixtures } from "../fixtures";
 
 /** Every way an entry's dates could show up in markup: raw months, formatted months, the range. */
 function dateStrings(entry: Experience): string[] {
-  const months = [entry.startDate, entry.endDate].filter((d): d is string => d !== null);
-  return [...months, ...months.map(formatMonth), formatDateRange(entry.startDate, entry.endDate)];
+  const { startDate, endDate } = entry;
+  if (startDate === undefined || endDate === undefined) return [];
+  const months = [startDate, endDate].filter((d): d is string => d !== null);
+  return [...months, ...months.map(formatMonth), formatDateRange(startDate, endDate)];
 }
 
 /** Duration or "earlier experience" wording that must never appear for undated entries. */
@@ -65,7 +67,6 @@ describe("ExperiencePage quest log", () => {
         `${entry.role}, ${entry.company.trim()}`,
       );
       expect(summary).toHaveTextContent(`Chapter ${String(index + 1).padStart(2, "0")}`);
-      expect(summary).toHaveTextContent(entry.location);
     });
   });
 
@@ -162,7 +163,7 @@ describe("ExperiencePage dates with a non-zero limit (4)", () => {
     for (const entry of dated) {
       const chapter = chapters[experienceFixtures.indexOf(entry)];
       const summary = chapter.querySelector("summary") as HTMLElement;
-      expect(summary).toHaveTextContent(formatDateRange(entry.startDate, entry.endDate));
+      expect(summary).toHaveTextContent(formatDateRange(entry.startDate!, entry.endDate ?? null));
     }
   });
 

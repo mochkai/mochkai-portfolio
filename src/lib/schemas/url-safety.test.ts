@@ -71,12 +71,6 @@ describe("links and avatars only allow http(s)", () => {
       false,
     );
   });
-
-  it("rejects an email that tries to smuggle a URL scheme", () => {
-    expect(profileSchema.safeParse(makeProfile({ email: "javascript:alert(1)" })).success).toBe(
-      false,
-    );
-  });
 });
 
 describe("date ranges", () => {

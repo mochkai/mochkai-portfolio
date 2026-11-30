@@ -114,13 +114,19 @@ The client IP comes from `X-Forwarded-For`, so **the site must run behind a prox
 
 Content lives in JSON files in `src/data/` (`profile.json`, `projects.json`, `experience.json`) and is validated by zod schemas in `src/lib/schemas/`. Pages and API routes never read files directly; they call `getRepository()` from `src/lib/data`, which returns a `PortfolioRepository` for the configured `DATA_SOURCE`. The JSON repository validates and deep-freezes its data, so it cannot be mutated by callers.
 
+The bundled content is the owner's real profile, work history and work case studies (projects have no code or live links). Privacy rules for content (see DESIGN.md "Content and privacy"):
+
+- No email address, phone number, postal address or location anywhere: the profile and experience schemas have no such fields, and zod strips unknown keys, so a stray `email` in the JSON never reaches a page or the API. Visitors get in touch only through the `/contact` form, whose inbox is a server-only env var.
+- Employers may be named; their customers are described generically ("a global sightseeing tour operator"), never by name.
+- No dates, durations or age signals are shown, and no dates are invented: only real dates go in the JSON (today the four main roles). Everything else leaves `startDate`/`endDate` out and sets `order`.
+
 To add a new source, such as a headless CMS or a custom content API:
 
 1. Add `src/lib/data/<name>-repository.ts` implementing `PortfolioRepository` and validating its output with the schemas.
 2. Add `<name>` to `DATA_SOURCES` in `src/lib/config/server.ts`.
 3. Add one `case` in `getRepository()` in `src/lib/data/index.ts` (the compiler flags a missing case).
 
-Image rules: images must be site paths under `public/` (for example `/images/avatar.svg`); remote URLs are rejected by the schemas. Once a CMS is added, add its asset host to `images.remotePatterns` in `next.config.ts` and widen `imageSrcSchema`. Links must be `http:` or `https:` URLs, and an `endDate` may not be earlier than its `startDate` (dates are `YYYY-MM`, `endDate: null` means ongoing).
+Image rules: images must be site paths under `public/` (for example `/images/avatar.svg`); remote URLs are rejected by the schemas. Once a CMS is added, add its asset host to `images.remotePatterns` in `next.config.ts` and widen `imageSrcSchema`. Links must be `http:` or `https:` URLs. Dates are optional: give `startDate` and `endDate` together (`YYYY-MM`, `endDate: null` means ongoing, and it may not be earlier than `startDate`) or leave both out. Ordering (`sortForDisplay` in `src/lib/data/repository.ts`): dated entries first, newest first; then undated entries by `order` (a positive integer, 1 first; entries without one go last). Projects take an optional `status` (`complete` or `active`); without it the status comes from `endDate` (`null` is active, otherwise complete).
 
 ### Editing the skill tree
 
@@ -144,7 +150,7 @@ The About page skill map comes from `skillTree` in `src/data/profile.json`: a li
 - `name`: shown under the node. It is also the `/projects?tech=` filter, so write it exactly as projects list it in their `tech` (compared case-insensitively). Names must be unique.
 - `rank`: `mastered`, `proficient` or `learning` (3, 2 or 1 lit segments of the ring around the node, and 3, 2 or 1 lit pips in the details panel).
 - `requires` (optional): ids of prerequisite skills **in the same branch**. Leave it out, or use `[]`, to hang the skill directly off the branch hub. A skill can require several skills.
-- `icon` (optional, on skills and branches): which icon to draw. Leave it out to use the icon named after the id; an id without an icon gets a neutral rune glyph. The icons are inlined in `src/lib/skill-icons.ts` (no CDN), keyed by these names: `html-css`, `javascript`, `typescript`, `react`, `nextjs`, `tailwind-css`, `python`, `fastapi`, `nodejs`, `postgresql`, `git`, `docker`, `vitest`, `langgraph` (the LangChain logo), `rest-apis`, `sql`, `ci-cd`, `playwright`, `llm-apis`, `prompt-engineering`, `ai-agents`, and the hubs `frontend`, `backend`, `devops`, `ai-dev`. An unknown name fails the build with this list. To add an icon, copy its path data from [Simple Icons](https://simpleicons.org) (brand logos) or [Lucide](https://lucide.dev) (line icons) into that file under a new key.
+- `icon` (optional, on skills and branches): which icon to draw. Leave it out to use the icon named after the id; an id without an icon gets a neutral rune glyph. The icons are inlined in `src/lib/skill-icons.ts` (no CDN), keyed by these names: `html-css`, `javascript`, `typescript`, `react`, `nextjs`, `tailwind-css`, `python`, `fastapi`, `nodejs`, `postgresql`, `git`, `docker`, `vitest`, `langgraph` (the LangChain logo), `rest-apis`, `sql`, `ci-cd`, `playwright`, `llm-apis`, `prompt-engineering`, `ai-agents`, `angular`, `serverless` (the AWS Lambda logo), `php`, `laravel`, `magento`, `aws`, `terraform`, `cloudwatch`, `schema-driven-llm`, `amazon-bedrock`, `rag`, `ai-coding`, and the hubs `frontend`, `backend`, `devops`, `ai-dev`. An unknown name fails the build with this list. To add an icon, copy its path data from [Simple Icons](https://simpleicons.org) (brand logos) or [Lucide](https://lucide.dev) (line icons) into that file under a new key.
 - No coordinates: a skill's ring (Constellation) or row (World tree) is its longest prerequisite chain, and positions, connector lines and the fitted view box are worked out from that (`src/lib/skill-tree.ts`, unit-tested). Order within a row follows the prerequisites, then the order in the file.
 - "Used in N quests" is counted from the projects, never set by hand.
 
@@ -156,13 +162,13 @@ Icon licences: brand logos come from Simple Icons (CC0 1.0; the logos remain tra
 
 A read-only JSON API for other projects. All endpoints use `GET` (and `OPTIONS` for preflight).
 
-| Endpoint               | Returns                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/api/health`          | `{ "status": "ok" }` (liveness check)                                                                  |
-| `/api/profile`         | The profile object                                                                                     |
-| `/api/projects`        | Array of projects, newest first, without dates (each has a `status`). Optional `?featured=true\|false` |
-| `/api/projects/[slug]` | A single project, without dates                                                                        |
-| `/api/experience`      | Array of experience entries, most recent first                                                         |
+| Endpoint               | Returns                                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `/api/health`          | `{ "status": "ok" }` (liveness check)                                                                                   |
+| `/api/profile`         | The profile object (name, title, bio, avatar, socials, skill tree, scoreboard fields; no email or location)             |
+| `/api/projects`        | Array of projects in display order (see `order`), without dates (each has a `status`). Optional `?featured=true\|false` |
+| `/api/projects/[slug]` | A single project, without dates                                                                                         |
+| `/api/experience`      | Array of experience entries, most recent first                                                                          |
 
 Errors are JSON `{ "error": "<message>" }`:
 

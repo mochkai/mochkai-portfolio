@@ -1,12 +1,15 @@
 import { z } from "zod";
 import {
-  dateRangeRefinement,
   httpUrlSchema,
   imageSrcSchema,
-  isValidDateRange,
+  orderSchema,
+  refineDateRange,
   slugSchema,
   yearMonthSchema,
 } from "./common";
+
+/** Whether a project is finished (`complete`) or still being worked on (`active`). */
+export const projectStatusSchema = z.enum(["complete", "active"]);
 
 /** External links for a project. Both are optional. */
 export const projectLinksSchema = z.object({
@@ -15,8 +18,10 @@ export const projectLinksSchema = z.object({
 });
 
 /**
- * A portfolio project. `endDate: null` means the project is ongoing; otherwise it must
- * not be before `startDate`.
+ * A portfolio project. Dates are optional and only for real, known dates (set both, with
+ * `endDate: null` for an ongoing project, or neither). `order` (1 first) places undated projects,
+ * which follow any dated ones. `status` says whether it is complete or active; without it, the
+ * status comes from `endDate` (`null` is active, anything else complete).
  */
 export const projectSchema = z
   .object({
@@ -28,10 +33,12 @@ export const projectSchema = z
     links: projectLinksSchema,
     featured: z.boolean(),
     image: imageSrcSchema,
-    startDate: yearMonthSchema,
-    endDate: yearMonthSchema.nullable(),
+    startDate: yearMonthSchema.optional(),
+    endDate: yearMonthSchema.nullable().optional(),
+    order: orderSchema.optional(),
+    status: projectStatusSchema.optional(),
   })
-  .refine(isValidDateRange, dateRangeRefinement);
+  .superRefine(refineDateRange);
 
 /** A list of projects with unique slugs. */
 export const projectListSchema = z
@@ -43,3 +50,4 @@ export const projectListSchema = z
 
 export type ProjectLinks = z.infer<typeof projectLinksSchema>;
 export type Project = z.infer<typeof projectSchema>;
+export type ProjectStatus = z.infer<typeof projectStatusSchema>;

@@ -1,18 +1,16 @@
 {
-  "name": "Your Name",
-  "title": "Software Engineer",
-  "bio": "Placeholder bio. Replace this with two or three sentences about what you build, the problems you like to work on, and what you are looking for next.",
-  "location": "Your City, Country",
+  "name": "Thiago Amerssonis",
+  "title": "Senior Forward Deployed Engineer",
+  "bio": "I build production software, enterprise integrations and AI-powered applications alongside the customers who use them. I own the work from discovery to production, and these days I focus on agentic AI systems that call real tools and APIs.",
   "avatar": "/images/avatar.svg",
-  "email": "you@example.com",
   "socials": [
     {
       "label": "GitHub",
-      "url": "https://github.com/your-handle"
+      "url": "https://github.com/mochkai"
     },
     {
       "label": "LinkedIn",
-      "url": "https://www.linkedin.com/in/your-handle"
+      "url": "https://www.linkedin.com/in/tamerssonis"
     }
   ],
   "skillTree": [
@@ -51,9 +49,16 @@
         {
           "id": "nextjs",
           "name": "Next.js",
-          "rank": "mastered",
+          "rank": "proficient",
           "requires": ["react"],
           "icon": "nextjs"
+        },
+        {
+          "id": "angular",
+          "name": "Angular",
+          "rank": "proficient",
+          "requires": ["typescript"],
+          "icon": "angular"
         },
         {
           "id": "tailwind-css",
@@ -76,37 +81,50 @@
           "icon": "python"
         },
         {
-          "id": "fastapi",
-          "name": "FastAPI",
-          "rank": "proficient",
-          "requires": ["python"],
-          "icon": "fastapi"
-        },
-        {
           "id": "nodejs",
           "name": "Node.js",
-          "rank": "proficient",
+          "rank": "mastered",
           "icon": "nodejs"
         },
         {
           "id": "rest-apis",
-          "name": "REST APIs",
+          "name": "REST & OAuth",
           "rank": "mastered",
           "requires": ["python", "nodejs"],
           "icon": "rest-apis"
+        },
+        {
+          "id": "serverless",
+          "name": "Serverless",
+          "rank": "mastered",
+          "requires": ["nodejs"],
+          "icon": "serverless"
+        },
+        {
+          "id": "php",
+          "name": "PHP",
+          "rank": "proficient",
+          "icon": "php"
+        },
+        {
+          "id": "laravel",
+          "name": "Laravel",
+          "rank": "proficient",
+          "requires": ["php"],
+          "icon": "laravel"
+        },
+        {
+          "id": "magento",
+          "name": "Magento",
+          "rank": "proficient",
+          "requires": ["php"],
+          "icon": "magento"
         },
         {
           "id": "sql",
           "name": "SQL",
           "rank": "proficient",
           "icon": "sql"
-        },
-        {
-          "id": "postgresql",
-          "name": "PostgreSQL",
-          "rank": "proficient",
-          "requires": ["sql"],
-          "icon": "postgresql"
         }
       ]
     },
@@ -122,32 +140,24 @@
           "icon": "git"
         },
         {
-          "id": "docker",
-          "name": "Docker",
-          "rank": "proficient",
-          "requires": ["git"],
-          "icon": "docker"
+          "id": "aws",
+          "name": "AWS",
+          "rank": "mastered",
+          "icon": "aws"
         },
         {
-          "id": "ci-cd",
-          "name": "CI/CD",
+          "id": "terraform",
+          "name": "Terraform & IaC",
           "rank": "proficient",
-          "requires": ["docker"],
-          "icon": "ci-cd"
+          "requires": ["aws"],
+          "icon": "terraform"
         },
         {
-          "id": "vitest",
-          "name": "Vitest",
+          "id": "cloudwatch",
+          "name": "CloudWatch monitoring",
           "rank": "proficient",
-          "requires": ["git"],
-          "icon": "vitest"
-        },
-        {
-          "id": "playwright",
-          "name": "Playwright",
-          "rank": "learning",
-          "requires": ["vitest"],
-          "icon": "playwright"
+          "requires": ["aws"],
+          "icon": "cloudwatch"
         }
       ]
     },
@@ -158,22 +168,36 @@
       "skills": [
         {
           "id": "llm-apis",
-          "name": "LLM APIs",
+          "name": "LLM integration",
           "rank": "proficient",
           "icon": "llm-apis"
         },
         {
-          "id": "prompt-engineering",
-          "name": "Prompt engineering",
+          "id": "schema-driven-llm",
+          "name": "Schema-driven generation",
           "rank": "proficient",
           "requires": ["llm-apis"],
-          "icon": "prompt-engineering"
+          "icon": "schema-driven-llm"
+        },
+        {
+          "id": "amazon-bedrock",
+          "name": "Amazon Bedrock",
+          "rank": "proficient",
+          "requires": ["llm-apis"],
+          "icon": "amazon-bedrock"
+        },
+        {
+          "id": "rag",
+          "name": "RAG",
+          "rank": "learning",
+          "requires": ["llm-apis"],
+          "icon": "rag"
         },
         {
           "id": "ai-agents",
-          "name": "AI agents",
+          "name": "Agentic workflows",
           "rank": "learning",
-          "requires": ["prompt-engineering"],
+          "requires": ["llm-apis"],
           "icon": "ai-agents"
         },
         {
@@ -182,10 +206,16 @@
           "rank": "learning",
           "requires": ["ai-agents"],
           "icon": "langgraph"
+        },
+        {
+          "id": "ai-coding",
+          "name": "Claude Code & Cursor",
+          "rank": "proficient",
+          "icon": "ai-coding"
         }
       ]
     }
   ],
-  "characterClass": "Full-stack · Backend main",
-  "currentlyLearning": ["LangGraph"]
+  "characterClass": "Forward deployed · Integrations main",
+  "currentlyLearning": ["Agentic workflows", "LangGraph", "RAG"]
 }

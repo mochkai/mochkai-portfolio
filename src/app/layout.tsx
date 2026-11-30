@@ -56,10 +56,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     repository.getProfile(),
     repository.getProjects(),
   ]);
-  // Only slugs, titles, the email and social links reach the palette: no dates.
+  // Only slugs, titles and social links reach the palette: no dates and no contact details.
   const commands = buildCommands({
     projects: projects.map(({ slug, title }) => ({ slug, title })),
-    email: profile.email,
     socials: profile.socials,
   });
 

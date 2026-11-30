@@ -4,6 +4,7 @@ import profileData from "@/data/profile.json";
 import projectsData from "@/data/projects.json";
 import { makeExperience, makeProfile, makeProject } from "../../../tests/fixtures";
 import {
+  DATES_TOGETHER_MESSAGE,
   experienceListSchema,
   experienceSchema,
   imageSrcSchema,
@@ -58,6 +59,32 @@ describe("imageSrcSchema", () => {
 });
 
 describe("bundled content", () => {
+  it("keeps real dates only on the four main roles; projects and earlier roles use order", () => {
+    const dated = experienceListSchema
+      .parse(experienceData)
+      .filter((e) => e.startDate !== undefined)
+      .map((e) => e.id);
+    expect(dated).toEqual(["bigpanda", "sap-gigya", "eve-sleep", "born-group"]);
+    for (const entry of experienceListSchema.parse(experienceData)) {
+      if (entry.startDate === undefined) expect(entry.order).toBeGreaterThan(0);
+    }
+    for (const project of projectListSchema.parse(projectsData)) {
+      expect(project.startDate).toBeUndefined();
+      expect(project.endDate).toBeUndefined();
+      expect(project.order).toBeGreaterThan(0);
+      expect(project.status).toBeDefined();
+    }
+  });
+
+  it("has no email, phone or location fields anywhere (#37)", () => {
+    expect(profileData).not.toHaveProperty("email");
+    expect(profileData).not.toHaveProperty("phone");
+    expect(profileData).not.toHaveProperty("location");
+    for (const entry of experienceData) expect(entry).not.toHaveProperty("location");
+    const all = JSON.stringify([profileData, experienceData, projectsData]);
+    expect(all).not.toMatch(/mailto:|[\w.+-]+@[\w-]+\.[\w.]+/);
+  });
+
   it("passes every schema", () => {
     expect(profileSchema.safeParse(profileData).success).toBe(true);
     expect(projectListSchema.safeParse(projectsData).success).toBe(true);
@@ -95,6 +122,25 @@ describe("projectSchema", () => {
       makeProject({ startDate: "2024-06", endDate: "2024-01" }),
     );
     expect(result.success).toBe(false);
+  });
+
+  it("accepts a project with no dates, an order and a status", () => {
+    const { startDate: _s, endDate: _e, ...undated } = makeProject();
+    void _s;
+    void _e;
+    expect(projectSchema.safeParse({ ...undated, order: 1, status: "active" }).success).toBe(true);
+  });
+
+  it("rejects only one date, a non-positive or fractional order and an unknown status", () => {
+    const { endDate: _e, ...startOnly } = makeProject();
+    void _e;
+    const result = projectSchema.safeParse(startOnly);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ path: ["endDate"], message: DATES_TOGETHER_MESSAGE }),
+    ]);
+    expect(projectSchema.safeParse(makeProject({ order: 0 })).success).toBe(false);
+    expect(projectSchema.safeParse(makeProject({ order: 1.5 })).success).toBe(false);
+    expect(projectSchema.safeParse({ ...makeProject(), status: "paused" }).success).toBe(false);
   });
 
   it("rejects a non-boolean featured flag", () => {
@@ -139,6 +185,14 @@ describe("experienceSchema", () => {
     );
     expect(result.success).toBe(false);
   });
+
+  it("accepts an undated entry with an order, but not an end date without a start", () => {
+    const { startDate: _s, endDate: _e, ...undated } = makeExperience();
+    void _s;
+    void _e;
+    expect(experienceSchema.safeParse({ ...undated, order: 2 }).success).toBe(true);
+    expect(experienceSchema.safeParse({ ...undated, endDate: null }).success).toBe(false);
+  });
 });
 
 describe("experienceListSchema", () => {
@@ -155,15 +209,22 @@ describe("experienceListSchema", () => {
 });
 
 describe("profileSchema", () => {
-  it("parses a valid profile, with or without an email", () => {
+  it("parses a valid profile", () => {
     expect(profileSchema.safeParse(makeProfile()).success).toBe(true);
-    const { email: _email, ...withoutEmail } = makeProfile();
-    void _email;
-    expect(profileSchema.safeParse(withoutEmail).success).toBe(true);
   });
 
-  it("rejects an invalid email, social URL, avatar, empty tree or empty branch", () => {
-    expect(profileSchema.safeParse(makeProfile({ email: "nope" })).success).toBe(false);
+  it("strips email, phone and location, so personal details never reach the site (#37)", () => {
+    const parsed = profileSchema.parse({
+      ...makeProfile(),
+      email: "ada@example.com",
+      phone: "+00 0000 000000",
+      location: "Testville",
+    });
+    expect(parsed).toEqual(makeProfile());
+    for (const key of ["email", "phone", "location"]) expect(parsed).not.toHaveProperty(key);
+  });
+
+  it("rejects an invalid social URL, avatar, empty tree or empty branch", () => {
     expect(
       profileSchema.safeParse(makeProfile({ socials: [{ label: "X", url: "x.com" }] })).success,
     ).toBe(false);

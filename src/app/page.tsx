@@ -73,9 +73,7 @@ export default async function HomePage() {
             >
               {profile.name}
             </h1>
-            <p className="mt-3 text-xl text-foreground">
-              {profile.title} <span className="text-muted">in {profile.location}</span>
-            </p>
+            <p className="mt-3 text-xl text-foreground">{profile.title}</p>
             <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">{profile.bio}</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <ButtonLink
@@ -136,12 +134,7 @@ export default async function HomePage() {
         <ProjectList projects={toPublicProjects(featured)} headingLevel={3} />
       </section>
 
-      <JoinTheParty
-        email={profile.email}
-        socials={profile.socials}
-        variant="band"
-        className="mt-20"
-      />
+      <JoinTheParty socials={profile.socials} variant="band" className="mt-20" />
     </>
   );
 }

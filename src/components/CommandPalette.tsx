@@ -33,14 +33,10 @@ export interface CommandPaletteProps {
   commands: readonly PaletteCommand[];
 }
 
-/** What the last "Copy email address" did. */
-type CopyStatus = { kind: "copied" } | { kind: "failed"; text: string } | null;
-
 /** Hint shown under each option's label, by action. */
 const ACTION_HINT: Record<PaletteCommand["action"]["type"], string> = {
   navigate: "Go",
   external: "New tab",
-  copy: "Copy",
 };
 
 /** A keyboard key chip in the hint row. */
@@ -84,7 +80,7 @@ function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
  * of grouped options and points at the active one with `aria-activedescendant`, so focus never
  * leaves the input. Typing filters (substring and fuzzy, `filterCommands`); ArrowUp / ArrowDown
  * move (wrapping), Enter or a click runs: pages and projects navigate with the router, social
- * links open in a new tab, and "Copy email address" copies and shows the result in the palette.
+ * links open in a new tab.
  * The result count is announced politely. Opening fades the panel in with a glow under
  * `motion-safe:` only (`animate-palette-in`, no movement); closing is instant.
  */
@@ -97,7 +93,6 @@ export function CommandPalette({ commands }: CommandPaletteProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const [copyStatus, setCopyStatus] = useState<CopyStatus>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // The element focused (or the trigger passed) when the palette opened.
@@ -178,25 +173,14 @@ export function CommandPalette({ commands }: CommandPaletteProps) {
     paletteStore.close();
     setQuery("");
     setActiveIndex(0);
-    setCopyStatus(null);
     const target = returnFocus.current;
     returnFocus.current = null;
     if (canRestoreFocus(target)) target.focus();
   }
 
   /** Runs a command. */
-  async function run(command: PaletteCommand) {
+  function run(command: PaletteCommand) {
     const { action } = command;
-    if (action.type === "copy") {
-      try {
-        if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
-        await navigator.clipboard.writeText(action.text);
-        setCopyStatus({ kind: "copied" });
-      } catch {
-        setCopyStatus({ kind: "failed", text: action.text });
-      }
-      return;
-    }
     close();
     if (action.type === "external") {
       window.open(action.href, "_blank", "noopener,noreferrer");
@@ -212,7 +196,7 @@ export function CommandPalette({ commands }: CommandPaletteProps) {
     if (result.type === "none") return;
     event.preventDefault();
     if (result.type === "move") setActiveIndex(result.index);
-    else void run(results[result.index]);
+    else run(results[result.index]);
   }
 
   /** Records where a press started, so a drag that ends on the backdrop is not a backdrop click. */
@@ -272,7 +256,6 @@ export function CommandPalette({ commands }: CommandPaletteProps) {
             onChange={(event) => {
               setQuery(event.target.value);
               setActiveIndex(0);
-              setCopyStatus(null);
             }}
             onKeyDown={handleInputKeyDown}
             className="min-h-11 w-full min-w-0 bg-transparent font-display text-lg text-foreground placeholder:text-muted focus:outline-none"
@@ -307,7 +290,7 @@ export function CommandPalette({ commands }: CommandPaletteProps) {
                       role="option"
                       aria-selected={selected}
                       data-testid="command-option"
-                      onClick={() => void run(command)}
+                      onClick={() => run(command)}
                       onMouseMove={() => {
                         if (!selected) setActiveIndex(index);
                       }}
@@ -353,21 +336,9 @@ export function CommandPalette({ commands }: CommandPaletteProps) {
           </p>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line px-5 py-3 text-xs text-muted">
-          <p role="status" aria-live="polite" className="min-h-4" data-testid="command-status">
-            {copyStatus?.kind === "copied" && (
-              <span className="text-glow">Email address copied</span>
-            )}
-            {copyStatus?.kind === "failed" && (
-              <>
-                Copy is not available here. The address is{" "}
-                <span className="font-mono break-all text-foreground select-all">
-                  {copyStatus.text}
-                </span>
-              </>
-            )}
-          </p>
-          <p aria-hidden="true" className="flex items-center gap-3 font-mono max-sm:hidden">
+        {/* Keyboard hints, only where there is a keyboard-sized screen. */}
+        <div className="flex justify-end border-t border-line px-5 py-3 text-xs text-muted max-sm:hidden">
+          <p aria-hidden="true" className="flex items-center gap-3 font-mono">
             <span>
               <kbd className={KEY}>↑</kbd> <kbd className={KEY}>↓</kbd> move
             </span>
