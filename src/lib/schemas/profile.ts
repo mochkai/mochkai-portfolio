@@ -72,6 +72,17 @@ export const skillTreeSchema = z
   });
 
 /**
+ * One "achievement unlocked" on the Home title screen: a short headline metric and what it
+ * measured, both taken from the resume, e.g. `{ "value": "40+", "label": "Production serverless
+ * integrations deployed" }`. Never invented numbers, never a date, duration of employment or age
+ * signal, and never a customer's name (DESIGN.md "Content and privacy").
+ */
+export const achievementSchema = z.object({
+  value: z.string().regex(/\S/, "Achievement value must not be empty").max(16),
+  label: z.string().regex(/\S/, "Achievement label must not be empty").max(90),
+});
+
+/**
  * The site owner's profile. It deliberately has no email, phone or location fields: no
  * personal contact details or whereabouts are published (DESIGN.md "Content and privacy", #37).
  * Contact goes only through the `/contact` form, whose inbox lives in server-only env vars.
@@ -88,8 +99,19 @@ export const profileSchema = z.object({
   characterClass: z.string().min(1).optional(),
   /** Scoreboard "Currently learning", e.g. `["LangGraph"]`. The tile is hidden when unset. */
   currentlyLearning: z.array(z.string().min(1)).optional(),
+  /** Home "Achievements unlocked" (key resume metrics). The block is hidden when unset or empty. */
+  achievements: z
+    .array(achievementSchema)
+    .max(6)
+    .refine(
+      (items) =>
+        new Set(items.map((item) => item.label.trim().toLowerCase())).size === items.length,
+      "Achievement labels must be unique",
+    )
+    .optional(),
 });
 
 export type SocialLink = z.infer<typeof socialLinkSchema>;
+export type Achievement = z.infer<typeof achievementSchema>;
 export type SkillRank = z.infer<typeof skillRankSchema>;
 export type Profile = z.infer<typeof profileSchema>;

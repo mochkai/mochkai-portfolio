@@ -10,6 +10,7 @@ import { StatTile } from "@/components/ui/StatTile";
 import { cx } from "@/lib/cx";
 import { getRepository } from "@/lib/data";
 import { isSvgImage } from "@/lib/images";
+import { SKILLS_ANCHOR } from "@/lib/skill-preview";
 import { buildSkillMap } from "@/lib/skill-tree";
 import { getAboutStats, getCharacterClass } from "@/lib/stats";
 
@@ -28,7 +29,8 @@ const SECTION_HEADING = "mb-5 font-display text-2xl font-semibold tracking-tight
  *   character stats from `getAboutStats`, the same tiles as the home scoreboard plus Guilds
  *   joined).
  * - Main column: the bio as "Backstory".
- * - Full width below, the last section on the page: the RPG skill map (`profile.skillTree`, both
+ * - Full width below, the last section on the page (`id="skills"`, the anchor the Home Skills
+ *   portal and the command palette link to): the RPG skill map (`profile.skillTree`, both
  *   layouts computed on the server by `buildSkillMap`), a frameless, pannable map of round skill
  *   nodes around a start node that bleeds to the full viewport width. Each skill shows its
  *   owner-set rank and, in the card a click opens, how many projects use it, linking to
@@ -119,7 +121,13 @@ export default async function AboutPage() {
         </div>
       </div>
 
-      <section aria-labelledby="skills-heading" className="mt-14">
+      {/* `#skills` is the stable anchor the Home Skills portal and the palette link to
+          (SKILLS_HREF); the scroll margin clears the sticky header from `sm` up. */}
+      <section
+        id={SKILLS_ANCHOR}
+        aria-labelledby="skills-heading"
+        className="mt-14 scroll-mt-6 sm:scroll-mt-24"
+      >
         <h2 id="skills-heading" className={SECTION_HEADING}>
           Skills
         </h2>

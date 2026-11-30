@@ -217,5 +217,23 @@
     }
   ],
   "characterClass": "Forward deployed · Integrations main",
-  "currentlyLearning": ["Agentic workflows", "LangGraph", "RAG"]
+  "currentlyLearning": ["Agentic workflows", "LangGraph", "RAG"],
+  "achievements": [
+    {
+      "value": "40+",
+      "label": "Production serverless integrations designed and deployed"
+    },
+    {
+      "value": "~40–50%",
+      "label": "Less integration tech debt with an AI-assisted integration builder"
+    },
+    {
+      "value": "−80%",
+      "label": "Customer onboarding time, by automating provisioning with Terraform"
+    },
+    {
+      "value": "1–2 h",
+      "label": "To configure an integration, down from 2–3 days"
+    }
+  ]
 }

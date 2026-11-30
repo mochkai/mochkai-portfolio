@@ -136,6 +136,14 @@
    */
   --animate-palette-in: palette-in 160ms ease-out;
 
+  /*
+   * Home skill map preview (#38). animate-star-twinkle: each skill node in the Skills portal's
+   * mini constellation slowly dims and brightens (opacity only, no movement, 4 s loop, staggered
+   * with an inline animation-delay). Applied only under motion-safe:, so the preview is a still
+   * picture under reduced motion.
+   */
+  --animate-star-twinkle: star-twinkle 4s ease-in-out infinite;
+
   @keyframes boot {
     0% {
       opacity: 0.35;
@@ -265,6 +273,16 @@
     50% {
       filter: brightness(2);
       box-shadow: 0 0 40px rgb(124 199 255 / 0.85);
+    }
+  }
+
+  @keyframes star-twinkle {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
     }
   }
 

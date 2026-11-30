@@ -38,7 +38,9 @@ export const PAGE_COMMANDS: readonly { label: string; href: string; keywords: st
   { label: "Home", href: "/", keywords: ["start", "title"] },
   { label: "Projects", href: "/projects", keywords: ["quests", "work"] },
   { label: "Experience", href: "/experience", keywords: ["quest log", "jobs", "career"] },
-  { label: "About", href: "/about", keywords: ["skills", "character"] },
+  { label: "About", href: "/about", keywords: ["character", "backstory"] },
+  // The About page's skill map section (SKILLS_HREF in src/lib/skill-preview.ts).
+  { label: "Skills", href: "/about#skills", keywords: ["skill map", "constellation", "tech"] },
   {
     label: "Contact",
     href: "/contact",

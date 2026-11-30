@@ -1,44 +1,56 @@
 import Image from "next/image";
-import Link from "next/link";
+import { AchievementList } from "@/components/AchievementList";
 import { Collectible } from "@/components/Collectible";
+import { HomePortal } from "@/components/HomePortal";
 import { JoinTheParty } from "@/components/JoinTheParty";
 import { ParallaxLayer } from "@/components/ParallaxLayer";
 import { ProjectList } from "@/components/ProjectList";
+import { QuestLogTeaser } from "@/components/QuestLogTeaser";
 import { RuneCircuit } from "@/components/RuneCircuit";
+import { SkillConstellationPreview } from "@/components/SkillConstellationPreview";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Card } from "@/components/ui/Card";
 import { Label } from "@/components/ui/Label";
-import { StatGrid } from "@/components/ui/StatGrid";
-import { StatTile } from "@/components/ui/StatTile";
+import { Tag } from "@/components/ui/Tag";
 import { HERO_CIRCUIT_OPACITY } from "@/lib/arcane-field";
 import { getRepository } from "@/lib/data";
+import { toPublicExperience } from "@/lib/experience";
 import { isSvgImage } from "@/lib/images";
 import { toPublicProjects } from "@/lib/projects";
-import { getHomeStats } from "@/lib/stats";
+import { SKILLS_HREF, buildSkillPreview, skillPreviewSummary } from "@/lib/skill-preview";
+import { buildSkillMap } from "@/lib/skill-tree";
 
 /** The mochkai logo, which "boots up" in the hero. */
 const LOGO_SRC = "/images/logo.svg";
 
 /**
- * Home page as a title screen: the logo powers on, a `Player 1` HUD label, the owner's name,
- * title and bio, a glowing "Press Start" CTA to the projects, secondary CTAs, and a scoreboard
- * computed from the content data. Featured projects follow below as completed-quest cards,
- * redacted with `toPublicProjects` so no project dates reach the page, then the compact
- * "Join the party" contact band. A hidden rune shard sits beside the featured heading.
+ * Home page as a game title screen that links every section of the site:
  *
- * Every animation here is CSS only and starts from a visible state, so the hero is fully readable
- * without JavaScript and before the animations finish. Both exist only under `motion-safe:`, so
- * nothing runs under reduced motion. Behind the hero text a faint rune circuit drifts with a
- * gentle parallax ({@link ParallaxLayer}, off under reduced motion).
+ * 1. The hero: the logo powers on, a `Player 1` HUD label, the owner's name, title and bio, a
+ *    glowing "Press Start" CTA to the projects and secondary CTAs, then "Achievements unlocked"
+ *    (`profile.achievements`, key resume metrics).
+ * 2. The "world map": one portal per section. Skills shows a live miniature of the real About
+ *    skill map (same data and Constellation layout, decorative) and links to `/about#skills`;
+ *    Experience is a quest-log teaser of the newest roles (role and employer only, no dates);
+ *    Featured projects are the completed-quest cards with a link to the quest board.
+ * 3. The compact "Join the party" contact band, linking to `/contact`.
+ *
+ * Projects and experience are redacted (`toPublicProjects`, `toPublicExperience`), so no dates
+ * reach the page. A hidden rune shard sits beside the featured heading. Every animation is CSS
+ * only, starts from a visible state and exists only under `motion-safe:`, so nothing runs under
+ * reduced motion and the page reads fully without JavaScript. Every element id is prefixed or
+ * unique site-wide, because Next keeps Home mounted (hidden) after client navigation.
  */
 export default async function HomePage() {
   const repository = getRepository();
-  const [profile, projects, featured] = await Promise.all([
+  const [profile, projects, featured, experience] = await Promise.all([
     repository.getProfile(),
     repository.getProjects(),
     repository.getProjects({ featured: true }),
+    repository.getExperience(),
   ]);
-  const stats = getHomeStats({ profile, projects });
+  const preview = buildSkillPreview(buildSkillMap(profile.skillTree, projects).map);
+  const roles = toPublicExperience(experience);
 
   return (
     <>
@@ -98,38 +110,89 @@ export default async function HomePage() {
           </div>
         </div>
 
-        <StatGrid label="Player stats" className="relative mt-10">
-          {stats.map((stat) => (
-            <StatTile
-              key={stat.id}
-              label={stat.label}
-              value={
-                stat.kind === "text" ? (
-                  <span className="block text-xl leading-snug">{stat.value}</span>
-                ) : (
-                  <span className="tabular-nums">{stat.value}</span>
-                )
-              }
-            />
-          ))}
-        </StatGrid>
+        <AchievementList
+          achievements={profile.achievements ?? []}
+          headingId="home-achievements-heading"
+          className="mt-10"
+        />
       </Card>
 
-      <section aria-labelledby="featured-heading" className="mt-20">
-        <div className="mb-6 flex items-baseline justify-between gap-4">
-          <div className="flex items-center gap-1">
-            <h2
-              id="featured-heading"
-              className="font-display text-2xl font-semibold tracking-tight"
-            >
-              Featured projects
-            </h2>
-            {/* Hidden rune shard 1 (src/lib/collectibles.ts). */}
-            <Collectible id="title-screen" />
+      {/* The world map: one portal per section of the site. */}
+      <div className="mt-20 mb-6 flex items-center gap-4">
+        <Label as="p" rune>
+          World map
+        </Label>
+        <span
+          aria-hidden="true"
+          className="h-px flex-1 bg-linear-to-r from-neon/45 to-transparent shadow-glow-sm"
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <HomePortal
+          headingId="home-skills-heading"
+          label="Skill map"
+          title="Skills"
+          href={SKILLS_HREF}
+          cta="Explore the skill map"
+          data-testid="skills-portal"
+          className="lg:col-span-3"
+          media={
+            <div className="-mx-2 -mt-1 mb-4 h-56 rounded-lg bg-radial-[at_50%_50%] from-neon/10 to-transparent to-65% sm:h-80">
+              <SkillConstellationPreview preview={preview} className="size-full" />
+            </div>
+          }
+        >
+          <p className="max-w-prose text-muted">
+            {skillPreviewSummary(preview)}, each ranked Mastered, Proficient or Learning and linked
+            to the quests that use it.
+          </p>
+          <ul aria-label="Skill branches" className="flex flex-wrap gap-2">
+            {preview.branches.map((branch) => (
+              <li key={branch.id}>
+                <Tag>
+                  {branch.name}
+                  <span className="ml-2 text-muted">{branch.skillCount}</span>
+                </Tag>
+              </li>
+            ))}
+          </ul>
+        </HomePortal>
+
+        <HomePortal
+          headingId="home-experience-heading"
+          label="Quest log"
+          title="Experience"
+          href="/experience"
+          cta="Open the quest log"
+          data-testid="experience-portal"
+          className="lg:col-span-2"
+        >
+          <p className="text-muted">Where I have worked and what I did there.</p>
+          <QuestLogTeaser entries={roles} />
+        </HomePortal>
+      </div>
+
+      <section aria-labelledby="featured-heading" data-testid="projects-portal" className="mt-14">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <Label as="p" rune>
+              Quest board
+            </Label>
+            <div className="mt-2 flex items-center gap-1">
+              <h2
+                id="featured-heading"
+                className="font-display text-2xl font-semibold tracking-tight"
+              >
+                Featured projects
+              </h2>
+              {/* Hidden rune shard 1 (src/lib/collectibles.ts). */}
+              <Collectible id="title-screen" />
+            </div>
           </div>
-          <Link href="/projects" className="text-sm text-accent hover:underline">
-            All projects
-          </Link>
+          <ButtonLink href="/projects" variant="secondary" size="sm">
+            All {projects.length} quests
+          </ButtonLink>
         </div>
         <ProjectList projects={toPublicProjects(featured)} headingLevel={3} />
       </section>
