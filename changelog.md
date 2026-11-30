@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Experience page rework (#41).
+  - Per-role `showDates` in `experience.json` replaces `DATED_COMPANY_LIMIT`: the four main roles show their month range ("Nov 2022 – Jun 2026"), small and muted (mono, no accent or glow), top right in the card header from `sm` and directly under the company line on phones (one element). `toPublicExperience` keeps dates only for those roles, on the page and in `/api/experience`; every other role's dates never leave the server. The schema rejects `showDates` without both dates.
+  - Clearer role cards: the role title is the heading, the company sits on its own mono accent line with a muted one-line company description from the resume (`companyDescription`), and the body opens with the role in one muted sentence (`summary`, "my main role there", now set on every role; BigPanda's duplicate first bullet is gone).
+  - "Key achievements" between the intro and the log (`KeyAchievements`): `profile.achievements` as unlocked achievements, each with an "Earned at <company>" link that opens that role. Achievements take a new optional `experienceId` (all four point at BigPanda); `/api/profile` returns it.
+  - The four main roles (new `featured` flag) are full cards, open by default. Every earlier role follows on the same timeline after an "Earlier experience" divider, as a compact card that is always visible (title, company and the resume's one-line `summary`) and collapsed by default; it expands to show its bullets and tags (none to show: a plain card). Highlights added later render there. Home's teaser line is renamed from "Other guilds" to "Earlier experience" to match, and DESIGN.md now allows that heading. No chapter numbers on the cards.
+  - A sticky "Class progression" sidebar (`ClassProgression`, a labelled `nav`): every role title as a level-up; a click opens the role, scrolls to it and focuses it (`QuestLink`). From 1024 px it is a column inside the content; from 1536 px it sits in the right page margin so the log keeps the full width; hidden on phones. `#quest-role-<id>` links open a role on load; `revealQuest` only looks roles up inside the quest log.
+  - Tech tags that match a skill link to `/about?skill=<id>#skills` (`buildSkillLinks`, `skillMapHref` in `src/lib/skill-links.ts`); the About skill map opens that skill's card on load (`SkillTree` reads the param after hydration, so the page stays static).
+  - Tests: unit tests for the redaction, grouping, schema, links, reveal helper, sidebar, chapters and the skill-map param; a new `e2e/experience.spec.ts` (dates only on the main roles and inside the card, Key achievements opening their role, the Earlier experience cards, open and closed defaults, sidebar placement at 1280 to 1920 px, expanding an older role, the sidebar jump, a skill tag opening the map card, no overflow from 375 to 1440 px, reduced motion). `pages`, `api` and `reduced-motion` specs updated.
+
 ### Removed
 
 - **Breaking:** personal contact details are gone from the site and its API (#37). The `email` and `location` fields are removed from the profile schema and `profile.json`, and `location` from the experience schema and `experience.json`; `/api/profile` and `/api/experience` no longer return them (zod strips such keys if they reappear in the JSON). Consumers that read `email` or `location` must stop doing so; contact goes only through the `/contact` form.
@@ -13,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The `/contact` side panel is now "Find me elsewhere" with the social links only.
 
 ### Changed
+
+- **Breaking (API):** `/api/experience` now returns `startDate`/`endDate` for roles with `showDates`, plus `featured` and, when set, `companyDescription` and `summary` (#41). DESIGN.md "Content and privacy" now allows dates on the roles the owner chooses (still no tenure, durations or age signals).
 
 - Home is now a game title screen that links every section (#38).
   - Hero: the name, title, bio and Press Start CTA stay; the weak scoreboard (projects count, distinct technologies, class, currently learning) is replaced by "Achievements unlocked", four key resume metrics from a new optional `profile.achievements` field (`{ value, label }`, at most 6, labels unique; added to the schema, `profile.json` and `/api/profile`). `AchievementList` renders them.

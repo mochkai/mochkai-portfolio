@@ -91,16 +91,18 @@ test.describe("API", () => {
     expect(body.length).toBeGreaterThan(0);
   });
 
-  test("GET /api/experience returns no dates (DATED_COMPANY_LIMIT is 0)", async ({ request }) => {
+  test("GET /api/experience returns dates for showDates roles only", async ({ request }) => {
     const res = await request.get("/api/experience");
-    const text = await res.text();
-    const body: Record<string, unknown>[] = JSON.parse(text);
+    const body: Record<string, unknown>[] = await res.json();
+    // The four main roles publish their dates (#41); every other role has no date keys.
+    const dated = body.filter((entry) => "startDate" in entry).map((entry) => entry.id);
+    expect(dated).toEqual(["bigpanda", "sap-gigya", "eve-sleep", "born-group"]);
     for (const entry of body) {
-      expect(entry).not.toHaveProperty("startDate");
-      expect(entry).not.toHaveProperty("endDate");
       expect(typeof entry.current).toBe("boolean");
+      expect(entry).not.toHaveProperty("showDates");
+      expect(entry).not.toHaveProperty("order");
+      if (!dated.includes(entry.id)) expect(entry).not.toHaveProperty("endDate");
     }
-    expect(text).not.toMatch(/\b(19|20)\d{2}-\d{2}\b/);
   });
 
   test("cross-origin requests get no Allow-Origin with the default config", async ({ request }) => {

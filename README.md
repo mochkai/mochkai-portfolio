@@ -118,7 +118,7 @@ The bundled content is the owner's real profile, work history and work case stud
 
 - No email address, phone number, postal address or location anywhere: the profile and experience schemas have no such fields, and zod strips unknown keys, so a stray `email` in the JSON never reaches a page or the API. Visitors get in touch only through the `/contact` form, whose inbox is a server-only env var.
 - Employers may be named; their customers are described generically ("a global sightseeing tour operator"), never by name.
-- No dates, durations or age signals are shown, and no dates are invented: only real dates go in the JSON (today the four main roles). Everything else leaves `startDate`/`endDate` out and sets `order`.
+- No durations or age signals are shown, and no dates are invented: only real dates go in the JSON (today the four main roles). Everything else leaves `startDate`/`endDate` out and sets `order`. A role's dates are published (page and API, as "Nov 2022 – Jun 2026") only when it sets `showDates: true`; every other date is used for ordering only.
 
 To add a new source, such as a headless CMS or a custom content API:
 
@@ -127,6 +127,40 @@ To add a new source, such as a headless CMS or a custom content API:
 3. Add one `case` in `getRepository()` in `src/lib/data/index.ts` (the compiler flags a missing case).
 
 Image rules: images must be site paths under `public/` (for example `/images/avatar.svg`); remote URLs are rejected by the schemas. Once a CMS is added, add its asset host to `images.remotePatterns` in `next.config.ts` and widen `imageSrcSchema`. Links must be `http:` or `https:` URLs. Dates are optional: give `startDate` and `endDate` together (`YYYY-MM`, `endDate: null` means ongoing, and it may not be earlier than `startDate`) or leave both out. Ordering (`sortForDisplay` in `src/lib/data/repository.ts`): dated entries first, newest first; then undated entries by `order` (a positive integer, 1 first; entries without one go last). Projects take an optional `status` (`complete` or `active`); without it the status comes from `endDate` (`null` is active, otherwise complete).
+
+### Editing the experience
+
+Each entry in `src/data/experience.json` is one role:
+
+```json
+{
+  "id": "bigpanda",
+  "company": "BigPanda",
+  "role": "Senior Custom Solutions Engineer",
+  "companyDescription": "AI observability startup · ~300 people",
+  "summary": "Served as BigPanda's forward deployed engineer for custom solutions, working directly with large enterprise customers in every sector.",
+  "startDate": "2022-11",
+  "endDate": "2026-06",
+  "showDates": true,
+  "featured": true,
+  "highlights": [
+    "Designed and deployed 40+ production-grade serverless integration microservices…"
+  ],
+  "tech": ["TypeScript", "React"]
+}
+```
+
+- `featured` (optional): the role is one of the main roles, a full card that starts open. Every other role is listed after an "Earlier experience" divider as a compact card (title, company and summary always visible), collapsed; it opens to show its bullets and tags, and a role with neither shows no chevron.
+- `showDates` (optional): publish the month range ("Nov 2022 – Jun 2026", "Present" for `endDate: null`). It needs both real dates; without it the dates never leave the server.
+- `companyDescription` (optional): one muted line about the employer from the resume. Never name customers or give a location.
+- `summary` (optional): the role in one sentence, "my main role there" (the resume's line under the company description), shown as a muted paragraph under the card header, above the bullets. Every role has one today; don't repeat it as a bullet.
+- `highlights`: the bullets. To give an earlier role more detail, add strings here; they render under its summary with no other change.
+- `tech`: tags. A tag whose name matches a skill in `profile.skillTree` (compared case-insensitively) links to `/about?skill=<id>#skills`, which opens that skill's card on the map; other tags stay plain.
+- `order` (undated roles): position after the dated ones, 1 first.
+
+The "Class progression" sidebar (from 1024 px; in the right page margin from 1536 px) lists every role title in the same order and jumps to it; a link to `/experience#quest-role-<id>` opens that role.
+
+"Key achievements" at the top of the page are `profile.achievements` (the same metrics as Home). Give an achievement an `experienceId` (a role's `id`, for example `"bigpanda"`) to add an "Earned at <company>" link that opens that role; an id that matches no role shows no link.
 
 ### Editing the skill tree
 
@@ -168,7 +202,7 @@ A read-only JSON API for other projects. All endpoints use `GET` (and `OPTIONS` 
 | `/api/profile`         | The profile object (name, title, bio, avatar, socials, skill tree, scoreboard fields; no email or location)             |
 | `/api/projects`        | Array of projects in display order (see `order`), without dates (each has a `status`). Optional `?featured=true\|false` |
 | `/api/projects/[slug]` | A single project, without dates                                                                                         |
-| `/api/experience`      | Array of experience entries, most recent first                                                                          |
+| `/api/experience`      | Array of experience entries, most recent first; `startDate`/`endDate` only on `showDates` roles                         |
 
 Errors are JSON `{ "error": "<message>" }`:
 

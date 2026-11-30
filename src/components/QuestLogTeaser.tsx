@@ -21,7 +21,7 @@ export const QUEST_LOG_TEASER_LIMIT = 4;
  * @param limit - How many entries the rail shows.
  * @returns The other employers' names, trimmed.
  */
-export function otherGuilds(
+export function earlierEmployers(
   entries: readonly Pick<PublicExperience, "company">[],
   limit: number = QUEST_LOG_TEASER_LIMIT,
 ): string[] {
@@ -38,16 +38,17 @@ export function otherGuilds(
 
 /**
  * A short quest log for the Home "Experience" portal: the newest roles as a glowing rune rail
- * with one node per role, each showing the role and the employer, then "Other guilds": the
+ * with one node per role, each showing the role and the employer, then "Earlier experience": the
  * remaining employers on one compact line, pushed to the bottom of the portal (`mt-auto`) so the
- * panel fills next to the taller Skills portal. No dates, durations, counts of roles or years and
- * no "earlier" framing (DESIGN.md "Content and privacy"), and customers never appear: only the
+ * panel fills next to the taller Skills portal, under the same "Earlier experience" heading as the
+ * Experience page. No dates, durations or counts of roles or years (DESIGN.md "Content and
+ * privacy"), and customers never appear: only the
  * `role` and `company` fields are read. Renders nothing when there is no entry.
  */
 export function QuestLogTeaser({ entries, limit = QUEST_LOG_TEASER_LIMIT }: QuestLogTeaserProps) {
   const shown = entries.slice(0, limit);
   if (shown.length === 0) return null;
-  const others = otherGuilds(entries, limit);
+  const others = earlierEmployers(entries, limit);
 
   return (
     <>
@@ -72,8 +73,11 @@ export function QuestLogTeaser({ entries, limit = QUEST_LOG_TEASER_LIMIT }: Ques
         ))}
       </ol>
       {others.length > 0 && (
-        <div data-testid="other-guilds" className="mt-auto border-t border-dashed border-line pt-4">
-          <Label as="h3">Other guilds</Label>
+        <div
+          data-testid="earlier-experience"
+          className="mt-auto border-t border-dashed border-line pt-4"
+        >
+          <Label as="h3">Earlier experience</Label>
           <ul className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm text-muted">
             {others.map((company, index) => (
               <li key={company} className="flex items-center gap-2">

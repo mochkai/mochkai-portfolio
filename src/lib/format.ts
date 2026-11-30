@@ -10,8 +10,3 @@ export function formatMonth(yearMonth: string): string {
   // UTC keeps the month stable regardless of the server's timezone.
   return monthFormatter.format(new Date(Date.UTC(year, month - 1, 1)));
 }
-
-/** Formats a date range, using `Present` for an open-ended (`null`) end. */
-export function formatDateRange(startDate: string, endDate: string | null): string {
-  return `${formatMonth(startDate)} – ${endDate ? formatMonth(endDate) : "Present"}`;
-}

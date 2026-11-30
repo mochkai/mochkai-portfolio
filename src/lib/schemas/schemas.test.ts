@@ -5,6 +5,7 @@ import projectsData from "@/data/projects.json";
 import { makeExperience, makeProfile, makeProject } from "../../../tests/fixtures";
 import {
   DATES_TOGETHER_MESSAGE,
+  SHOW_DATES_NEEDS_DATES_MESSAGE,
   experienceListSchema,
   experienceSchema,
   imageSrcSchema,
@@ -65,6 +66,20 @@ describe("bundled content", () => {
       .filter((e) => e.startDate !== undefined)
       .map((e) => e.id);
     expect(dated).toEqual(["bigpanda", "sap-gigya", "eve-sleep", "born-group"]);
+    // Those four, and only those, publish their dates and lead the quest log (#41).
+    const entries = experienceListSchema.parse(experienceData);
+    expect(entries.filter((e) => e.showDates).map((e) => e.id)).toEqual(dated);
+    expect(entries.filter((e) => e.featured).map((e) => e.id)).toEqual(dated);
+    // Every role has a one-line summary; the main roles also describe the company.
+    for (const entry of entries) expect(entry.summary).toBeTruthy();
+    for (const entry of entries.filter((e) => e.featured)) {
+      expect(entry.companyDescription).toBeTruthy();
+    }
+    // Key achievements point at real roles (all four were earned at BigPanda).
+    const ids = new Set(entries.map((e) => e.id));
+    for (const achievement of profileSchema.parse(profileData).achievements ?? []) {
+      expect(ids.has(achievement.experienceId ?? "")).toBe(true);
+    }
     for (const entry of experienceListSchema.parse(experienceData)) {
       if (entry.startDate === undefined) expect(entry.order).toBeGreaterThan(0);
     }
@@ -192,6 +207,36 @@ describe("experienceSchema", () => {
     void _e;
     expect(experienceSchema.safeParse({ ...undated, order: 2 }).success).toBe(true);
     expect(experienceSchema.safeParse({ ...undated, endDate: null }).success).toBe(false);
+  });
+});
+
+describe("experienceSchema showDates and descriptions (#41)", () => {
+  it("accepts showDates with both dates, and rejects it without them", () => {
+    expect(experienceSchema.safeParse(makeExperience({ showDates: true })).success).toBe(true);
+    const { startDate: _s, endDate: _e, ...undated } = makeExperience();
+    void _s;
+    void _e;
+    const result = experienceSchema.safeParse({ ...undated, order: 1, showDates: true });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toContainEqual(
+      expect.objectContaining({ path: ["showDates"], message: SHOW_DATES_NEEDS_DATES_MESSAGE }),
+    );
+  });
+
+  it("accepts a company description, a summary and featured", () => {
+    const entry = makeExperience({
+      companyDescription: "A startup · ~300 people",
+      summary: "Led things.",
+      featured: true,
+    });
+    expect(experienceSchema.parse(entry)).toEqual(entry);
+  });
+
+  it("rejects a blank summary or company description", () => {
+    expect(experienceSchema.safeParse(makeExperience({ companyDescription: " " })).success).toBe(
+      false,
+    );
+    expect(experienceSchema.safeParse(makeExperience({ summary: "  " })).success).toBe(false);
   });
 });
 

@@ -3,10 +3,13 @@
     "id": "bigpanda",
     "company": "BigPanda",
     "role": "Senior Custom Solutions Engineer",
+    "companyDescription": "AI observability startup · ~300 people",
+    "summary": "Served as BigPanda's forward deployed engineer for custom solutions, working directly with large enterprise customers in every sector.",
     "startDate": "2022-11",
     "endDate": "2026-06",
+    "showDates": true,
+    "featured": true,
     "highlights": [
-      "Served as BigPanda's forward deployed engineer for custom solutions, working directly with large enterprise customers in every sector.",
       "Designed and built the frontend and schema-driven interaction model for an AI-assisted no-code integration builder, using LLM-generated JSON to turn natural-language requests into configurable visual workflows. The proof of concept later became part of the BigPanda product.",
       "Designed and deployed 40+ production-grade serverless integration microservices connecting PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems.",
       "Architected customer-specific authentication and integration workflows with OAuth and API keys, including OAuth token caching, dedicated data persistence where needed and AWS CloudWatch monitoring.",
@@ -30,8 +33,12 @@
     "id": "sap-gigya",
     "company": "SAP (Gigya)",
     "role": "Technology Senior Consultant",
+    "companyDescription": "Enterprise software · ~110,000 people",
+    "summary": "Joined a growing team of technical consultants to serve an expanding customer base.",
     "startDate": "2018-01",
     "endDate": "2022-11",
+    "showDates": true,
+    "featured": true,
     "highlights": [
       "Owned the end-to-end technical delivery of SAP Customer Data Cloud implementations for a portfolio of 40+ enterprise customers, including global consumer brands, major retailers and pharmaceutical companies.",
       "Ran up to six concurrent customer engagements, taking technical ownership from discovery through platform configuration, integrations, identity data migration and customer adoption.",
@@ -44,8 +51,12 @@
     "id": "eve-sleep",
     "company": "Eve Sleep",
     "role": "Full Stack Software Engineer Lead",
+    "companyDescription": "Direct-to-consumer sleep brand · 50–100 people",
+    "summary": "Brought in to lead the offshore team, build the onshore team and refactor the e-commerce storefront.",
     "startDate": "2017-03",
     "endDate": "2017-12",
+    "showDates": true,
+    "featured": true,
     "highlights": [
       "Built and led a 10-person distributed engineering team, recruiting two onshore developers, designing technical assessments and managing delivery across onshore and offshore teams.",
       "Evaluated existing CMS options, then designed and built a custom headless CMS integrated with Magento, replacing hardcoded storefront content and cutting campaign changes from 1–2 weeks to same-day delivery.",
@@ -59,8 +70,12 @@
     "id": "born-group",
     "company": "Born Group",
     "role": "Front End Software Engineer Lead",
+    "companyDescription": "Global digital creative agency · ~700 people",
+    "summary": "Brought in to lead the offshore front-end team on e-commerce projects for multiple brands.",
     "startDate": "2015-11",
     "endDate": "2017-02",
+    "showDates": true,
+    "featured": true,
     "highlights": [
       "Architected and delivered a new Magento-based commerce channel for a global sightseeing tour operator from the ground up, owning storefront architecture, frontend development, backend integrations, booking and payment workflows and international localisation.",
       "Led hands-on frontend development across SAP Hybris and Magento commerce projects for enterprise retail clients, managing project-based offshore teams of 1–3 developers.",
@@ -72,43 +87,36 @@
     "id": "wide-digital",
     "company": "Wide Digital",
     "role": "Engineering Team Lead",
-    "highlights": [
-      "Led a system refactoring project.",
-      "Introduced an Agile delivery methodology to the engineering team."
-    ],
-    "tech": [],
-    "order": 1
+    "summary": "Led a system refactoring project and introduced an Agile delivery methodology to the engineering team.",
+    "order": 1,
+    "highlights": [],
+    "tech": []
   },
   {
     "id": "contractor",
     "company": "Independent contractor",
     "role": "Front End / Mobile Engineer",
-    "highlights": [
-      "Updated a client's iOS and Android apps and delivered front-end improvements to its web shop."
-    ],
-    "tech": ["iOS", "Android", "JavaScript", "HTML & CSS"],
-    "order": 2
+    "summary": "Updated a client's iOS and Android apps and delivered front-end improvements to its web shop.",
+    "order": 2,
+    "highlights": [],
+    "tech": ["iOS", "Android", "JavaScript", "HTML & CSS"]
   },
   {
     "id": "digital-infinity",
     "company": "Digital Infinity",
     "role": "Co-Owner / CTO",
-    "highlights": [
-      "Developed an architecture visualisation and management app that let designers and their clients communicate interactively.",
-      "Built the development team from scratch."
-    ],
-    "tech": [],
-    "order": 3
+    "summary": "Developed an architecture visualisation and management app that let designers and their clients communicate interactively, and built the development team from scratch.",
+    "order": 3,
+    "highlights": [],
+    "tech": []
   },
   {
     "id": "cvs-comunicacao",
     "company": "CVS Comunicação",
     "role": "Web Designer / Front End Engineer",
-    "highlights": [
-      "Built multiple websites and online shops.",
-      "Set the team's development standards."
-    ],
-    "tech": ["HTML & CSS", "JavaScript", "PHP"],
-    "order": 4
+    "summary": "Built multiple websites and online shops, and set the team's development standards.",
+    "order": 4,
+    "highlights": [],
+    "tech": ["HTML & CSS", "JavaScript", "PHP"]
   }
 ]
