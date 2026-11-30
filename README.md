@@ -124,7 +124,7 @@ Image rules: images must be site paths under `public/` (for example `/images/ava
 
 ### Editing the skill tree
 
-The About page skill map comes from `skillTree` in `src/data/profile.json`: a list of branches (Front end, Back end, ...), each with skills that grow out from the branch's hub. Every hub hangs off a start node (the logo). Visitors can switch between two layouts, **Constellation** (the default: the start node in the centre, hubs on the diagonals, skills on rings further out) and **World tree** (start node on top, hubs in a row, branches growing down), and pan and zoom the map. Their choice is remembered in `localStorage` (`mochkai:skill-map-layout:v1`).
+The About page skill map comes from `skillTree` in `src/data/profile.json`: a list of branches (Front end, Back end, ...), each with skills that grow out from the branch's hub. Every hub hangs off a start node (the logo). Visitors can switch between two layouts, **Constellation** (the default: the start node in the centre, hubs on the diagonals, skills on rings further out) and **World tree** (start node at the bottom, hubs in a row above it, branches growing up), and pan and zoom the map. Their choice is remembered in `localStorage` (`mochkai:skill-map-layout:v1`).
 
 ```json
 "skillTree": [

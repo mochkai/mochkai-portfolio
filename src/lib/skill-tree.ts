@@ -162,12 +162,17 @@ export interface SkillMapLayout {
  * zoom 1). Labels are part of the bounding box, so the fitted view never clips a name.
  */
 export const SKILL_MAP_METRICS = {
-  /** Disc radius per node kind. */
-  radius: { start: 40, hub: 30, skill: 23 },
+  /**
+   * Disc radius per node kind: for a hub, the circumradius of its hexagonal crest (about 1.5x a
+   * skill's disc, so branches read as categories); the start node stays the largest.
+   */
+  radius: { start: 44, hub: 34, skill: 23 },
   /** Gap between a skill's disc and its rank ring. */
   ringGap: 5,
+  /** How far a hub's outer rune ring (the second hexagon outline) sits outside its crest. */
+  hubCrest: 7,
   /** Label font size per node kind. */
-  fontSize: { start: 15, hub: 14, skill: 13 },
+  fontSize: { start: 16, hub: 15, skill: 13 },
   /** Gap between a node's outer edge (ring for skills) and its label's nearest edge. */
   labelGap: 6,
   /** Approximate advance per character as a share of the font size (mono, and display caps). */
@@ -179,7 +184,7 @@ export const SKILL_MAP_METRICS = {
 /** The approved Constellation constants (prototype for #29). */
 export const CONSTELLATION = {
   /** Distance from the start node to each hub. */
-  hubRadius: 130,
+  hubRadius: 150,
   /** Distance between consecutive skill rings. */
   step: 94,
   /** Widest angle a branch may fan out over, in degrees. */
@@ -194,8 +199,8 @@ export const WORLD_TREE = {
   slot: 120,
   /** Distance between skill rows. */
   row: 92,
-  /** Distance from the start node down to the hub row. */
-  hubY: 130,
+  /** Distance from the start node up to the hub row (the tree grows upward). */
+  hubY: 145,
 } as const;
 
 /**
@@ -524,8 +529,47 @@ export function nodeLabelText(kind: SkillMapNodeKind, name: string): string {
  * @returns The radius every other node and label must keep clear of.
  */
 export function outerRadius(kind: SkillMapNodeKind): number {
-  const { radius, ringGap } = SKILL_MAP_METRICS;
-  return radius[kind] + (kind === "skill" ? ringGap + 2 : 2);
+  return drawnRadius(kind) + 2;
+}
+
+/**
+ * How far a node's drawing reaches from its centre, before any halo: the disc, plus the rank
+ * ring for a skill or the outer rune ring for a hub.
+ *
+ * @param kind - The node kind.
+ * @returns The radius, in map units.
+ */
+export function drawnRadius(kind: SkillMapNodeKind): number {
+  const { radius, ringGap, hubCrest } = SKILL_MAP_METRICS;
+  return radius[kind] + (kind === "skill" ? ringGap : kind === "hub" ? hubCrest : 0);
+}
+
+/** Gap between a node's outer edge (its rank ring for skills) and the dashed selected halo. */
+export const HALO_GAP = 9;
+
+/**
+ * The radius of a node's dashed "selected" halo, its outermost drawn part while its skill card
+ * is open: {@link drawnRadius}, then {@link HALO_GAP}.
+ *
+ * @param kind - The node kind.
+ * @returns The halo radius, in map units.
+ */
+export function haloRadius(kind: SkillMapNodeKind): number {
+  return drawnRadius(kind) + HALO_GAP;
+}
+
+/**
+ * A pointy-topped regular hexagon centred on the origin, as an SVG path: a hub's crest.
+ *
+ * @param r - The circumradius, in map units.
+ * @returns The path data.
+ */
+export function hexagonPath(r: number): string {
+  const points = Array.from({ length: 6 }, (_, i) => {
+    const a = ((-90 + i * 60) * Math.PI) / 180;
+    return `${round(r * Math.cos(a))},${round(r * Math.sin(a))}`;
+  });
+  return `M${points.join("L")}Z`;
 }
 
 /**
@@ -805,10 +849,12 @@ export function layoutConstellation(map: SkillMap): SkillMapLayout {
 }
 
 /**
- * The World tree layout: the start node at the top, the hubs in a row below it (each branch as
- * wide as its widest row, side by side, centred on the start node), and each branch's skills
- * growing down, one row per depth, with stepped circuit connectors. The start label sits above
- * the start node so the bus line to the hubs stays clear.
+ * The World tree layout, growing upward like a game skill tree: the start node at the bottom,
+ * the hubs in a row above it (each branch as wide as its widest row, side by side, centred on
+ * the start node), and each branch's skills rising, one row per depth, with stepped circuit
+ * connectors. A skill card opens below its node, so it never hides that node's children. The
+ * start label sits below the start node so the bus line up to the hubs stays clear; the other
+ * labels sit below their nodes.
  *
  * @param map - The derived map.
  * @returns Positions, stepped connectors and the fitted box.
@@ -823,28 +869,28 @@ export function layoutWorldTree(map: SkillMap): SkillMapLayout {
   for (const branch of map.branches) {
     const width = branch.slots * slot;
     columns.set(branch.id, { left, width });
-    points[branch.nodeId] = { x: round(left + width / 2), y: hubY };
+    points[branch.nodeId] = { x: round(left + width / 2), y: -hubY };
     left += width;
   }
   for (const skill of map.skills) {
     const column = columns.get(skill.branchId) ?? { left: 0, width: slot };
     points[skill.id] = {
       x: round(column.left + skill.offset * column.width),
-      y: hubY + skill.depth * row,
+      y: -(hubY + skill.depth * row),
     };
   }
   const positions = placeLabels(
-    labelCandidates(map, (id, kind) => ({
+    labelCandidates(map, (id) => ({
       ...points[id],
-      // The start label goes above so the bus line to the hubs stays clear.
-      prefer: kind === "start" ? ["above"] : ["below"],
+      // Every label goes below its node; the start node's bus line to the hubs runs above it.
+      prefer: ["below"],
     })),
   );
   const edges = skillMapLinks(map).map((link) => {
     const from = positions[link.from];
     const to = positions[link.to];
-    // The bus from the start node runs halfway down; below a hub or skill, half a row down.
-    const busY = link.from === START_ID ? (from.y + to.y) / 2 : from.y + row / 2;
+    // The bus from the start node runs halfway up; above a hub or skill, half a row up.
+    const busY = link.from === START_ID ? (from.y + to.y) / 2 : from.y - row / 2;
     return { ...link, d: treeEdgePath(from, to, busY) };
   });
   return finishLayout(map, "tree", positions, edges);
@@ -971,18 +1017,27 @@ export function startNodeLabel(branchCount: number): string {
 
 /**
  * Roving focus through the map nodes: the index a key press moves to, wrapping at both ends.
- * ArrowRight / ArrowDown move forward by one, ArrowLeft / ArrowUp back by one, and Home and End
- * jump to the first and last node.
+ * The order runs from the start node out to the leaves. ArrowRight moves forward by one and
+ * ArrowLeft back by one; the vertical arrows follow the picture: ArrowDown moves forward (away
+ * from the start node) and ArrowUp back, except in a map that grows upward (the World tree),
+ * where ArrowUp moves away from the start node and ArrowDown back towards it. Home and End jump
+ * to the first and last node.
  *
  * @param key - `KeyboardEvent.key`.
  * @param index - The current index (an index outside the list counts as before the first).
  * @param length - Number of items.
+ * @param growsUp - The map grows upward from the start node (the World tree).
  * @returns The new index, or `null` when the key does not move focus.
  */
-export function rovingIndex(key: string, index: number, length: number): number | null {
+export function rovingIndex(
+  key: string,
+  index: number,
+  length: number,
+  growsUp = false,
+): number | null {
   if (length === 0) return null;
-  const forward = key === "ArrowRight" || key === "ArrowDown";
-  const backward = key === "ArrowLeft" || key === "ArrowUp";
+  const forward = key === "ArrowRight" || key === (growsUp ? "ArrowUp" : "ArrowDown");
+  const backward = key === "ArrowLeft" || key === (growsUp ? "ArrowDown" : "ArrowUp");
   if (key === "Home") return 0;
   if (key === "End") return length - 1;
   if (forward) return index < 0 || index >= length - 1 ? 0 : index + 1;

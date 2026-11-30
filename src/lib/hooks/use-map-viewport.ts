@@ -10,10 +10,10 @@ import {
   type PointerEvent,
 } from "react";
 import {
+  DEFAULT_SCALE,
   ZOOM_STEP,
   boxViewBox,
-  clampView,
-  clampViewLoose,
+  clampScale,
   decayVelocity,
   easeInOutCubic,
   ensureVisible,
@@ -21,7 +21,6 @@ import {
   fitView,
   interpolateView,
   isDrag,
-  looseBounds,
   mapToFrame,
   panBy,
   pinchView,
@@ -38,11 +37,11 @@ import type { Box } from "@/lib/skill-tree";
 
 /** Options for {@link useMapViewport}. */
 export interface MapViewportOptions {
-  /** The current layout's fitted box (the server's `viewBox`). */
+  /** The current layout's fitted box (the server's `viewBox`, and what Full view fits). */
   bounds: Box;
-  /** The start node's position: phones open centred on it. */
+  /** The start node's position: the map opens centred on it at `DEFAULT_SCALE`. */
   start: Point;
-  /** The scale at which the smallest label is readable. */
+  /** The scale at which the smallest label is readable (it widens the zoom range). */
   readable: number;
   /** Changes when the layout changes; the view then resets to the start view. */
   viewKey: string;
@@ -54,16 +53,31 @@ export interface MapViewportOptions {
    */
   edgeInset?: number;
   /**
-   * A skill card is open: the map may pan past its edges (see `looseBounds`), so any node can
-   * be centred. When it turns `false` again the view eases back inside the map's box.
+   * Called when the visitor starts to pan or zoom the map: a drag past the threshold, a second
+   * finger (a pinch), Ctrl or Cmd + wheel, the zoom buttons and keys, Full view, Centre and a
+   * double tap. The map uses it to close an open skill card; the action itself goes ahead from
+   * the view on screen, in the same gesture.
    */
-  loose?: boolean;
+  onInteract?: () => void;
+  /**
+   * Pin the start node near the bottom of the start view instead of centring it (the World
+   * tree, which grows upward): its lowest point reaches `below` map units under its centre and
+   * sits `bottomPx` CSS px above the frame's bottom (see `startView`).
+   */
+  startPin?: { below: number; bottomPx: number } | null;
 }
 
 /** Everything the map frame needs from {@link useMapViewport}. */
 export interface MapViewport {
   /** Attach to the pan surface (the element that holds the SVG). */
   attachSurface: (element: HTMLDivElement | null) => void;
+  /**
+   * Attach to the whole map frame: Ctrl or Cmd + wheel is handled there, so it zooms the map
+   * (and never the page) over the toolbars, the card and the open node's emblem too.
+   */
+  attachFrame: (element: HTMLDivElement | null) => void;
+  /** The attached frame element, or `null` (for frame-wide pointer effects). */
+  frameElement: HTMLDivElement | null;
   /** The SVG `viewBox`: the fitted box until the frame is measured, then the live view. */
   viewBox: string;
   /** A drag or pinch is in progress (for the grabbing cursor). */
@@ -81,17 +95,17 @@ export interface MapViewport {
   };
   zoomIn: () => void;
   zoomOut: () => void;
-  /** Fits the whole map. */
+  /** Fits the whole map (every node), zooming out as far as that needs. */
   fullView: () => void;
-  /** Returns to the start view. */
+  /** Returns to the start view: the start node at `DEFAULT_SCALE`. */
   centre: () => void;
   /** Pans the smallest amount that brings a point (with `radius` around it) into view. */
   reveal: (point: Point, radius: number) => void;
   /**
    * Moves the view (animated unless reduced motion is on) so a map point sits at `frameY` px
-   * from the frame's top, horizontally centred, at the current scale.
+   * from the frame's top, horizontally centred, at `scale` (the current scale by default).
    */
-  centreOn: (point: Point, frameY: number) => void;
+  centreOn: (point: Point, frameY: number, scale?: number) => void;
   /** The measured frame size, or `null` before the first measurement. */
   frameSize: Size | null;
   /** Where a map point is in the frame right now, in CSS px; `null` before measuring. */
@@ -136,13 +150,20 @@ interface Gesture {
  *   a press that never does is left alone so it can select a node, and a drag's click is
  *   swallowed. Two fingers pinch to zoom; Ctrl or Cmd + wheel (and trackpad pinch) zooms at
  *   the pointer while a plain wheel scrolls the page. A double tap on empty space returns to
- *   the start view. + / − / 0 zoom and reset while focus is inside the surface.
+ *   the start view. + / − / 0 zoom and reset while focus is inside the surface. Each of these
+ *   calls `onInteract` as it starts (an open skill card closes) and then goes ahead.
+ * - Panning is never constrained: the whole map may be dragged out of view (Centre or a double
+ *   tap brings it back), and nothing eases or snaps back after a drag or when a card closes.
+ *   Only the scale has limits.
+ * - The map opens on the start node at the fixed `DEFAULT_SCALE` (`startView`: centred, or
+ *   pinned near the bottom with `startPin`); Centre and a double tap return there and Full view fits every node clear of the toolbar bands (`fitArea`).
  * - Releasing a fast drag glides to a stop, and the buttons animate, unless reduced motion is
  *   on: then every change is instant and there is no inertia.
  * - The server and the first client render use the fitted box as the `viewBox`; the view is
  *   set only once a `ResizeObserver` has measured the frame, so hydration always matches.
  *
- * @param options - The layout's box, start point, readable scale, reset key and motion flag.
+ * @param options - The layout's box, start point, readable scale, reset key, motion flag and
+ *   the `onInteract` callback.
  * @returns The `viewBox`, the surface ref and handlers, and the zoom actions.
  */
 export function useMapViewport({
@@ -152,13 +173,14 @@ export function useMapViewport({
   viewKey,
   reducedMotion,
   edgeInset = 0,
-  loose = false,
+  onInteract,
+  startPin = null,
 }: MapViewportOptions): MapViewport {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [frameElement, setFrameElement] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   // The view belongs to one layout; a different key means "not set yet for this layout".
-  // `loose` records which clamp the view was set under, so closing a card never snaps the map.
-  const [stored, setStored] = useState<{ key: string; view: MapView; loose: boolean } | null>(null);
+  const [stored, setStored] = useState<{ key: string; view: MapView } | null>(null);
   const [dragging, setDragging] = useState(false);
   const frameRequest = useRef<number | null>(null);
   // Where the running zoom animation ends, so quick repeated presses build on each other.
@@ -173,33 +195,27 @@ export function useMapViewport({
     lastTap: null,
   });
 
-  // Where the full view fits: clear of the toolbar bands when that keeps the map readable.
-  const area = size === null ? null : fitArea(size, bounds, readable, edgeInset);
+  /** The start view's pin for a frame size, when the start node is pinned to the bottom. */
+  const pinFor = (frame: Size) => (startPin === null ? undefined : { frame, ...startPin });
+
+  // Where the full view fits: clear of the toolbar bands.
+  const area = size === null ? null : fitArea(size, edgeInset);
   const limits = area === null ? null : zoomLimits(fitView(bounds, area).scale, readable);
-  // The stored view is re-clamped every render, so a resize or rotation never leaves it outside
-  // the new limits or showing empty space.
+  // The stored scale is re-clamped every render, so a resize never leaves it outside the new
+  // limits. The position is never constrained.
   const view: MapView | null =
     size === null || limits === null
       ? null
       : stored?.key === viewKey
-        ? (stored.loose ? clampViewLoose : clampView)(stored.view, bounds, limits, size)
-        : startView(bounds, size, start, readable, area ?? size);
+        ? clampScale(stored.view, limits)
+        : startView(start, DEFAULT_SCALE, pinFor(size));
 
-  // A card just closed and the view is still past the map's edges (easing back in): gestures
-  // keep the loose clamp until they end, then ease in themselves, so nothing jumps.
-  const settling = !loose && stored?.key === viewKey && stored.loose;
-  const looseNow = loose || settling;
-
-  /** The box zooms and pinches are clamped to at `scale`: grown while a card is open. */
-  const boundsAt = (scale: number): Box =>
-    looseNow && size !== null ? looseBounds(bounds, size, scale) : bounds;
-
-  /** Stores a new view (clamped under the current rule) for the current layout. */
+  /** Stores a new view (its scale kept in range) for the current layout. */
   const setView = (next: MapView) => {
-    if (limits === null || size === null) return;
-    const clamped = (looseNow ? clampViewLoose : clampView)(next, bounds, limits, size);
-    gesture.current.view = clamped;
-    setStored({ key: viewKey, view: clamped, loose: looseNow });
+    if (limits === null) return;
+    const settled = clampScale(next, limits);
+    gesture.current.view = settled;
+    setStored({ key: viewKey, view: settled });
   };
 
   /** Stops any running zoom animation or glide. */
@@ -212,30 +228,23 @@ export function useMapViewport({
   /**
    * Moves to `target`, animated unless reduced motion is on.
    *
-   * @param target - The view to end on (clamped here).
-   * @param asLoose - Clamp under the open-card rule; defaults to the current `loose` option.
+   * @param target - The view to end on (its scale kept in range here).
    */
-  const animateTo = (target: MapView, asLoose = loose) => {
-    if (view === null || limits === null || size === null) return;
+  const animateTo = (target: MapView) => {
+    if (view === null || limits === null) return;
     stopMotion();
-    const to = (asLoose ? clampViewLoose : clampView)(target, bounds, limits, size);
+    const to = clampScale(target, limits);
     if (reducedMotion) {
       gesture.current.view = to;
-      setStored({ key: viewKey, view: to, loose: asLoose });
+      setStored({ key: viewKey, view: to });
       return;
     }
     const from = view;
-    // Frames between a loose view and a tight one are not clamped tight, so nothing jumps.
-    const framesLoose = asLoose || stored?.loose === true;
     const began = performance.now();
     /** One animation frame: blend from `from` to `to`. */
     const step = (now: number) => {
       const progress = Math.min(1, (now - began) / ANIMATION_MS);
-      setStored({
-        key: viewKey,
-        view: interpolateView(from, to, easeInOutCubic(progress)),
-        loose: progress >= 1 ? asLoose : framesLoose,
-      });
+      setStored({ key: viewKey, view: interpolateView(from, to, easeInOutCubic(progress)) });
       frameRequest.current = progress < 1 ? requestAnimationFrame(step) : null;
       if (progress >= 1) animationTarget.current = null;
     };
@@ -245,9 +254,6 @@ export function useMapViewport({
 
   /** Glides after a fast drag release, slowing to a stop. */
   const glide = (initial: Point) => {
-    if (limits === null || size === null) return;
-    const frameSize = size;
-    const clamp = looseNow ? clampViewLoose : clampView;
     let velocity: Point | null = initial;
     let last = performance.now();
     /** One glide frame: move by the velocity, then let friction slow it. */
@@ -262,11 +268,7 @@ export function useMapViewport({
       setStored((previous) => {
         const current = previous?.key === viewKey ? previous.view : null;
         if (current === null) return previous;
-        return {
-          key: viewKey,
-          view: clamp(panBy(current, x * elapsed, y * elapsed), bounds, limits, frameSize),
-          loose: looseNow,
-        };
+        return { key: viewKey, view: panBy(current, x * elapsed, y * elapsed) };
       });
       velocity = decayVelocity(velocity, elapsed);
       frameRequest.current = velocity === null ? null : requestAnimationFrame(step);
@@ -326,16 +328,6 @@ export function useMapViewport({
     setDragging(false);
   };
 
-  /** A card closed: ease the view (or where it is heading) back inside the map's box. */
-  const tighten = useEffectEvent(() => {
-    if (view === null || stored?.key !== viewKey || !stored.loose) return;
-    animateTo(animationTarget.current ?? view, false);
-  });
-
-  useEffect(() => {
-    if (!loose) tighten();
-  }, [loose]);
-
   /** A pointer ended anywhere on the page. */
   const onWindowPointerEnd = useEffectEvent((pointerId: number) => abandonPointer(pointerId));
 
@@ -357,31 +349,25 @@ export function useMapViewport({
       return;
     }
     event.preventDefault();
+    onInteract?.();
     stopMotion();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     // Lines and pages are scaled to pixels so every device zooms at a similar rate.
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1);
     const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    const zoomed = zoomAt(
-      view,
-      Math.exp(-delta * 0.002),
-      anchor,
-      size,
-      boundsAt(view.scale),
-      limits,
-    );
-    // While settling after a card closed, ease to the zoomed view inside the box instead.
-    if (settling) animateTo(zoomed, false);
-    else setView(zoomed);
+    setView(zoomAt(view, Math.exp(-delta * 0.002), anchor, size, limits));
   });
 
-  // React's wheel listeners are passive, so preventing the page zoom needs a native one.
+  // React's wheel listeners are passive, so preventing the page zoom needs a native one. It
+  // listens on the whole frame (the frame and the surface share one box, so the anchor maths is
+  // the same), falling back to the surface.
+  const wheelTarget = frameElement ?? element;
   useEffect(() => {
-    if (element === null) return;
+    if (wheelTarget === null) return;
     const listener = (event: WheelEvent) => onWheel(event);
-    element.addEventListener("wheel", listener, { passive: false });
-    return () => element.removeEventListener("wheel", listener);
-  }, [element]);
+    wheelTarget.addEventListener("wheel", listener, { passive: false });
+    return () => wheelTarget.removeEventListener("wheel", listener);
+  }, [wheelTarget]);
 
   /** A pointer's position inside the surface, in CSS px. */
   const localPoint = (event: PointerEvent<HTMLDivElement>): Point => {
@@ -400,6 +386,8 @@ export function useMapViewport({
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (view === null || (event.pointerType === "mouse" && event.button !== 0)) return;
     const g = gesture.current;
+    // A press stops any ease or glide where it is: the gesture starts from the view on screen.
+    const current = view;
     stopMotion();
     if (g.pointers.size === 0) {
       g.moved = false;
@@ -407,10 +395,11 @@ export function useMapViewport({
     }
     const point = localPoint(event);
     g.pointers.set(event.pointerId, point);
-    rebase(g.pointers.size === 1 ? view : (g.view ?? view));
+    rebase(g.pointers.size === 1 ? current : (g.view ?? current));
     g.samples = [{ t: event.timeStamp, ...point }];
     if (g.pointers.size >= 2) {
       // A pinch is never a click.
+      if (!g.moved) onInteract?.();
       g.moved = true;
       setDragging(true);
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -435,6 +424,7 @@ export function useMapViewport({
     if (points.length === 1) {
       if (!g.moved) {
         if (!isDrag(begin.points[0], point)) return;
+        onInteract?.();
         g.moved = true;
         setDragging(true);
         // Capture only once it is a drag, so a plain press still clicks the node under it.
@@ -452,7 +442,6 @@ export function useMapViewport({
           [begin.points[0], begin.points[1]],
           [points[0], points[1]],
           size,
-          boundsAt(begin.view.scale),
           limits,
         ),
       );
@@ -462,21 +451,25 @@ export function useMapViewport({
   /** Zooms by `factor` around the frame centre. */
   const zoomBy = (factor: number) => {
     if (view === null || size === null || limits === null) return;
+    onInteract?.();
     const middle = { x: size.width / 2, y: size.height / 2 };
     const from = animationTarget.current ?? view;
-    animateTo(zoomAt(from, factor, middle, size, boundsAt(from.scale), limits));
+    animateTo(zoomAt(from, factor, middle, size, limits));
   };
   /** One zoom step in. */
   const zoomIn = () => zoomBy(ZOOM_STEP);
   /** One zoom step out. */
   const zoomOut = () => zoomBy(1 / ZOOM_STEP);
-  /** Fits the whole map. */
+  /** Fits every node, clear of the toolbar bands. */
   const fullView = () => {
-    if (area !== null) animateTo(fitView(bounds, area));
+    if (area === null) return;
+    onInteract?.();
+    animateTo(fitView(bounds, area));
   };
-  /** Returns to the start view. */
+  /** Returns to the start view: the start node at the default scale. */
   const centre = () => {
-    if (size !== null) animateTo(startView(bounds, size, start, readable, area ?? size));
+    onInteract?.();
+    animateTo(startView(start, DEFAULT_SCALE, size === null ? undefined : pinFor(size)));
   };
   /** Pans a point into view if it is not already. */
   const reveal = (point: Point, radius: number) => {
@@ -485,10 +478,13 @@ export function useMapViewport({
     if (next !== view) animateTo(next);
   };
 
-  /** Puts a map point at `frameY` px from the frame's top, horizontally centred. */
-  const centreOn = (point: Point, frameY: number) => {
+  /**
+   * Puts a map point at `frameY` px from the frame's top, horizontally centred, at `scale` (the
+   * current scale by default).
+   */
+  const centreOn = (point: Point, frameY: number, scale?: number) => {
     if (view === null || size === null) return;
-    animateTo(viewWithPointAt(view, size, point, frameY));
+    animateTo(viewWithPointAt(view, size, point, frameY, scale));
   };
 
   /** Ends one pointer; shared by pointer up and cancel. */
@@ -505,11 +501,6 @@ export function useMapViewport({
     if (g.moved) {
       setDragging(false);
       g.suppressClick = !cancelled;
-      // A drag during the ease back in after a card closed: ease the rest of the way, no glide.
-      if (settling) {
-        animateTo(g.view ?? view ?? stored.view, false);
-        return;
-      }
       const first = g.samples[0];
       const last = g.samples[g.samples.length - 1];
       const elapsed = last && first ? last.t - first.t : 0;
@@ -539,6 +530,8 @@ export function useMapViewport({
 
   return {
     attachSurface: setElement,
+    attachFrame: setFrameElement,
+    frameElement,
     viewBox: view === null || size === null ? boxViewBox(bounds) : viewBoxFor(view, size),
     dragging,
     surfaceProps: {

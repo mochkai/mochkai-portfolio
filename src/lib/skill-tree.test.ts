@@ -23,6 +23,9 @@ import {
   labelAnchor,
   labelBox,
   nodeLabels,
+  drawnRadius,
+  haloRadius,
+  hexagonPath,
   outerRadius,
   placeLabels,
   type SkillMapLayout,
@@ -343,6 +346,43 @@ describe("connector paths", () => {
   });
 });
 
+describe("node sizes", () => {
+  it("makes hubs read as categories: about 1.5x a skill's disc, the start node the largest", () => {
+    const { radius } = SKILL_MAP_METRICS;
+    expect(radius.hub / radius.skill).toBeGreaterThanOrEqual(1.35);
+    expect(radius.hub / radius.skill).toBeLessThanOrEqual(1.5);
+    expect(radius.start).toBeGreaterThan(radius.hub);
+    expect(drawnRadius("start")).toBeGreaterThan(drawnRadius("hub"));
+    expect(drawnRadius("hub")).toBeGreaterThan(drawnRadius("skill"));
+    // The halo (and so the emblem reach) grows with the crest's rune ring.
+    expect(haloRadius("hub")).toBe(radius.hub + SKILL_MAP_METRICS.hubCrest + 9);
+    // A hub is at least 44 px across at the default scale.
+    expect(radius.hub * 2).toBeGreaterThanOrEqual(44);
+  });
+
+  it("draws a pointy-topped hexagon for a hub's crest", () => {
+    expect(hexagonPath(10)).toBe("M0,-10L8.7,-5L8.7,5L0,10L-8.7,5L-8.7,-5Z");
+  });
+
+  it("keeps every node clear of every other in both layouts", () => {
+    const map = deriveSkillMap(profileData.skillTree as SkillTreeBranchInput[]);
+    for (const layout of [layoutConstellation(map), layoutWorldTree(map)]) {
+      const nodes = Object.entries(layout.positions).map(([id, at]) => ({
+        id,
+        at,
+        r: outerRadius(id === START_ID ? "start" : id.startsWith("@hub-") ? "hub" : "skill"),
+      }));
+      for (const a of nodes) {
+        for (const b of nodes) {
+          if (a.id >= b.id) continue;
+          const gap = Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) - a.r - b.r;
+          expect(gap, `${layout.kind}: ${a.id} / ${b.id}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+});
+
 describe("bounding boxes", () => {
   it("fits boxes with padding", () => {
     expect(
@@ -559,10 +599,14 @@ describe("layoutWorldTree", () => {
   const map = deriveSkillMap(profileData.skillTree as SkillTreeBranchInput[]);
   const layout = layoutWorldTree(map);
 
-  it("puts the start node on top with its label above, and the hubs in one row", () => {
-    expect(layout.positions[START_ID]).toEqual({ x: 0, y: 0, label: "above" });
+  it("puts the start node at the bottom with its label below, and the hubs in one row above", () => {
+    expect(layout.positions[START_ID]).toEqual({ x: 0, y: 0, label: "below" });
     const hubs = map.branches.map((branch) => layout.positions[branch.nodeId]);
-    expect(new Set(hubs.map((hub) => hub.y))).toEqual(new Set([WORLD_TREE.hubY]));
+    expect(new Set(hubs.map((hub) => hub.y))).toEqual(new Set([-WORLD_TREE.hubY]));
+    // Every node is above the start node: it is the lowest node of the tree.
+    for (const [id, placement] of Object.entries(layout.positions)) {
+      if (id !== START_ID) expect(placement.y, id).toBeLessThan(0);
+    }
     // Side by side, each branch as wide as its widest row, centred on the start node.
     const xs = hubs.map((hub) => hub.x);
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
@@ -571,9 +615,13 @@ describe("layoutWorldTree", () => {
     expect(xs[0]).toBeCloseTo(-total / 2 + (slots[0] * WORLD_TREE.slot) / 2);
   });
 
-  it("grows each branch down one row per depth, inside its column", () => {
+  it("grows each branch up one row per depth, inside its column", () => {
     for (const skill of map.skills) {
-      expect(layout.positions[skill.id].y).toBe(WORLD_TREE.hubY + skill.depth * WORLD_TREE.row);
+      expect(layout.positions[skill.id].y).toBe(-(WORLD_TREE.hubY + skill.depth * WORLD_TREE.row));
+    }
+    // A child is always above its parent, and the parent's connector rises to it.
+    for (const edge of layout.edges) {
+      expect(layout.positions[edge.to].y, edge.to).toBeLessThan(layout.positions[edge.from].y);
     }
     const hub = layout.positions["@hub-frontend"];
     expect(layout.positions["html-css"].x).toBe(hub.x);
@@ -584,9 +632,11 @@ describe("layoutWorldTree", () => {
   it("steps every connector and fits the map in its bounds", () => {
     expect(layout.edges).toHaveLength(skillMapLinks(map).length);
     expect(layout.edges.every((edge) => /^M[-\d.]+,[-\d.]+V/.test(edge.d))).toBe(true);
-    // The start label above the start node is inside the box.
+    // The start label below the start node is inside the box, at its bottom.
     const startLabel = labelBox("start", layout.positions[START_ID], "Start");
-    expect(layout.bounds.y).toBeLessThan(startLabel.y);
+    expect(layout.bounds.y + layout.bounds.height).toBeGreaterThan(
+      startLabel.y + startLabel.height,
+    );
   });
 });
 
@@ -678,6 +728,15 @@ describe("labels", () => {
 });
 
 describe("rovingIndex", () => {
+  it("follows the picture in a map that grows upward: ArrowUp moves away from the start", () => {
+    expect(rovingIndex("ArrowUp", 0, 3, true)).toBe(1);
+    expect(rovingIndex("ArrowDown", 1, 3, true)).toBe(0);
+    expect(rovingIndex("ArrowDown", 0, 3, true)).toBe(2);
+    // The horizontal arrows are the same either way.
+    expect(rovingIndex("ArrowRight", 0, 3, true)).toBe(1);
+    expect(rovingIndex("ArrowLeft", 1, 3, true)).toBe(0);
+  });
+
   it("moves with wrap-around and jumps with Home and End", () => {
     expect(rovingIndex("ArrowRight", 0, 3)).toBe(1);
     expect(rovingIndex("ArrowRight", 2, 3)).toBe(0);

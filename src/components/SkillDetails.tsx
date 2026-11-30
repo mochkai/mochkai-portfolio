@@ -7,7 +7,6 @@ import { questUsageLabel, rankLabel, techFilterHref } from "@/lib/skills";
 import { SkillDetailsChip } from "./SkillDetailsChip";
 import { SkillDetailsHeading } from "./SkillDetailsHeading";
 import { SkillIcon } from "./SkillIcon";
-import { SkillMapLogo } from "./SkillMapLogo";
 import { SkillRankPips } from "./SkillRankPips";
 
 /** What the skill card shows: the start node, a hub or a skill. */
@@ -43,16 +42,23 @@ export interface SkillDetailsProps {
   position: { x: number; y: number } | null;
   /** The most the card may grow, in CSS px, before its content scrolls. */
   maxHeight: number;
+  /**
+   * How far the node (the card's emblem, drawn above the card) reaches below the card's top
+   * edge, in CSS px: the content starts below it.
+   */
+  emblemReach: number;
   /** The card element, for focus and measuring its height. */
   ref?: Ref<HTMLDivElement>;
 }
 
 /**
  * The skill card: a non-modal dialog (`role="dialog"`, named by its heading) that pops up in
- * the map frame directly below the clicked node, its top edge across the lower half of the
- * node's icon, and follows the node while the map moves. It shows:
+ * the map frame directly below the clicked node and follows the node while the map moves. Its
+ * top edge runs through the node's centre: the node itself, drawn in a layer above the card,
+ * is the card's emblem, so the card has no icon of its own and its content starts below the
+ * node (`emblemReach`). It shows:
  *
- * - a skill: its icon, branch, name, rank (pips plus label), "Builds on ..." (or the first
+ * - a skill: its branch, name, rank (pips plus label), "Builds on ..." (or the first
  *   skill of its branch), "Unlocks ..." chips that open that skill's card, and "Used in N
  *   quests", which links to `/projects?tech=<name>` when N > 0;
  * - a hub: the branch's skill count and a chip per skill;
@@ -70,6 +76,7 @@ export function SkillDetails({
   onClose,
   position,
   maxHeight,
+  emblemReach,
   ref,
 }: SkillDetailsProps) {
   const headingId = `${id}-heading`;
@@ -81,11 +88,17 @@ export function SkillDetails({
       aria-labelledby={headingId}
       tabIndex={-1}
       data-testid="skill-details"
-      style={{ left: position?.x ?? "50%", top: position?.y ?? "50%", maxHeight }}
+      style={{
+        left: position?.x ?? "50%",
+        top: position?.y ?? "50%",
+        maxHeight,
+        // The content starts a little below the emblem's lower half.
+        paddingTop: emblemReach + 8,
+      }}
       className={cx(
         CARD_PANEL,
         "absolute z-20 flex w-[min(20rem,90vw)] -translate-x-1/2 flex-col gap-4 overflow-y-auto",
-        "bg-radial-[at_15%_0%] from-accent-soft to-surface to-70% px-5 pt-4 pb-5 shadow-glow-lg",
+        "bg-radial-[at_50%_0%] from-accent-soft to-surface to-70% px-5 pb-5 shadow-glow-lg",
         "outline-none focus-visible:border-neon motion-safe:animate-palette-in",
       )}
     >
@@ -102,12 +115,7 @@ export function SkillDetails({
 
       {selection.kind === "start" && (
         <>
-          <SkillDetailsHeading
-            badge={<SkillMapLogo className="size-11" />}
-            id={headingId}
-            label="Start node"
-            name={startTitle}
-          />
+          <SkillDetailsHeading id={headingId} label="Start node" name={startTitle} />
           <p className="text-sm text-muted">{startSubtitle}. Every branch starts here.</p>
           <ul aria-label="Branches" className="flex flex-wrap gap-2">
             {selection.branches.map((branch) => (
@@ -125,12 +133,7 @@ export function SkillDetails({
 
       {selection.kind === "hub" && (
         <>
-          <SkillDetailsHeading
-            badge={<SkillIcon name={selection.branch.iconName} className="size-6" />}
-            id={headingId}
-            label="Branch"
-            name={selection.branch.name}
-          />
+          <SkillDetailsHeading id={headingId} label="Branch" name={selection.branch.name} />
           <p className="text-sm text-muted">
             <span className="font-semibold text-foreground">
               {selection.skills.length} {selection.skills.length === 1 ? "skill" : "skills"}
@@ -154,7 +157,6 @@ export function SkillDetails({
       {selection.kind === "skill" && (
         <>
           <SkillDetailsHeading
-            badge={<SkillIcon name={selection.skill.iconName} className="size-6" />}
             id={headingId}
             label={selection.branch.name}
             name={selection.skill.name}

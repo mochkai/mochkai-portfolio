@@ -81,26 +81,6 @@ function labelSizes(page: Page) {
   );
 }
 
-/** Skill names whose box is not fully inside the map frame. */
-function namesOutsideFrame(page: Page) {
-  return page.evaluate(() => {
-    const frame = document
-      .querySelector('[data-testid="skill-map-frame"]')!
-      .getBoundingClientRect();
-    return Array.from(document.querySelectorAll('[data-testid="skill-name"]'))
-      .filter((label) => {
-        const box = label.getBoundingClientRect();
-        return (
-          box.left < frame.left ||
-          box.right > frame.right ||
-          box.top < frame.top ||
-          box.bottom > frame.bottom
-        );
-      })
-      .map((label) => label.textContent);
-  });
-}
-
 /** Whether a node's centre is inside the map frame. */
 async function inFrame(page: Page, node: Locator) {
   const [frame, box] = await Promise.all([
@@ -190,6 +170,117 @@ async function viewState(page: Page) {
   return { x, y, width, scale: frame.width / width };
 }
 
+/** The map's fixed default scale (CSS px per map unit), `DEFAULT_SCALE` in `map-view.ts`. */
+const DEFAULT_SCALE = 1;
+
+/** CSS px per map unit right now. */
+async function currentScale(page: Page) {
+  return (await viewState(page)).scale;
+}
+
+/** Ids of the nodes whose centre is not inside the map frame. */
+function nodesOutsideFrame(page: Page) {
+  return page.evaluate(() => {
+    const frame = document
+      .querySelector('[data-testid="skill-map-frame"]')!
+      .getBoundingClientRect();
+    return Array.from(document.querySelectorAll("[data-node-id]"))
+      .filter((node) => {
+        const box = node.querySelector('[data-testid="node-focus-ring"]')!.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        return x <= frame.left || x >= frame.right || y <= frame.top || y >= frame.bottom;
+      })
+      .map((node) => node.getAttribute("data-node-id"));
+  });
+}
+
+/**
+ * Whether the open node is drawn on top, as the card's emblem: what is under its centre, and a
+ * point just above the card's top edge, belongs to the node and not to the card.
+ */
+function emblemOnTop(page: Page, node: Locator) {
+  return node.evaluate((element) => {
+    const disc = element.querySelector('[data-testid="node-focus-ring"]')!.getBoundingClientRect();
+    const card = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+    const x = disc.x + disc.width / 2;
+    const atCentre = document.elementFromPoint(x, disc.y + disc.height / 2);
+    // A little below the card's top edge, still inside the node's lower half.
+    const belowEdge = document.elementFromPoint(x, card.top + 8);
+    return element.contains(atCentre) && element.contains(belowEdge);
+  });
+}
+
+/** The centre of a node's disc on screen (its focus ring is centred on every kind). */
+async function nodeCentre(node: Locator) {
+  const box = (await node.getByTestId("node-focus-ring").boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Checks the start node is in the middle of the map frame (within 2 px). */
+async function expectStartCentred(page: Page) {
+  const frame = (await page.getByTestId("skill-map-frame").boundingBox())!;
+  const start = await nodeCentre(skills(page).getByRole("button", { name: /^Start,/ }));
+  expect(Math.abs(start.x - (frame.x + frame.width / 2))).toBeLessThan(2);
+  expect(Math.abs(start.y - (frame.y + frame.height / 2))).toBeLessThan(2);
+}
+
+/**
+ * Checks the World tree's root is horizontally centred with its label's bottom 24 px above the
+ * bottom toolbar band (64 px), so the tree fills the frame upward.
+ */
+async function expectTreeRootLow(page: Page) {
+  const frame = (await page.getByTestId("skill-map-frame").boundingBox())!;
+  const start = await nodeCentre(skills(page).getByRole("button", { name: /^Start,/ }));
+  const label = (await page.getByTestId("start-name").boundingBox())!;
+  expect(Math.abs(start.x - (frame.x + frame.width / 2))).toBeLessThan(2);
+  expect(start.y).toBeGreaterThan(frame.y + frame.height / 2);
+  // The label box is the layout's estimate, so allow for the rendered glyphs being a little
+  // shorter.
+  expect(Math.abs(label.y + label.height - (frame.y + frame.height - 64 - 24))).toBeLessThan(7);
+}
+
+/** The rendered width of a node's magnifying drawing, in CSS px. */
+async function drawnWidth(node: Locator) {
+  return (await node.locator("[data-magnify]").boundingBox())!.width;
+}
+
+/** A node's magnification target (its CSS `scale`, 1 when none is set). */
+function magnifyOf(node: Locator) {
+  return node
+    .locator("[data-magnify]")
+    .evaluate((el) => Number((el as SVGElement).style.scale || 1));
+}
+
+/** How many nodes are magnified right now. */
+function magnifiedCount(page: Page) {
+  return page
+    .locator("[data-magnify]")
+    .evaluateAll(
+      (elements) => elements.filter((el) => (el as SVGElement).style.scale !== "").length,
+    );
+}
+
+/**
+ * Nodes whose magnification does not match their screen distance from the pointer at (x, y),
+ * by the same falloff as `magnifyScale` (1.25x at the pointer, 1x from 120 px).
+ */
+function magnifyMismatches(page: Page, x: number, y: number) {
+  return page.evaluate(
+    ({ px, py }) =>
+      Array.from(document.querySelectorAll<SVGElement>("[data-magnify]"))
+        .filter((el) => {
+          const ring = el.querySelector('[data-testid="node-focus-ring"]')!.getBoundingClientRect();
+          const distance = Math.hypot(ring.x + ring.width / 2 - px, ring.y + ring.height / 2 - py);
+          const expected =
+            distance < 120 ? 1 + 0.25 * ((Math.cos((Math.PI * distance) / 120) + 1) / 2) : 1;
+          return Math.abs(Number(el.style.scale || 1) - expected) > 0.02;
+        })
+        .map((el) => el.getAttribute("data-magnify")),
+    { px: x, py: y },
+  );
+}
+
 /** The open skill card. */
 function card(page: Page) {
   return skills(page).getByRole("dialog");
@@ -222,12 +313,18 @@ async function cardGeometry(page: Page, node: Locator) {
   };
 }
 
-/** Checks the card sits under its node, overlapping the lower half of the icon, all in frame. */
+/**
+ * Checks the card sits under its node, which sits on the card's top edge as its emblem (about
+ * half overlapping, fully visible and drawn above the card), at the default scale, all in frame.
+ */
 async function expectCardUnderNode(page: Page, node: Locator) {
   await expect
     .poll(async () => {
       const g = await cardGeometry(page, node);
       return (
+        Math.abs((await currentScale(page)) - DEFAULT_SCALE) < 0.01 &&
+        g.discTop >= g.frame.y &&
+        (await emblemOnTop(page, node)) &&
         Math.abs(g.nodeX - (g.frame.x + g.frame.width / 2)) < 4 &&
         Math.abs(g.cardCentreX - g.nodeX) < 2 &&
         Math.abs(g.cardTop - g.nodeY) < 3 &&
@@ -236,37 +333,47 @@ async function expectCardUnderNode(page: Page, node: Locator) {
         g.cardLeft >= g.frame.x &&
         g.cardRight <= g.frame.x + g.frame.width &&
         g.cardTop >= g.frame.y &&
-        g.cardBottom <= g.frame.y + g.frame.height
+        g.cardBottom <= g.frame.y + g.frame.height &&
+        // The emblem and card together are centred between the toolbar bands when they fit
+        // (the focus ring sits 4 px inside the emblem's halo, so allow a few px).
+        (g.cardBottom - g.discTop > g.frame.height - 128 ||
+          Math.abs((g.discTop + g.cardBottom) / 2 - (g.frame.y + g.frame.height / 2)) < 5)
       );
     })
     .toBe(true);
 }
 
 /**
- * A node (skill, hub or the start node) that is well inside the map frame and clear of the
- * open card, so a click or tap on it reaches the map (the card covers whatever lies under it).
+ * A node (skill, hub or the start node) whose whole box (disc and label) is inside the map
+ * frame and clear of the open card, its emblem and the toolbar buttons, so a click or tap on it
+ * reaches the map.
  */
 async function nodeClearOfCard(page: Page): Promise<Locator> {
   const name = await page.evaluate(() => {
     const frame = document
       .querySelector('[data-testid="skill-map-frame"]')!
       .getBoundingClientRect();
-    const open = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+    const blockers = [
+      document.querySelector('[role="dialog"]')!,
+      document.querySelector('[data-node-id][data-selected="true"]')!,
+      ...document.querySelectorAll('[data-testid="skill-map-frame"] button'),
+    ].map((element) => element.getBoundingClientRect());
+    const gap = 1;
     for (const node of document.querySelectorAll('[data-node-id][data-selected="false"]')) {
       const box = node.getBoundingClientRect();
-      const x = box.x + box.width / 2;
-      const y = box.y + box.height / 2;
       const inside =
         box.left > frame.left + 8 &&
         box.right < frame.right - 8 &&
-        box.top > frame.top + 64 &&
-        box.bottom < frame.bottom - 64;
-      const pad = 24;
-      const clear =
-        x < open.left - pad || x > open.right + pad || y < open.top - pad || y > open.bottom + pad;
-      if (inside && clear) {
-        return node.getAttribute("data-node-id");
-      }
+        box.top > frame.top + 8 &&
+        box.bottom < frame.bottom - 8;
+      const clear = blockers.every(
+        (other) =>
+          box.bottom < other.top - gap ||
+          box.top > other.bottom + gap ||
+          box.right < other.left - gap ||
+          box.left > other.right + gap,
+      );
+      if (inside && clear) return node.getAttribute("data-node-id");
     }
     return null;
   });
@@ -296,11 +403,12 @@ test.describe("skill map", () => {
   });
 
   for (const { width, height } of [
+    { width: 375, height: 800 },
     { width: 1024, height: 800 },
     { width: 1280, height: 900 },
   ]) {
     for (const layout of ["constellation", "tree"] as const) {
-      test(`opens on the whole ${layout} map with every name readable at ${width} px`, async ({
+      test(`opens the ${layout} map at the default scale with every name readable at ${width} px`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height });
@@ -311,10 +419,15 @@ test.describe("skill map", () => {
         await page.goto("/about");
         await expect(map(page)).toHaveAttribute("data-layout", layout);
         await waitForLiveView(page);
+        // The same scale on every screen, whatever the number of skills: 1 CSS px per unit.
+        expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
         const sizes = await labelSizes(page);
         expect(sizes.length).toBeGreaterThan(10);
         for (const { name, px } of sizes) expect(px, name ?? "").toBeGreaterThanOrEqual(10);
-        expect(await namesOutsideFrame(page)).toEqual([]);
+        // The Constellation's start node sits exactly in the middle; the World tree's root sits
+        // low, so the tree fills the frame upward.
+        if (layout === "tree") await expectTreeRootLow(page);
+        else await expectStartCentred(page);
         // No details panel: the map spans the whole viewport width.
         await expect(skills(page).getByRole("dialog")).toHaveCount(0);
         const frame = (await page.getByTestId("skill-map-frame").boundingBox())!;
@@ -323,6 +436,35 @@ test.describe("skill map", () => {
         expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
       });
     }
+  }
+
+  for (const { width, height, touch } of [
+    { width: 1280, height: 900, touch: false },
+    { width: 375, height: 812, touch: true },
+  ]) {
+    test.describe(`Centre with a card open at ${width} px`, () => {
+      test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+      test("closes the card and returns to the start node", async ({ page }) => {
+        await page.goto("/about");
+        await waitForLiveView(page);
+        await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+        const python = skillNode(page, "Python");
+        if (touch) await python.tap();
+        else await python.click();
+        await expect(card(page)).toHaveAccessibleName("Python");
+        await waitForStill(page);
+        const centre = page.getByRole("button", { name: "Centre" });
+        if (touch) await centre.tap();
+        else await centre.click();
+        await expect(card(page)).toHaveCount(0);
+        await expect(python).toHaveAttribute("data-selected", "false");
+        await expect(centre).toBeFocused();
+        await waitForStill(page);
+        expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+        await expectStartCentred(page);
+      });
+    });
   }
 
   test.describe("desktop", () => {
@@ -390,28 +532,32 @@ test.describe("skill map", () => {
       await expect(other).toBeFocused();
     });
 
-    test("a click outside the card closes it; the end of a drag does not", async ({ page }) => {
+    test("a click outside closes the card; a drag closes it and pans in the same gesture", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/about");
       await waitForLiveView(page);
       await skillNode(page, "Python").click();
       await expect(card(page)).toHaveAccessibleName("Python");
-      await waitForStill(page);
-      // Dragging the map: the card stays open and follows its node.
-      const before = await cardGeometry(page, skillNode(page, "Python"));
-      // Start the drag left of the card, on the map itself.
-      const start = { x: before.frame.x + 60, y: before.nodeY - 40 };
+      const before = await viewState(page);
+      const g = await cardGeometry(page, skillNode(page, "Python"));
+      // One drag on the map beside the card: the card closes and the map pans the whole way.
+      const start = { x: g.frame.x + 60, y: g.nodeY - 40 };
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
-      await page.mouse.move(start.x - 50, start.y + 20, { steps: 4 });
-      await page.mouse.move(start.x - 100, start.y + 40, { steps: 4 });
+      await page.mouse.move(start.x - 50, start.y, { steps: 4 });
+      await page.mouse.move(start.x - 100, start.y, { steps: 4 });
       await page.mouse.up();
-      await waitForStill(page);
-      await expect(card(page)).toBeVisible();
-      const after = await cardGeometry(page, skillNode(page, "Python"));
-      expect(after.cardCentreX - before.cardCentreX).toBeLessThan(-60);
-      expect(Math.abs(after.cardCentreX - after.nodeX)).toBeLessThan(2);
-      expect(Math.abs(after.cardTop - after.nodeY)).toBeLessThan(3);
+      await expect(card(page)).toHaveCount(0);
+      const after = await viewState(page);
+      expect((after.x - before.x) * before.scale).toBeGreaterThan(100 * 0.9);
+      expect((after.x - before.x) * before.scale).toBeLessThan(100 * 1.1);
+      // Focus was in the card: it goes back to the node, not to the page.
+      await expect(skillNode(page, "Python")).toBeFocused();
       // A click on the heading above the map closes it.
+      await skillNode(page, "Python").click();
+      await expect(card(page)).toHaveAccessibleName("Python");
       await page.getByRole("heading", { level: 2, name: "Skills" }).click();
       await expect(card(page)).toHaveCount(0);
       await expect(skillNode(page, "Python")).toHaveAttribute("data-selected", "false");
@@ -423,24 +569,73 @@ test.describe("skill map", () => {
       await expect(skillNode(page, "Python")).toBeFocused();
     });
 
-    test("zoom buttons keep the card on its node; the layout toggle closes it", async ({
+    test("any zoom or view action closes an open card and acts at once", async ({ page }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      const view = skills(page).getByRole("group", { name: "Map view" });
+      /** Opens Python's card at the default scale. */
+      const open = async () => {
+        await view.getByRole("button", { name: "Centre" }).click();
+        await waitForStill(page);
+        await skillNode(page, "Python").click();
+        await expectCardUnderNode(page, skillNode(page, "Python"));
+        await waitForStill(page);
+      };
+      for (const [name, check] of [
+        ["Zoom in", (scale: number) => scale > DEFAULT_SCALE * 1.2],
+        ["Zoom out", (scale: number) => scale < DEFAULT_SCALE / 1.2],
+        ["Full view", (scale: number) => scale < DEFAULT_SCALE * 0.95],
+      ] as const) {
+        await open();
+        const button = view.getByRole("button", { name });
+        await expect(button).not.toHaveAttribute("aria-disabled");
+        await button.click();
+        // One press: the card closes and the view changes.
+        await expect(card(page), name).toHaveCount(0);
+        await expect.poll(async () => check(await currentScale(page)), name).toBe(true);
+        await expect(button).toBeFocused();
+      }
+      // Ctrl + wheel over the card zooms the map (never the page) and closes the card.
+      await open();
+      const box = (await card(page).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, -300);
+      await page.keyboard.up("Control");
+      await expect(card(page)).toHaveCount(0);
+      await expect.poll(() => currentScale(page)).toBeGreaterThan(DEFAULT_SCALE * 1.1);
+      // The layout switch closes it too.
+      await open();
+      await skills(page).getByRole("button", { name: "Switch to world tree layout" }).click();
+      await expect(card(page)).toHaveCount(0);
+    });
+
+    test("the open node sits on the card's top edge as its emblem, above the card", async ({
       page,
     }) => {
       await page.goto("/about");
       await waitForLiveView(page);
-      await skillNode(page, "Python").click();
-      await expect(card(page)).toHaveAccessibleName("Python");
-      const view = skills(page).getByRole("group", { name: "Map view" });
-      for (const name of ["Zoom in", "Zoom out", "Zoom in"]) {
-        await view.getByRole("button", { name }).click();
-        await waitForStill(page);
-        await expect(card(page)).toHaveAccessibleName("Python");
-        const g = await cardGeometry(page, skillNode(page, "Python"));
-        expect(Math.abs(g.cardCentreX - g.nodeX)).toBeLessThan(2);
-        expect(Math.abs(g.cardTop - g.nodeY)).toBeLessThan(3);
+      for (const node of [
+        skillNode(page, "TypeScript"),
+        skills(page).getByRole("button", { name: /^Back end branch/ }),
+        skills(page).getByRole("button", { name: /^Start,/ }),
+      ]) {
+        await node.click();
+        await expectCardUnderNode(page, node);
+        const g = await cardGeometry(page, node);
+        // The whole node shows: its top is above the card, about half of it overlaps the card.
+        expect(g.discTop).toBeLessThan(g.cardTop);
+        expect(g.cardTop - g.discTop).toBeGreaterThan((g.discBottom - g.discTop) * 0.4);
+        expect(g.cardTop - g.discTop).toBeLessThan((g.discBottom - g.discTop) * 0.6);
+        // No duplicate icon inside the card: the heading has no badge.
+        await expect(card(page).getByRole("heading", { level: 3 })).toBeVisible();
+        await expect(card(page).locator("[data-testid=skill-map-logo]")).toHaveCount(0);
+        const headingTop = (await card(page).getByRole("heading", { level: 3 }).boundingBox())!.y;
+        expect(headingTop).toBeGreaterThan(g.discBottom - 20);
+        await page.keyboard.press("Escape");
+        await expect(card(page)).toHaveCount(0);
+        await expect(node).toBeFocused();
       }
-      await skills(page).getByRole("button", { name: "World tree" }).click();
-      await expect(card(page)).toHaveCount(0);
     });
 
     test("Escape belongs to the command palette first and never closes a toast too", async ({
@@ -563,13 +758,170 @@ test.describe("skill map", () => {
       ).toBe(true);
       // The toolbars float inside the faded edge bands.
       const controls = await frame.locator("button").all();
-      expect(controls.length).toBe(6);
+      expect(controls.length).toBe(5);
       for (const control of controls) {
         const inside = (await control.boundingBox())!;
         const nearTop = inside.y + inside.height - box.y <= 64;
         const nearBottom = box.y + box.height - inside.y <= 64;
-        expect(nearTop || nearBottom, (await control.textContent()) ?? "").toBe(true);
+        const name = (await control.getAttribute("aria-label")) ?? (await control.textContent());
+        expect(nearTop || nearBottom, name ?? "").toBe(true);
       }
+    });
+
+    test("a drag is never clamped: the map can leave the frame, and Centre brings it back", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      const frame = page.getByTestId("skill-map-frame");
+      await frame.scrollIntoViewIfNeeded();
+      const box = (await frame.boundingBox())!;
+      // Three long drags to the right, from empty space near the frame's left edge.
+      for (let i = 0; i < 3; i++) {
+        await page.mouse.move(box.x + 30, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 600, box.y + box.height / 2, { steps: 6 });
+        await page.mouse.move(box.x + box.width - 30, box.y + box.height / 2, { steps: 6 });
+        await page.mouse.up();
+      }
+      await page.waitForTimeout(400);
+      // Every node is off to the right of the frame, and stays there.
+      const outside = async () => {
+        const centres = await skills(page)
+          .locator("[data-node-id]")
+          .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left));
+        return centres.every((left) => left > box.x + box.width);
+      };
+      expect(await outside()).toBe(true);
+      await page.waitForTimeout(400);
+      expect(await outside()).toBe(true);
+      await page.getByRole("button", { name: "Centre" }).click();
+      await expectStartCentred(page);
+    });
+
+    for (const layout of ["constellation", "tree"] as const) {
+      test(`branch hubs read as categories, bigger than skills, in the ${layout}`, async ({
+        page,
+      }) => {
+        await page.addInitScript(
+          (value) => localStorage.setItem("mochkai:skill-map-layout:v1", value),
+          layout,
+        );
+        await page.goto("/about");
+        await expect(map(page)).toHaveAttribute("data-layout", layout);
+        await waitForLiveView(page);
+        // Away from the map, so nothing is magnified.
+        await page.mouse.move(2, 2);
+        const size = async (node: Locator) => {
+          const box = (await node.getByTestId("node-disc").boundingBox())!;
+          return Math.max(box.width, box.height);
+        };
+        const skill = await size(skillNode(page, "Python"));
+        const hubs = skills(page).getByTestId("skill-hub");
+        await expect(hubs).toHaveCount(4);
+        for (const hub of await hubs.all()) {
+          // A hexagonal crest with a double rune ring, about 1.5x a skill's disc.
+          await expect(hub.getByTestId("hub-rune-ring")).toHaveCount(2);
+          expect(await hub.getByTestId("node-disc").evaluate((el) => el.tagName)).toBe("path");
+          const hubSize = await size(hub);
+          expect(hubSize / skill).toBeGreaterThanOrEqual(1.35);
+          expect(hubSize).toBeGreaterThanOrEqual(44);
+        }
+        // The start node stays the largest.
+        const start = await size(skills(page).getByRole("button", { name: /^Start,/ }));
+        expect(start).toBeGreaterThan(await size(hubs.first()));
+      });
+    }
+
+    test("the open node's label hides while it is the emblem", async ({ page }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await skillNode(page, "Python").click();
+      await expectCardUnderNode(page, skillNode(page, "Python"));
+      // The card names it; its accessible name stays.
+      await expect(page.getByTestId("skill-name").filter({ hasText: /^Python$/ })).toHaveCount(0);
+      await expect(skillNode(page, "Python")).toHaveAccessibleName(/^Python, /);
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("skill-name").filter({ hasText: /^Python$/ })).toHaveCount(1);
+    });
+
+    test("nodes magnify as the mouse comes near, without moving", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      const node = skillNode(page, "Python");
+      const rest = await drawnWidth(node);
+      const at = await nodeCentre(node);
+      // Far away (outside the map): normal size.
+      await page.mouse.move(5, 5);
+      await page.mouse.move(at.x + 10, at.y + 10, { steps: 4 });
+      await expect.poll(() => magnifyOf(node)).toBeGreaterThan(1.2);
+      // Rendered bigger once the short transition settles, with its centre in place.
+      await expect.poll(() => drawnWidth(node)).toBeGreaterThan(rest * 1.15);
+      const after = await nodeCentre(node);
+      expect(Math.abs(after.x - at.x)).toBeLessThan(1);
+      expect(Math.abs(after.y - at.y)).toBeLessThan(1);
+      // About 60 px away: about half way (the target scale, not a frame of the transition).
+      await page.mouse.move(at.x + 60, at.y, { steps: 2 });
+      await expect
+        .poll(async () => {
+          const scale = await magnifyOf(node);
+          return scale > 1.08 && scale < 1.17;
+        })
+        .toBe(true);
+      // Every node's size matches its distance from the pointer.
+      await expect.poll(() => magnifyMismatches(page, at.x + 60, at.y)).toEqual([]);
+      // Leaving the map returns every node to its size.
+      await page.mouse.move(at.x, 2);
+      await page.mouse.move(5, 5);
+      await expect.poll(() => magnifiedCount(page)).toBe(0);
+      await expect.poll(() => drawnWidth(node)).toBeLessThan(rest + 0.5);
+    });
+
+    test("magnification follows the map under a still pointer, and stops over the card and toolbars", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page
+        .getByTestId("skill-map-frame")
+        .evaluate((frame) => frame.scrollIntoView({ block: "center" }));
+      const at = await nodeCentre(skillNode(page, "Python"));
+      await page.mouse.move(at.x + 10, at.y + 10, { steps: 3 });
+      await expect.poll(() => magnifiedCount(page)).toBeGreaterThan(0);
+      // Full view by keyboard: the map moves under the still pointer and the sizes follow.
+      await page.getByRole("button", { name: "Full view" }).focus();
+      await page.keyboard.press("Enter");
+      await waitForStill(page);
+      await expect.poll(() => magnifyMismatches(page, at.x + 10, at.y + 10)).toEqual([]);
+      // A page scroll moves the map under the pointer too.
+      await page.evaluate(() => window.scrollBy(0, 60));
+      await expect.poll(() => magnifyMismatches(page, at.x + 10, at.y + 10)).toEqual([]);
+      // Over a toolbar button: nothing is magnified.
+      const zoomIn = (await page.getByRole("button", { name: "Zoom in" }).boundingBox())!;
+      await page.mouse.move(zoomIn.x + zoomIn.width / 2, zoomIn.y + zoomIn.height / 2, {
+        steps: 3,
+      });
+      await expect.poll(() => magnifiedCount(page)).toBe(0);
+      // Over the open card: nothing is magnified either.
+      await page
+        .getByTestId("skill-map-frame")
+        .evaluate((frame) => frame.scrollIntoView({ block: "center" }));
+      await skillNode(page, "Python").click();
+      await expect(card(page)).toHaveAccessibleName("Python");
+      // Playwright may scroll the page while it clicks; bring the whole frame back on screen.
+      await page
+        .getByTestId("skill-map-frame")
+        .evaluate((frame) => frame.scrollIntoView({ block: "center" }));
+      await expectCardUnderNode(page, skillNode(page, "Python"));
+      const box = (await card(page).boundingBox())!;
+      await page.mouse.move(box.x + 12, box.y + 12, { steps: 3 });
+      await page.mouse.move(box.x + 16, box.y + 40, { steps: 3 });
+      await page.waitForTimeout(150);
+      await expect.poll(() => magnifiedCount(page)).toBe(0);
     });
 
     test("drag pans the map and never selects the node it started on", async ({ page }) => {
@@ -588,21 +940,28 @@ test.describe("skill map", () => {
       await expect(card(page)).toHaveAccessibleName("Python");
     });
 
-    test("zoom buttons, Full view and Centre", async ({ page }) => {
+    test("zoom buttons; Full view shows every node and Centre returns to the start", async ({
+      page,
+    }) => {
       await page.goto("/about");
       await waitForLiveView(page);
       const initial = await viewWidth(page);
+      expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
       await page.getByRole("button", { name: "Zoom in" }).click();
       await expect.poll(() => viewWidth(page)).toBeLessThan(initial * 0.8);
       await page.getByRole("button", { name: "Full view" }).click();
-      await expect.poll(() => viewWidth(page)).toBeCloseTo(initial, 0);
-      for (const name of ["Next.js", "LangGraph", "PostgreSQL", "Playwright"]) {
-        expect(await inFrame(page, skillNode(page, name)), name).toBe(true);
-      }
+      await expect.poll(() => nodesOutsideFrame(page)).toEqual([]);
+      await waitForStill(page);
+      const full = await viewWidth(page);
+      // Full view zooms out past the default scale: the two buttons differ.
+      expect(full).toBeGreaterThan(initial * 1.05);
       await page.getByRole("button", { name: "Zoom out" }).click();
-      await expect.poll(() => viewWidth(page)).toBeGreaterThan(initial);
+      await expect.poll(() => viewWidth(page)).toBeGreaterThan(full);
       await page.getByRole("button", { name: "Centre" }).click();
       await expect.poll(() => viewWidth(page)).toBeCloseTo(initial, 0);
+      await waitForStill(page);
+      expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+      await expectStartCentred(page);
     });
 
     test("Ctrl + wheel zooms the map; a plain wheel scrolls the page", async ({ page }) => {
@@ -662,27 +1021,80 @@ test.describe("skill map", () => {
       await expect.poll(() => viewWidth(page)).toBeCloseTo(initial, 0);
     });
 
-    test("switching layouts is remembered across a reload", async ({ page }) => {
+    test("the World tree grows upward from the start node; a card never hides the children", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.setItem("mochkai:skill-map-layout:v1", "tree"));
+      await page.goto("/about");
+      await expect(map(page)).toHaveAttribute("data-layout", "tree");
+      await waitForLiveView(page);
+      await expectTreeRootLow(page);
+      // Centre (after a pan) comes back to the same place.
+      await mouseDrag(page, page.getByTestId("skill-map-surface"), -150, 90);
+      await page.getByRole("button", { name: "Centre" }).click();
+      await waitForStill(page);
+      await expectTreeRootLow(page);
+      // The start node is the lowest node; every other node is above it.
+      const centres = await skills(page)
+        .locator("[data-node-id]")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const ring = node
+              .querySelector('[data-testid="node-focus-ring"]')!
+              .getBoundingClientRect();
+            return { id: node.getAttribute("data-node-id"), y: ring.y + ring.height / 2 };
+          }),
+        );
+      const start = centres.find((node) => node.id === "@start")!;
+      for (const node of centres) {
+        if (node.id !== "@start") expect(node.y, node.id ?? "").toBeLessThan(start.y - 50);
+      }
+      // A hub's card opens below it, so its skills (above the hub) stay in view, clear of it.
+      const hub = skills(page).getByRole("button", { name: /^Front end branch/ });
+      await hub.click();
+      await expectCardUnderNode(page, hub);
+      const cardTop = (await card(page).boundingBox())!.y;
+      for (const name of ["HTML & CSS", "JavaScript", "Tailwind CSS"]) {
+        const box = (await skillNode(page, name).getByTestId("node-focus-ring").boundingBox())!;
+        expect(box.y + box.height, name).toBeLessThan(cardTop);
+      }
+      await page.keyboard.press("Escape");
+      // The vertical arrows follow the picture: Up climbs from the start node to a hub.
+      const startNode = skills(page).getByRole("button", { name: /^Start,/ });
+      await startNode.focus();
+      await page.keyboard.press("ArrowUp");
+      await expect(skills(page).getByRole("button", { name: /^Front end branch/ })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(startNode).toBeFocused();
+    });
+
+    test("the layout button shows the layout it switches to; the choice is remembered", async ({
+      page,
+    }) => {
       await page.goto("/about");
       await waitForLiveView(page);
-      const layout = skills(page).getByRole("group", { name: "Map layout" });
-      await expect(layout.getByRole("button", { name: "Constellation" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      await layout.getByRole("button", { name: "World tree" }).click();
+      const toggle = page.getByTestId("skill-map-layout-toggle");
+      // One 44 px icon button that offers (and pictures) the other layout.
+      await expect(skills(page).getByRole("group", { name: "Map layout" })).toHaveCount(0);
+      await expect(toggle).toHaveAccessibleName("Switch to world tree layout");
+      await expect(toggle).toHaveAttribute("title", "Switch to world tree layout");
+      await expect(toggle.locator("svg")).toHaveAttribute("data-icon", "tree");
+      const box = (await toggle.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await toggle.click();
       await expect(map(page)).toHaveAttribute("data-layout", "tree");
+      await expect(toggle).toHaveAccessibleName("Switch to constellation layout");
+      await expect(toggle).toHaveAttribute("title", "Switch to constellation layout");
+      await expect(toggle.locator("svg")).toHaveAttribute("data-icon", "constellation");
       await page.reload();
       await expect(map(page)).toHaveAttribute("data-layout", "tree");
-      await expect(layout.getByRole("button", { name: "World tree" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      await expect(toggle).toHaveAccessibleName("Switch to constellation layout");
       await waitForLiveView(page);
       for (const { name, px } of await labelSizes(page)) {
         expect(px, name ?? "").toBeGreaterThanOrEqual(9.9);
       }
-      await layout.getByRole("button", { name: "Constellation" }).click();
+      await toggle.click();
       await expect(map(page)).toHaveAttribute("data-layout", "constellation");
       await page.reload();
       await expect(map(page)).toHaveAttribute("data-layout", "constellation");
@@ -692,9 +1104,10 @@ test.describe("skill map", () => {
   test.describe("phone", () => {
     test.use({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
 
-    test("opens zoomed to a readable scale, centred on the start node", async ({ page }) => {
+    test("opens at the default scale, centred on the start node", async ({ page }) => {
       await page.goto("/about");
       await waitForLiveView(page);
+      expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
       for (const { name, px } of await labelSizes(page)) {
         expect(px, name ?? "").toBeGreaterThanOrEqual(9.9);
       }
@@ -715,6 +1128,9 @@ test.describe("skill map", () => {
         expect(box.x + box.width).toBeLessThanOrEqual(375);
         expect(box.width).toBeGreaterThanOrEqual(44);
         expect(box.height).toBeGreaterThanOrEqual(44);
+        // Square icon buttons, each with a tooltip.
+        expect(Math.abs(box.width - box.height)).toBeLessThan(1);
+        expect(await control.getAttribute("title")).toBeTruthy();
       }
       const [frame, start] = await Promise.all([
         page.getByTestId("skill-map-frame").boundingBox(),
@@ -836,13 +1252,45 @@ test.describe("skill map", () => {
       expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
     });
 
-    test("Full view fits the whole map in the frame", async ({ page }) => {
+    test("Full view fits every node in the frame; Centre returns to the default scale", async ({
+      page,
+    }) => {
       await page.goto("/about");
       await waitForLiveView(page);
+      expect((await nodesOutsideFrame(page)).length).toBeGreaterThan(0);
       await page.getByRole("button", { name: "Full view" }).click();
-      for (const name of ["Next.js", "LangGraph", "PostgreSQL", "Playwright"]) {
-        await expect.poll(() => inFrame(page, skillNode(page, name)), name).toBe(true);
-      }
+      await expect.poll(() => nodesOutsideFrame(page)).toEqual([]);
+      await waitForStill(page);
+      expect(await currentScale(page)).toBeLessThan(DEFAULT_SCALE * 0.6);
+      await page.getByRole("button", { name: "Centre" }).click();
+      await expect.poll(() => currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+    });
+
+    test("a pinch or a one-finger drag closes an open card and acts in the same gesture", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      await skillNode(page, "Python").tap();
+      await expect(card(page)).toHaveAccessibleName("Python");
+      let g = await cardGeometry(page, skillNode(page, "Python"));
+      // Pinch on the map above the card.
+      await touchPinch(page, g.frame.x + g.frame.width / 2, g.frame.y + 110, 60, 200);
+      await expect(card(page)).toHaveCount(0);
+      expect(await currentScale(page)).toBeGreaterThan(DEFAULT_SCALE * 1.5);
+      // A one-finger drag closes it too and pans with the finger.
+      await page.getByRole("button", { name: "Centre" }).tap();
+      await skillNode(page, "Python").tap();
+      await expect(card(page)).toHaveAccessibleName("Python");
+      g = await cardGeometry(page, skillNode(page, "Python"));
+      const before = await viewState(page);
+      await touchDrag(page, g.frame.x + 30, g.frame.y + 110, 120, 0);
+      await expect(card(page)).toHaveCount(0);
+      const moved = ((await viewState(page)).x - before.x) * -before.scale;
+      expect(moved).toBeGreaterThan(120 * 0.85);
+      expect(moved).toBeLessThan(120 * 1.15);
     });
   });
 
@@ -850,6 +1298,21 @@ test.describe("skill map", () => {
     test.use({ viewport: { width: 1280, height: 900 } });
     test.beforeEach(async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
+    });
+
+    test("nodes never magnify near the mouse", async ({ page }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      const node = skillNode(page, "Python");
+      const rest = await drawnWidth(node);
+      const at = await nodeCentre(node);
+      await page.mouse.move(at.x + 5, at.y + 5, { steps: 4 });
+      await page.waitForTimeout(300);
+      expect(await drawnWidth(node)).toBeCloseTo(rest, 1);
+      expect(
+        await node.locator("[data-magnify]").evaluate((el) => (el as SVGElement).style.scale),
+      ).toBe("");
     });
 
     test("zooms are instant, drags do not glide and the lit path is still", async ({ page }) => {
@@ -864,9 +1327,10 @@ test.describe("skill map", () => {
       await page.waitForTimeout(300);
       expect(await viewBox(page)).toBe(released);
 
-      // Opening a card centres its node at once (no animation frames).
+      // Opening a card centres its node at the default scale at once (no animation frames).
       await skillNode(page, "Python").click();
       await expect(card(page)).toBeVisible();
+      expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
       const opened = await cardGeometry(page, skillNode(page, "Python"));
       expect(Math.abs(opened.nodeX - (opened.frame.x + opened.frame.width / 2))).toBeLessThan(4);
       await expect(card(page)).toHaveCSS("animation-name", "none");
