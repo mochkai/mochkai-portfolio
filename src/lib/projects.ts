@@ -24,8 +24,9 @@ export type PublicProject = Omit<Project, "startDate" | "endDate" | "order" | "s
 
 /**
  * Redacts one project for public output (pages, API responses, metadata). The date keys are
- * omitted entirely, not set to `null` or an empty string. The input is not mutated (the nested
- * `tech` and `links` values are shared, not copied; repository data is deep-frozen).
+ * omitted entirely, not set to `null` or an empty string. `media` passes through unchanged when
+ * present. The input is not mutated (the nested `tech`, `links` and `media` values are shared,
+ * not copied; repository data is deep-frozen).
  *
  * The repository keeps returning full projects so it can still order them by date; every
  * output boundary must go through this function (or {@link toPublicProjects}).
@@ -36,7 +37,7 @@ export type PublicProject = Omit<Project, "startDate" | "endDate" | "order" | "s
 export function toPublicProject(project: Project): PublicProject {
   // An allowlist rather than "everything but the dates": a field added to the schema later fails
   // the type check here until it is deliberately listed, so nothing new leaks by default.
-  const { slug, title, summary, description, tech, links, featured, image } = project;
+  const { slug, title, summary, description, tech, links, featured, image, media } = project;
   return {
     slug,
     title,
@@ -46,6 +47,8 @@ export function toPublicProject(project: Project): PublicProject {
     links,
     featured,
     image,
+    // Media carry no dates; passed through as-is, and the key is left out when there are none.
+    ...(media && { media }),
     status: projectStatus(project),
   };
 }

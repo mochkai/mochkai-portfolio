@@ -148,6 +148,15 @@ The skill map has no window: no border, panel fill, rounded box or dashed rune f
 - Put every animation, transition and movement under `motion-safe:` (for example `motion-safe:animate-boot`, `motion-safe:transition-colors motion-safe:duration-150`, `motion-safe:active:translate-y-px`). Never add a base animation and rely on `motion-reduce:` to win: a higher-specificity variant such as `group-open:` beats it. `e2e/reduced-motion.spec.ts` audits every page with computed styles.
 - Under `prefers-reduced-motion: reduce` every animation is off or minimal (no movement, at most a short fade). `globals.css` has a baseline that makes every transition and animation finish instantly and turns off smooth scrolling; components put their animations and transitions under `motion-safe:`; JS-driven effects check `usePrefersReducedMotion()` from `src/lib/hooks/use-prefers-reduced-motion.ts` (it returns `true` on the server, so effects never flash on before the preference is known).
 
+### Project media
+
+Project pages may end with a "Media" section (`ProjectMedia`, from a project's optional `media` list): diagrams, interactive documents and screenshots. It is content-agnostic: each item renders by its type (`embed` or `image`), never by what it shows.
+
+- **Neutral frame, not the Arcane theme.** Media sit on a light "paper" mat (`media-paper`) with a thin grey edge (`media-edge`) and a 6 px radius: no neon border, glow, rune line or tint, so they read as real documentation and screenshots. Text and controls on the paper use `media-ink` (14.35:1) and `media-ink-muted` (5.56:1); `media-grid` is decorative only. These tokens are for media frames only.
+- **Every item is a `<figure>` named by its caption.** The `<figcaption>` below the frame (in the site's own type and colors) holds the caption, for embeds a muted "Interactive viewer provided by Lucid." line, and a compact secondary link that opens the item in a new tab: "Open in Lucid" for an embed, "View full size" for an image. Images always have descriptive alt text.
+- **Embeds are click-to-load.** No third-party frame or request until the visitor presses "Load interactive diagram" (a native 44 px button with an ink fill and an ink focus outline). The facade is a graph-paper placeholder with a small diagram pictogram and one line saying where it loads from. After the click the iframe (titled from the data, sandboxed) replaces the facade in the same frame and takes focus. Frames are 4:5 on phones (room to pan the diagram) and 16:10 from 640 px; "Open in Lucid" is the full-screen option.
+- The only motion is the button's 150 ms hover fade, under `motion-safe:`. The CSP's `frame-src` allows only the embed origins in `src/lib/embed-origins.ts` (today `https://lucid.app`); `frame-ancestors 'none'` stays.
+
 ### Base primitives
 
 In `src/components/ui/`, server components, each with a co-located test. Build pages from these instead of one-off styles.

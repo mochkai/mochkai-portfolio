@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Collectible } from "@/components/Collectible";
+import { ProjectMedia } from "@/components/ProjectMedia";
 import { ProjectStatusLabel } from "@/components/ProjectStatusLabel";
 import { TechList } from "@/components/TechList";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -38,7 +39,8 @@ export async function generateMetadata({
 /**
  * Project detail page, styled as a completed quest: back link to the quest board, status label,
  * title and summary, the hero image in a rune-lined frame, the description, and an "items" panel
- * with the technologies and the repo/live links. The project is redacted with `toPublicProject`
+ * with the technologies and the repo/live links, then the optional media section (diagrams and
+ * screenshots, see `ProjectMedia`). The project is redacted with `toPublicProject`
  * before rendering, so no dates reach the page.
  *
  * Unknown slugs are answered with a 404 by Proxy (`src/proxy.ts`) before this page renders; the
@@ -142,6 +144,8 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
           </Card>
         </aside>
       </div>
+
+      {project.media && <ProjectMedia slug={project.slug} items={project.media} />}
     </article>
   );
 }

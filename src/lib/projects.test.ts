@@ -21,6 +21,21 @@ describe("toPublicProject", () => {
     });
   });
 
+  it("passes media through unchanged and leaves the key out when there are none", () => {
+    const media = [
+      {
+        type: "image" as const,
+        src: "/images/projects/fixture/screen.png",
+        alt: "A screenshot",
+        width: 800,
+        height: 600,
+        caption: "A caption",
+      },
+    ];
+    expect(toPublicProject(makeProject({ media })).media).toEqual(media);
+    expect(toPublicProject(makeProject())).not.toHaveProperty("media");
+  });
+
   it("marks an open-ended project as active and a finished one as complete", () => {
     expect(toPublicProject(makeProject({ endDate: null })).status).toBe("active");
     expect(toPublicProject(makeProject({ endDate: "2024-06" })).status).toBe("complete");

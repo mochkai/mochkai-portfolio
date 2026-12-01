@@ -123,7 +123,9 @@ test.describe("API", () => {
       expect(headers["x-content-type-options"]).toBe("nosniff");
       expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
       expect(headers["x-frame-options"]).toBe("DENY");
-      expect(headers["content-security-policy"]).toBe("frame-ancestors 'none'");
+      expect(headers["content-security-policy"]).toBe(
+        "frame-ancestors 'none'; frame-src https://lucid.app",
+      );
       expect(headers["x-powered-by"]).toBeUndefined();
     });
   }

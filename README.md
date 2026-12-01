@@ -128,6 +128,36 @@ To add a new source, such as a headless CMS or a custom content API:
 
 Image rules: images must be site paths under `public/` (for example `/images/avatar.svg`); remote URLs are rejected by the schemas. Once a CMS is added, add its asset host to `images.remotePatterns` in `next.config.ts` and widen `imageSrcSchema`. Links must be `http:` or `https:` URLs. Dates are optional: give `startDate` and `endDate` together (`YYYY-MM`, `endDate: null` means ongoing, and it may not be earlier than `startDate`) or leave both out. Ordering (`sortForDisplay` in `src/lib/data/repository.ts`): dated entries first, newest first; then undated entries by `order` (a positive integer, 1 first; entries without one go last). Projects take an optional `status` (`complete` or `active`); without it the status comes from `endDate` (`null` is active, otherwise complete).
 
+### Adding project media
+
+A project can show a "Media" section after its details: interactive diagrams and screenshots, in a neutral frame so they read as real documentation. Add an optional `media` array (at least one item, shown in order) to the project in `src/data/projects.json`. Every item has a `caption`. Two types:
+
+```json
+"media": [
+  {
+    "type": "embed",
+    "provider": "lucid",
+    "src": "https://lucid.app/documents/embedded/<document id>",
+    "openUrl": "https://lucid.app/lucidchart/<document id>/view",
+    "title": "Accessible name of the iframe, e.g. Order flow architecture diagram",
+    "caption": "Shown under the diagram"
+  },
+  {
+    "type": "image",
+    "src": "/images/projects/<slug>/screenshot.png",
+    "alt": "What the image shows",
+    "width": 1600,
+    "height": 900,
+    "caption": "Shown under the image"
+  }
+]
+```
+
+- **embed**: a Lucid document in Lucid's embedded viewer (the document id is the UUID in the document's Lucid URL). `src` must be exactly `https://lucid.app/documents/embedded/<uuid>` and `openUrl` an `https://lucid.app/...` link; anything else (another host, `http:`, `javascript:`) fails validation at build time. The page shows a click-to-load placeholder: nothing is requested from Lucid until the visitor presses "Load interactive diagram". "Open in Lucid" opens `openUrl` in a new tab, which is also the full-screen option on phones. The document must be shared publicly in Lucid, or visitors see Lucid's sign-in page in the frame.
+- **image**: a screenshot or diagram file under `public/images/` (`src` must start with `/images/`; no remote URLs or `..`). `alt` is required; `width` and `height` are the file's pixel size. A "View full size" link opens the file in a new tab.
+- No customer names, PII or dates in captions, titles, alt text or the media themselves (DESIGN.md "Content and privacy").
+- Another embed provider needs a new `provider` value and URL schemas in `src/lib/schemas/media.ts`, its origin in `FRAME_SRC_ORIGINS` (`src/lib/embed-origins.ts`, which feeds the CSP `frame-src`) and a name in `PROVIDER_NAMES` (`src/components/mediaStyles.ts`).
+
 ### Editing the experience
 
 Each entry in `src/data/experience.json` is one role:
@@ -214,7 +244,7 @@ Unknown `/projects/<slug>` pages show the not-found page with HTTP 404. The chec
 
 CORS: no cross-origin access by default. Set `CORS_ALLOWED_ORIGINS` to allow browser origins. For an allowed origin (or any origin with `*`), responses carry `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods: GET, OPTIONS`, `Access-Control-Allow-Headers: Content-Type` and `Access-Control-Max-Age: 86400`. Other origins get only `Vary: Origin`. `OPTIONS` requests are answered with `204` and the same CORS headers.
 
-Every response, including pages and static files, also sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so the site cannot be embedded in frames. The `X-Powered-By` header is disabled.
+Every response, including pages and static files, also sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'; frame-src https://lucid.app`: the site cannot be embedded in frames, and the only frames it may load are Lucid's embedded viewer (project media). The `frame-src` origins come from `src/lib/embed-origins.ts`, shared with the media schema. The `X-Powered-By` header is disabled.
 
 ## Testing
 
