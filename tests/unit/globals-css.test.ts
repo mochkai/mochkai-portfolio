@@ -30,6 +30,11 @@ describe("globals.css", () => {
       "accent",
       "accent-foreground",
       "accent-soft",
+      "media-paper",
+      "media-ink",
+      "media-ink-muted",
+      "media-grid",
+      "media-edge",
     ]) {
       expect(css).toContain(`--${token}:`);
       expect(css).toContain(`--color-${token}: var(--${token});`);

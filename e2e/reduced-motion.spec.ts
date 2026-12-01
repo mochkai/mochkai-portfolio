@@ -24,11 +24,18 @@ const STATIC_PATHS = [
  */
 const BASELINE_MS = 0.01 + 1e-6;
 
-/** Every route to audit: the static ones plus the first project's detail page. */
+/**
+ * Every route to audit: the static ones plus the first project's detail page and the first one
+ * with a media section (#43), when that is a different page.
+ */
 async function auditPaths(page: Page): Promise<string[]> {
   const response = await page.request.get("/api/projects");
-  const projects: { slug: string }[] = await response.json();
-  return projects.length > 0 ? [...STATIC_PATHS, `/projects/${projects[0].slug}`] : STATIC_PATHS;
+  const projects: { slug: string; media?: unknown[] }[] = await response.json();
+  const slugs = new Set([projects[0]?.slug, projects.find((p) => p.media?.length)?.slug]);
+  return [
+    ...STATIC_PATHS,
+    ...[...slugs].filter((slug) => slug !== undefined).map((slug) => `/projects/${slug}`),
+  ];
 }
 
 /**
