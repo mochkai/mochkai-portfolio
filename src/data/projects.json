@@ -44,7 +44,17 @@
     "featured": true,
     "image": "/images/projects/ai-integration-builder.svg",
     "status": "complete",
-    "order": 3
+    "order": 3,
+    "media": [
+      {
+        "type": "embed",
+        "provider": "lucid",
+        "src": "https://lucid.app/documents/embedded/b5ca0cb0-a879-4c4e-862a-c267f6217b30",
+        "openUrl": "https://lucid.app/lucidchart/b5ca0cb0-a879-4c4e-862a-c267f6217b30/view",
+        "title": "No-Code Integration Platform reference architecture diagram",
+        "caption": "Reference architecture — my redesign of the concept (Lucid)"
+      }
+    ]
   },
   {
     "slug": "integration-config-framework",
@@ -80,7 +90,17 @@
     "featured": true,
     "image": "/images/projects/serverless-integration-platform.svg",
     "status": "complete",
-    "order": 6
+    "order": 6,
+    "media": [
+      {
+        "type": "embed",
+        "provider": "lucid",
+        "src": "https://lucid.app/documents/embedded/b5ca0cb0-a879-4c4e-862a-c267f6217b30",
+        "openUrl": "https://lucid.app/lucidchart/b5ca0cb0-a879-4c4e-862a-c267f6217b30/view",
+        "title": "No-Code Integration Platform reference architecture diagram",
+        "caption": "Reference architecture — my redesign of the concept (Lucid)"
+      }
+    ]
   },
   {
     "slug": "headless-cms-sleep-brand",
