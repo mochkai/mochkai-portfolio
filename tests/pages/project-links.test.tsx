@@ -50,3 +50,30 @@ describe("ProjectPage links", () => {
     expect(screen.queryByRole("link", { name: /opens in a new tab/ })).toBeNull();
   });
 });
+
+describe("ProjectPage media", () => {
+  it("shows the media section after the details when a project has media", async () => {
+    await renderProject(
+      makeProject({
+        media: [
+          {
+            type: "embed",
+            provider: "lucid",
+            src: "https://lucid.app/documents/embedded/b5ca0cb0-a879-4c4e-862a-c267f6217b30",
+            openUrl: "https://lucid.app/lucidchart/b5ca0cb0-a879-4c4e-862a-c267f6217b30/view",
+            title: "Reference architecture diagram",
+            caption: "Reference architecture",
+          },
+        ],
+      }),
+    );
+    expect(screen.getByRole("region", { name: "Media" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load interactive diagram" })).toBeInTheDocument();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("leaves the media section out when a project has none", async () => {
+    await renderProject(makeProject());
+    expect(screen.queryByRole("region", { name: "Media" })).toBeNull();
+  });
+});

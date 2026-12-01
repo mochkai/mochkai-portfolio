@@ -1,4 +1,17 @@
 import type { NextConfig } from "next";
+import { FRAME_SRC_ORIGINS } from "./src/lib/embed-origins";
+
+/**
+ * Content-Security-Policy. `frame-ancestors 'none'` forbids embedding this site in frames.
+ * `frame-src` lists the only origins this site may frame (Lucid's embedded viewer, loaded behind a
+ * click-to-load facade on project pages). There is deliberately no `default-src`: `frame-src` is
+ * self-standing (it is only consulted for frames), so every other resource type stays unrestricted,
+ * as before.
+ */
+const contentSecurityPolicy = [
+  "frame-ancestors 'none'",
+  `frame-src ${FRAME_SRC_ORIGINS.join(" ")}`,
+].join("; ");
 
 /**
  * Security headers sent on every response (pages, API routes and static files).
@@ -10,7 +23,7 @@ const securityHeaders = [
   // Both forbid embedding the site in frames: X-Frame-Options for older browsers,
   // CSP frame-ancestors for current ones.
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
 ];
 
 const nextConfig: NextConfig = {

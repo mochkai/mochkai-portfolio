@@ -28,6 +28,18 @@
 
   /* Form errors (#32): error text and the border of an invalid field. 8.40:1 on surface. */
   --danger: #ff8f8f;
+
+  /*
+   * Project media (#43): a neutral, untinted frame so diagrams and screenshots read as real
+   * documentation, not as part of the Arcane theme. Paper is the mat behind media; ink is text and
+   * controls on it (14.35:1 on paper), ink-muted secondary text (5.56:1), grid the faint placeholder
+   * graph lines (decorative) and edge the frame's outer border.
+   */
+  --media-paper: #f3f4f6;
+  --media-ink: #1f2328;
+  --media-ink-muted: #59636e;
+  --media-grid: #dde1e6;
+  --media-edge: #3d434b;
 }
 
 @theme inline {
@@ -44,6 +56,11 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
+  --color-media-paper: var(--media-paper);
+  --color-media-ink: var(--media-ink);
+  --color-media-ink-muted: var(--media-ink-muted);
+  --color-media-grid: var(--media-grid);
+  --color-media-edge: var(--media-edge);
 
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-display-face), var(--font-body), ui-sans-serif, sans-serif;
