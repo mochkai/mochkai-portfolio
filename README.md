@@ -130,7 +130,7 @@ Image rules: images must be site paths under `public/` (for example `/images/ava
 
 ### Adding project media
 
-A project can show a "Media" section after its details: interactive diagrams and screenshots, in a neutral frame so they read as real documentation. Add an optional `media` array (at least one item, shown in order) to the project in `src/data/projects.json`. Every item has a `caption`. Two types:
+A project can show a "Media" section after its details: diagrams, screenshots and interactive documents, in a neutral frame so they read as real documentation. Add an optional `media` array (at least one item, shown in order) to the project in `src/data/projects.json`. Every item has a `caption` and may have a `description`: 1 to 8 plain-text paragraphs (at most 1200 characters each, no HTML) shown as body text after the item, so a diagram can be split and explained. Two types:
 
 ```json
 "media": [
@@ -148,13 +148,14 @@ A project can show a "Media" section after its details: interactive diagrams and
     "alt": "What the image shows",
     "width": 1600,
     "height": 900,
-    "caption": "Shown under the image"
+    "caption": "Shown under the image",
+    "description": ["First paragraph explaining it.", "Second paragraph."]
   }
 ]
 ```
 
 - **embed**: a Lucid document in Lucid's embedded viewer (the document id is the UUID in the document's Lucid URL). `src` must be exactly `https://lucid.app/documents/embedded/<uuid>` and `openUrl` an `https://lucid.app/...` link; anything else (another host, `http:`, `javascript:`) fails validation at build time. The page shows a click-to-load placeholder: nothing is requested from Lucid until the visitor presses "Load interactive diagram". "Open in Lucid" opens `openUrl` in a new tab, which is also the full-screen option on phones. The document must be shared publicly in Lucid, or visitors see Lucid's sign-in page in the frame.
-- **image**: a screenshot or diagram file under `public/images/` (`src` must start with `/images/`; no remote URLs or `..`). `alt` is required; `width` and `height` are the file's pixel size. A "View full size" link opens the file in a new tab.
+- **image** (what the project pages use today; the diagrams live in `public/images/projects/diagrams/`): a screenshot or diagram file under `public/images/` (`src` must start with `/images/`; no remote URLs or `..`). `alt` is required (summarise what it shows, the flow for a diagram); `width` and `height` must be the file's real pixel size. The image fits the content width (a very tall one is capped at about 80% of the screen height and shown whole); a click on it or "View full size" opens a full-screen viewer to pan and zoom it, with an "Open file" link to the original. Export diagrams at about 2x so they stay sharp when zoomed.
 - No customer names, PII or dates in captions, titles, alt text or the media themselves (DESIGN.md "Content and privacy").
 - Another embed provider needs a new `provider` value and URL schemas in `src/lib/schemas/media.ts`, its origin in `FRAME_SRC_ORIGINS` (`src/lib/embed-origins.ts`, which feeds the CSP `frame-src`) and a name in `PROVIDER_NAMES` (`src/components/mediaStyles.ts`).
 

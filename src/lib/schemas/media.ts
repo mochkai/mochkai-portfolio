@@ -41,10 +41,35 @@ export const mediaImageSrcSchema = z
 /** Text shown under every media item. */
 const captionSchema = z.string().trim().min(1);
 
+/** Longest explanation paragraph, in characters. */
+export const MEDIA_PARAGRAPH_MAX = 1200;
+
+/** Most explanation paragraphs per item. */
+export const MEDIA_DESCRIPTION_MAX_PARAGRAPHS = 8;
+
+/**
+ * Optional explanation rendered after an item as body text: 1 to
+ * {@link MEDIA_DESCRIPTION_MAX_PARAGRAPHS} plain-text paragraphs of at most
+ * {@link MEDIA_PARAGRAPH_MAX} characters. Plain text only: it is rendered as text (never parsed),
+ * and anything that looks like an HTML tag is rejected so nobody writes markup expecting it to
+ * render.
+ */
+export const mediaDescriptionSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(MEDIA_PARAGRAPH_MAX)
+      .refine((text) => !/<\/?[a-z!][^>]*>/i.test(text), "Plain text only, no HTML"),
+  )
+  .min(1)
+  .max(MEDIA_DESCRIPTION_MAX_PARAGRAPHS);
+
 /**
  * An interactive document from a third-party viewer, loaded behind a click-to-load facade.
  * `provider` names the viewer (only `lucid` today); `src` is its embed URL, `openUrl` its full
- * viewer and `title` the iframe's accessible name.
+ * viewer and `title` the iframe's accessible name. `description` is optional explanation text.
  */
 export const mediaEmbedSchema = z.object({
   type: z.literal("embed"),
@@ -53,11 +78,13 @@ export const mediaEmbedSchema = z.object({
   openUrl: lucidLinkSchema,
   title: z.string().trim().min(1),
   caption: captionSchema,
+  description: mediaDescriptionSchema.optional(),
 });
 
 /**
  * A screenshot or diagram image served from `public/images/`. `alt` is required (describe what
- * it shows); `width` and `height` are its intrinsic size, so the page reserves the right space.
+ * it shows); `width` and `height` are its intrinsic size, so the page reserves the right space
+ * and the viewer knows the image's extent. `description` is optional explanation text.
  */
 export const mediaImageSchema = z.object({
   type: z.literal("image"),
@@ -66,6 +93,7 @@ export const mediaImageSchema = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   caption: captionSchema,
+  description: mediaDescriptionSchema.optional(),
 });
 
 /** One documentation item on a project page: an `embed` or an `image`. */

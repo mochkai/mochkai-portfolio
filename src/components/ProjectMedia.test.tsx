@@ -37,14 +37,28 @@ describe("ProjectMedia", () => {
     expect(within(section).getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("captions an image, gives it alt text and links to the full-size file", () => {
+  it("captions an image, gives it alt text and a button that opens the viewer", () => {
     render(<ProjectMedia slug="alpha" items={[IMAGE]} />);
     const figure = screen.getByRole("figure", { name: IMAGE.caption });
     expect(within(figure).getByRole("img", { name: IMAGE.alt })).toBeInTheDocument();
-    const link = within(figure).getByRole("link", { name: /^View full size.*opens in a new tab/ });
-    expect(link).toHaveAttribute("href", IMAGE.src);
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    const button = within(figure).getByRole("button", { name: "View full size" });
+    expect(button).toHaveAttribute("aria-haspopup", "dialog");
+    expect(button).toHaveAccessibleDescription(IMAGE.caption);
+  });
+
+  it("renders an item's explanation as paragraphs after the figure, describing it", () => {
+    const description = ["First paragraph.", "Second <b>not</b> markup."];
+    render(<ProjectMedia slug="alpha" items={[{ ...IMAGE, description }, EMBED]} />);
+    const [image, embed] = screen.getAllByTestId("project-media-item");
+    expect(image).toHaveAccessibleDescription("First paragraph. Second <b>not</b> markup.");
+    const block = screen.getByTestId("media-description");
+    expect(block.id).toBe("project-media-alpha-0-description");
+    expect([...block.querySelectorAll("p")].map((p) => p.textContent)).toEqual(description);
+    expect(block.querySelector("b")).toBeNull();
+    // After the figure, not inside it.
+    expect(image.contains(block)).toBe(false);
+    expect(image.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(embed).not.toHaveAttribute("aria-describedby");
   });
 
   it("captions an embed, says it comes from Lucid and links to the full viewer", () => {

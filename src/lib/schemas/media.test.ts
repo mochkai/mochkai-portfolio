@@ -158,3 +158,26 @@ describe("project media", () => {
     ).toBe(false);
   });
 });
+
+describe("media descriptions", () => {
+  it("accepts plain-text paragraphs on images and embeds", () => {
+    const description = ["What the diagram shows.", "How the pieces fit: A -> B, x < y."];
+    expect(mediaItemSchema.safeParse(image({ description })).success).toBe(true);
+    expect(mediaItemSchema.safeParse(embed({ description })).success).toBe(true);
+  });
+
+  it.each([
+    ["an empty list", []],
+    ["a blank paragraph", ["  "]],
+    ["a paragraph that is not a string", [42]],
+    ["a string instead of a list", "One paragraph"],
+    ["an HTML tag", ["See <b>this</b>."]],
+    ["a script tag", ["<script>alert(1)</script>"]],
+    ["an HTML comment", ["<!-- hidden -->"]],
+    ["a paragraph that is too long", ["x".repeat(1201)]],
+    ["too many paragraphs", Array.from({ length: 9 }, () => "A paragraph.")],
+  ])("rejects %s", (_, description) => {
+    expect(mediaItemSchema.safeParse(image({ description })).success).toBe(false);
+    expect(mediaItemSchema.safeParse(embed({ description })).success).toBe(false);
+  });
+});

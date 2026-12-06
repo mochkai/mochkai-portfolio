@@ -29,7 +29,7 @@ export function ProjectMedia({ slug, items }: ProjectMediaProps) {
         {items.map((item, index) => (
           // Static, ordered content: the position is a stable key (two items may share a src).
           <li key={index}>
-            <MediaFigure item={item} captionId={`${headingId}-${index}-caption`} />
+            <MediaFigure item={item} idBase={`${headingId}-${index}`} />
           </li>
         ))}
       </ul>
