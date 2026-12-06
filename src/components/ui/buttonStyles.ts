@@ -29,7 +29,7 @@ const SIZES: Record<ButtonSize, string> = {
   sm: "min-h-11 px-3.5 py-2 text-sm",
 };
 
-/** Per-variant colors. Text pairs are listed with their contrast ratios in DESIGN.md. */
+/** Per-variant colors. Text pairs are listed with their contrast ratios in docs/DESIGN.md. */
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
     "border border-neon bg-neon/15 text-foreground shadow-glow hover:bg-neon/25 hover:shadow-glow-lg",

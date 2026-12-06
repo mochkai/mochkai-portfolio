@@ -3,7 +3,7 @@ import type { Experience, Profile, Project } from "@/lib/schemas";
 
 /**
  * One scoreboard value for the home and About pages. Every value is computed from or stated in
- * the content data; none is date-derived (see the "no age signals" rule in DESIGN.md).
+ * the content data; none is date-derived (see the "no age signals" rule in docs/DESIGN.md).
  */
 export interface HomeStat {
   /** Stable identifier, also used as the React key. */

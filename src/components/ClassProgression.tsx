@@ -26,7 +26,7 @@ export interface ClassProgressionProps {
 /**
  * The Experience page's "Class progression": the career as a track of level-ups, newest at the
  * top, read upward like a character's class tree (up chevrons on the line between steps). Only
- * role titles: no dates, companies, counts or level numbers (DESIGN.md "Content and privacy"). A
+ * role titles: no dates, companies, counts or level numbers (docs/DESIGN.md "Content and privacy"). A
  * `nav` landmark labelled "Class progression".
  *
  * Each step is a {@link QuestLink}: a plain jump without JavaScript; with it, a click opens the

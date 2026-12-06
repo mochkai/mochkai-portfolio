@@ -3,7 +3,7 @@
 /*
  * Arcane Tech design tokens: one dark scheme, no light mode.
  * Components only use the token utilities (bg-surface, text-muted, border-line, shadow-glow, ...),
- * never raw colors. Roles and measured contrast ratios are documented in DESIGN.md.
+ * never raw colors. Roles and measured contrast ratios are documented in docs/DESIGN.md.
  */
 :root {
   /* Page and panels. */

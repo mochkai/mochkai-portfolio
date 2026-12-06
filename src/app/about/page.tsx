@@ -37,7 +37,7 @@ const SECTION_HEADING = "mb-5 font-display text-2xl font-semibold tracking-tight
  *   `/projects?tech=<name>`.
  *
  * Every value comes from the content data. Nothing is date-derived: no years, no ages, no
- * percentages (DESIGN.md "Content and privacy").
+ * percentages (docs/DESIGN.md "Content and privacy").
  */
 export default async function AboutPage() {
   const repository = getRepository();

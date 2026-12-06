@@ -23,7 +23,7 @@ export interface KeyAchievementsProps {
  */
 export function KeyAchievements({ achievements, companies, headingId }: KeyAchievementsProps) {
   if (achievements.length === 0) return null;
-  // The panel glows on hover and focus only when it holds a link (DESIGN.md "Base primitives").
+  // The panel glows on hover and focus only when it holds a link (docs/DESIGN.md "Base primitives").
   const linked = achievements.some(
     (achievement) =>
       achievement.experienceId !== undefined && companies.has(achievement.experienceId),

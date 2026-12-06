@@ -11,7 +11,7 @@ export const socialLinkSchema = z.object({
 
 /**
  * Owner-set skill ranks, from strongest to weakest. Shown as 3, 2 or 1 lit pips plus a text
- * label; never as a percentage, numeric level or years-per-skill (DESIGN.md "Content and privacy").
+ * label; never as a percentage, numeric level or years-per-skill (docs/DESIGN.md "Content and privacy").
  */
 export const SKILL_RANKS = ["mastered", "proficient", "learning"] as const;
 
@@ -75,7 +75,7 @@ export const skillTreeSchema = z
  * One "achievement unlocked" (Home title screen and the Experience page's Key achievements): a
  * short headline metric and what it measured, both taken from the resume, e.g. `{ "value": "40+",
  * "label": "Production serverless integrations deployed" }`. Never invented numbers, never a
- * date, duration of employment or age signal, and never a customer's name (DESIGN.md "Content
+ * date, duration of employment or age signal, and never a customer's name (docs/DESIGN.md "Content
  * and privacy"). `experienceId` (optional) is the id of the role in `experience.json` where it
  * was earned; the Experience page links to that role (an unknown id is shown without a link).
  */
@@ -87,7 +87,7 @@ export const achievementSchema = z.object({
 
 /**
  * The site owner's profile. It deliberately has no email, phone or location fields: no
- * personal contact details or whereabouts are published (DESIGN.md "Content and privacy", #37).
+ * personal contact details or whereabouts are published (docs/DESIGN.md "Content and privacy", #37).
  * Contact goes only through the `/contact` form, whose inbox lives in server-only env vars.
  * Unknown keys (such as a stray `email`) are stripped by zod, so they never reach the site.
  */
