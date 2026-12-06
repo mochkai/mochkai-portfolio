@@ -1,5 +1,11 @@
 import { CHAT_AGENT_ERRORS, getChatAgent } from "@/lib/chat/agent";
-import { CHAT_MAX_BODY_BYTES } from "@/lib/chat/limits";
+import {
+  CHAT_MAX_BODY_BYTES,
+  CHAT_RATE_LIMIT_ERRORS,
+  type ChatRateLimitScope,
+  type ChatRateLimitedBody,
+} from "@/lib/chat/limits";
+import { checkChatRateLimit } from "@/lib/chat/rate-limiter";
 import { CHAT_REQUEST_ERRORS, parseChatRequest } from "@/lib/chat/schema";
 import { encodeSseEvent, type ChatStreamEvent } from "@/lib/chat/sse";
 import { getServerConfig } from "@/lib/config/server";
@@ -20,8 +26,10 @@ const SSE_HEADERS = {
  *
  * Body: `{ "messages": [{ "role": "user" | "assistant", "content": "..." }] }`, ending with
  * the visitor's message. Invalid requests get a JSON `{ error }` with 400, 413 or 415 and the
- * agent is not called. Valid ones get `200 text/event-stream`: `chunk` events, then one `done`
- * or `error` event (see README "Chat"). Same-origin only: no CORS headers are sent.
+ * agent is not called. Valid ones count towards the visitor's rate limit (#50); over it they get
+ * `429` with `Retry-After` and a JSON `{ error, limit, retryAfterSeconds }`. Otherwise
+ * `200 text/event-stream`: `chunk` events, then one `done` or `error` event (see README "Chat").
+ * Same-origin only: no CORS headers are sent.
  *
  * Nothing about the messages or the visitor is logged.
  */
@@ -36,6 +44,9 @@ export const POST = withApiErrorHandling(async (request: Request): Promise<Respo
 
   const parsed = parseChatRequest(body);
   if (!parsed.ok) return chatError(parsed.status, parsed.error);
+
+  const limited = await checkChatRateLimit(request.headers);
+  if (!limited.allowed) return rateLimited(limited.limit, limited.retryAfterSeconds);
 
   const config = getServerConfig();
   const agent = getChatAgent({ url: config.CHAT_AGENT_URL, key: config.CHAT_AGENT_KEY });
@@ -54,6 +65,26 @@ export const POST = withApiErrorHandling(async (request: Request): Promise<Respo
  */
 function chatError(status: number, message: string): Response {
   return Response.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+/**
+ * A `429` for a visitor over a rate limit, with the wait in both the `Retry-After` header and the
+ * JSON body (so the chat UI can show it without reading headers).
+ *
+ * @param limit - Which limit was reached.
+ * @param retryAfterSeconds - Whole seconds until it resets (at least 1).
+ * @returns The response, marked as not cacheable.
+ */
+function rateLimited(limit: ChatRateLimitScope, retryAfterSeconds: number): Response {
+  const body: ChatRateLimitedBody = {
+    error: CHAT_RATE_LIMIT_ERRORS[limit],
+    limit,
+    retryAfterSeconds,
+  };
+  return Response.json(body, {
+    status: 429,
+    headers: { "Cache-Control": "no-store", "Retry-After": String(retryAfterSeconds) },
+  });
 }
 
 /**

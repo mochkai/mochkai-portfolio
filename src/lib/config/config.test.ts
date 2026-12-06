@@ -7,6 +7,7 @@ describe("parseServerConfig", () => {
       DATA_SOURCE: "json",
       CORS_ALLOWED_ORIGINS: [],
       CONTACT_TRUSTED_PROXY_HOPS: 1,
+      CHAT_RATE_LIMIT_STORE: "auto",
     });
   });
 
@@ -21,6 +22,7 @@ describe("parseServerConfig", () => {
       DATA_SOURCE: "json",
       CORS_ALLOWED_ORIGINS: [],
       CONTACT_TRUSTED_PROXY_HOPS: 1,
+      CHAT_RATE_LIMIT_STORE: "auto",
     });
   });
 
@@ -90,6 +92,21 @@ describe("parseServerConfig", () => {
     for (const bad of ["not a url", "ftp://agent.example/chat"]) {
       expect(() => parseServerConfig({ CHAT_AGENT_URL: bad }), bad).toThrow(/CHAT_AGENT_URL/);
     }
+  });
+
+  it("accepts the chat rate limit settings and rejects a short salt or unknown store", () => {
+    const config = parseServerConfig({
+      CHAT_RATE_LIMIT_SALT: "s".repeat(16),
+      CHAT_RATE_LIMIT_STORE: "blobs",
+    });
+    expect(config.CHAT_RATE_LIMIT_SALT).toBe("s".repeat(16));
+    expect(config.CHAT_RATE_LIMIT_STORE).toBe("blobs");
+    expect(() => parseServerConfig({ CHAT_RATE_LIMIT_SALT: "short" })).toThrow(
+      /CHAT_RATE_LIMIT_SALT/,
+    );
+    expect(() => parseServerConfig({ CHAT_RATE_LIMIT_STORE: "redis" })).toThrow(
+      /CHAT_RATE_LIMIT_STORE/,
+    );
   });
 });
 

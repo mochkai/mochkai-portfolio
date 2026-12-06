@@ -19,6 +19,7 @@
     "docker:down": "docker compose --profile prod down"
   },
   "dependencies": {
+    "@netlify/blobs": "11.1.9",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",

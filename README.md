@@ -57,20 +57,22 @@ npm run docker:down   # stop and remove both
 
 Copy `.env.example` to `.env`. Values are validated with zod when the server starts. Invalid values log every problem and stop the production server with exit code 1; `next dev` keeps running and shows the error on each request. Empty values count as unset.
 
-| Name                         | Required | Default                 | When    | Description                                                                                             |
-| ---------------------------- | -------- | ----------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `DATA_SOURCE`                | No       | `json`                  | Build   | Where content comes from. Only `json` is implemented. Pages are prerendered, so set it before building. |
-| `CORS_ALLOWED_ORIGINS`       | No       | empty (no cross-origin) | Runtime | Comma-separated origins allowed to call `/api` from a browser. `*` allows any origin.                   |
-| `CONTENT_API_URL`            | No       | unset                   | Runtime | Placeholder for a future remote content source. Unused by the `json` source.                            |
-| `CONTENT_API_TOKEN`          | No       | unset                   | Runtime | Placeholder for a future remote content source. Unused by the `json` source.                            |
-| `RESEND_API_KEY`             | No       | unset                   | Runtime | Resend API key for the `/contact` form. Server-only.                                                    |
-| `CONTACT_TO_EMAIL`           | No       | unset                   | Runtime | Inbox that receives contact messages. Server-only, never rendered.                                      |
-| `CONTACT_TRUSTED_PROXY_HOPS` | No       | `1`                     | Runtime | Proxies in front of the app that append to `X-Forwarded-For` (1 to 10). See "Contact form".             |
-| `CONTACT_FROM_EMAIL`         | No       | unset                   | Runtime | Sender on a Resend-verified domain: `contact@example.com` or `Portfolio <contact@example.com>`.         |
-| `CHAT_AGENT_URL`             | No       | unset (mock agent)      | Runtime | SSE endpoint of the chatbot agent for `/api/chat`. Unset: a built-in mock agent answers. Server-only.   |
-| `CHAT_AGENT_KEY`             | No       | unset                   | Runtime | Sent to the agent as `Authorization: Bearer <key>`. Server-only, never logged or sent to the browser.   |
-| `NEXT_PUBLIC_SITE_URL`       | No       | `http://localhost:3000` | Build   | Canonical site URL for metadata and Open Graph links. Inlined into the bundle.                          |
-| `NEXT_PUBLIC_CHATBOT_URL`    | No       | unset                   | Build   | URL of a separate chatbot app. Reserved for a future integration; not used yet.                         |
+| Name                         | Required | Default                 | When    | Description                                                                                                          |
+| ---------------------------- | -------- | ----------------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| `DATA_SOURCE`                | No       | `json`                  | Build   | Where content comes from. Only `json` is implemented. Pages are prerendered, so set it before building.              |
+| `CORS_ALLOWED_ORIGINS`       | No       | empty (no cross-origin) | Runtime | Comma-separated origins allowed to call `/api` from a browser. `*` allows any origin.                                |
+| `CONTENT_API_URL`            | No       | unset                   | Runtime | Placeholder for a future remote content source. Unused by the `json` source.                                         |
+| `CONTENT_API_TOKEN`          | No       | unset                   | Runtime | Placeholder for a future remote content source. Unused by the `json` source.                                         |
+| `RESEND_API_KEY`             | No       | unset                   | Runtime | Resend API key for the `/contact` form. Server-only.                                                                 |
+| `CONTACT_TO_EMAIL`           | No       | unset                   | Runtime | Inbox that receives contact messages. Server-only, never rendered.                                                   |
+| `CONTACT_TRUSTED_PROXY_HOPS` | No       | `1`                     | Runtime | Proxies in front of the app that append to `X-Forwarded-For` (1 to 10). See "Contact form".                          |
+| `CONTACT_FROM_EMAIL`         | No       | unset                   | Runtime | Sender on a Resend-verified domain: `contact@example.com` or `Portfolio <contact@example.com>`.                      |
+| `CHAT_AGENT_URL`             | No       | unset (mock agent)      | Runtime | SSE endpoint of the chatbot agent for `/api/chat`. Unset: a built-in mock agent answers. Server-only.                |
+| `CHAT_AGENT_KEY`             | No       | unset                   | Runtime | Sent to the agent as `Authorization: Bearer <key>`. Server-only, never logged or sent to the browser.                |
+| `CHAT_RATE_LIMIT_SALT`       | No       | random per instance     | Runtime | Secret salt (16+ characters) for hashing visitors in the chat rate limit. Set it in production. See "Rate limiting". |
+| `CHAT_RATE_LIMIT_STORE`      | No       | `auto`                  | Runtime | Chat rate-limit store: `auto` (Netlify Blobs on Netlify, memory elsewhere), `memory` or `blobs`.                     |
+| `NEXT_PUBLIC_SITE_URL`       | No       | `http://localhost:3000` | Build   | Canonical site URL for metadata and Open Graph links. Inlined into the bundle.                                       |
+| `NEXT_PUBLIC_CHATBOT_URL`    | No       | unset                   | Build   | URL of a separate chatbot app. Reserved for a future integration; not used yet.                                      |
 
 `CORS_ALLOWED_ORIGINS` entries must be exact origins: `*`, or something like `https://example.com` or `http://localhost:4000`, with no path and no trailing slash. Anything else is rejected at startup.
 
@@ -145,7 +147,39 @@ data: {}
 
 Zero or more `chunk` events, then exactly one `done` or `error` event, after which the stream closes. An `error` event carries a short message for the visitor, for example `{"message":"The assistant is unavailable right now. Please try again in a moment."}`. It may follow some chunks. If the visitor disconnects, the call to the agent is aborted.
 
+Over a rate limit the route answers `429` instead (see "Rate limiting").
+
 The route is for the site's own pages: it sends no CORS headers and has no `OPTIONS` handler. It logs nothing about message content or the visitor; a failed agent call logs only the kind of failure (for example `HTTP 502` or `timeout`).
+
+### Rate limiting
+
+Each visitor gets a light per-visitor limit (`src/lib/chat/rate-limiter.ts`, values in `CHAT_RATE_LIMITS` in `src/lib/chat/limits.ts`). It is a first line of defence for agent costs; the chatbot agent enforces its own, stricter limits.
+
+- **Short window:** 10 messages per minute (fixed windows on the clock minute).
+- **Daily cap:** 100 messages per UTC day.
+
+Only valid requests count (refused and invalid ones do not). Over a limit the route answers `429` with a `Retry-After` header (seconds) and the same wait in the body, which the chat UI turns into a friendly message:
+
+```json
+{
+  "error": "You're sending messages quickly. Please wait a moment and try again.",
+  "limit": "short",
+  "retryAfterSeconds": 45
+}
+```
+
+`limit` is `short` or `daily`; a daily refusal's `retryAfterSeconds` runs to the next UTC midnight.
+
+**Visitor key.** The visitor's IP address (Netlify's `x-nf-client-connection-ip` on Netlify, otherwise the trusted `X-Forwarded-For` entry chosen by `CONTACT_TRUSTED_PROXY_HOPS`) is hashed with HMAC-SHA256 under `CHAT_RATE_LIMIT_SALT` together with the UTC day. The IP is never stored or logged; the store keeps only `YYYY-MM-DD/<hash>` keys with three counters, and the same visitor gets an unrelated key each day. Set `CHAT_RATE_LIMIT_SALT` to a long random secret in production (for example `openssl rand -base64 32`), server-only. Without it each server instance makes up its own salt, so on Netlify each instance keys visitors differently and the limits are effectively per instance (a warning is logged once).
+
+**Store.** Counters live behind a small interface (`src/lib/chat/rate-limit-store.ts`) with two implementations:
+
+- **Memory** (local development, tests, Docker, any host without Netlify Blobs): per server process, reset on restart, at most 10,000 visitors tracked.
+- **Netlify Blobs** (production and Deploy Previews on Netlify): the site-wide store `chat-rate-limit`, shared by every function instance, read with strong consistency and written with conditional (ETag) writes. No setup is needed: Netlify provides the Blobs credentials to every function invocation, and `CHAT_RATE_LIMIT_STORE=auto` (the default) picks Blobs whenever that context is present. Set `memory` to opt out, or `blobs` to force it. Old days' keys are never read again; clear them from **Netlify → Blobs** if you like.
+
+The first chat request logs which store is in use (`[chat] rate limit store: blobs`).
+
+**Failures fail open.** If the store cannot be read or written (Blobs outage, missing Blobs context, repeated write conflicts), the request is allowed and the log gets only the store and error kind, for example `[chat] rate limit check failed (blobs, TypeError); allowing the request`. This is deliberate: the agent's own limits still apply, and a limiter outage should not take the chat down.
 
 ### Mock agent
 
@@ -163,7 +197,7 @@ This is the proposed contract for the separate agent project (#48). It is provis
 - **Request:** the site sends `POST <CHAT_AGENT_URL>` with `Content-Type: application/json`, `Accept: text/event-stream`, `Authorization: Bearer <CHAT_AGENT_KEY>` when a key is set, and the body `{ "messages": [{ "role": "user" | "assistant", "content": "..." }] }`: the validated, trimmed conversation, ending with the visitor's message. Nothing about the visitor (IP address, user agent, cookies) is sent.
 - **Response:** `200` with `Content-Type: text/event-stream`, using the same events the site streams to the browser: `event: chunk` with `data: {"text":"..."}`, then `event: done` (`data: {}`), or `event: error` with `data: {"message":"..."}`, a short human-readable message the visitor will see (at most 200 characters are shown; keep URLs and internals out of it). Comment lines (`: ping`) work as heartbeats; unknown event names are ignored; `\n` and `\r\n` line endings both work.
 - **Failures:** a non-2xx status, a non-SSE response, a malformed `chunk`, a stream that ends without `done` or `error`, or no complete reply within 60 seconds all reach the visitor as an `error` event with a generic message.
-- The agent should enforce its own limits too; the site's request validation is a first line of defence (per-visitor rate limiting follows in #50).
+- The agent should enforce its own limits too; the site's request validation is a first line of defence (see "Rate limiting").
 
 ## Content and data layer
 
@@ -317,6 +351,7 @@ src/
   data/         JSON content (profile, projects, experience)
   lib/
     config/     Validated environment variables (server and public)
+    chat/       Chat request validation, agent adapter, SSE encoding and rate limiter
     contact/    Contact form schema, spam checks, rate limiter and Resend sender
     data/       Repository interface and implementations
     http/       API helpers: JSON responses, CORS, error wrapper
@@ -342,6 +377,8 @@ In Netlify, open **Site configuration → Environment variables** and set the co
 - `RESEND_API_KEY`
 - `CONTACT_TO_EMAIL`
 - `CONTACT_FROM_EMAIL`
+
+Also set `CHAT_RATE_LIMIT_SALT` (a long random secret) for all contexts, so the chat rate limit is shared between function instances. The limiter uses Netlify Blobs automatically; nothing else needs configuring (see "Chat" → "Rate limiting").
 
 Previews then have no keys: the form validates but reports that sending isn't configured, so test submissions can never email you. Set `NEXT_PUBLIC_SITE_URL` to the production URL for the Production context. Previews and branch deploys use their own URL automatically. Netlify also adds `X-Robots-Tag: noindex` to previews.
 

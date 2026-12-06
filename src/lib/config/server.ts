@@ -21,6 +21,9 @@ export function isValidCorsOrigin(value: string): boolean {
   }
 }
 
+/** Settings for `CHAT_RATE_LIMIT_STORE`: `auto` (the default), `memory` or `blobs`. */
+export const CHAT_RATE_LIMIT_STORES = ["auto", "memory", "blobs"] as const;
+
 const corsOriginSchema = z.string().refine(isValidCorsOrigin, {
   error: (issue) =>
     `Invalid origin ${JSON.stringify(issue.input)}: use "*" or an origin like ` +
@@ -71,6 +74,11 @@ const serverEnvSchema = z.object({
   // server-only: never logged, never sent to the browser.
   CHAT_AGENT_URL: z.url({ protocol: /^https?$/ }).optional(),
   CHAT_AGENT_KEY: z.string().min(1).optional(),
+  // Chat rate limit (#50). The secret salt for the visitor hash (at least 16 characters); without
+  // it each server instance makes up its own, so hashes are not shared between instances.
+  CHAT_RATE_LIMIT_SALT: z.string().min(16).optional(),
+  // Where the counters live: "auto" picks Netlify Blobs when running on Netlify, memory otherwise.
+  CHAT_RATE_LIMIT_STORE: z.enum(CHAT_RATE_LIMIT_STORES).default("auto"),
 });
 
 export type ServerConfig = z.infer<typeof serverEnvSchema>;
