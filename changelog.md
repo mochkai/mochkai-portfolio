@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Chat route (#49, part of #48): `POST /api/chat` streams the assistant's reply as server-sent events (`chunk` events, then one `done` or `error` event with a short readable message).
+  - One agent adapter (`src/lib/chat/agent.ts`) calls the chatbot agent at `CHAT_AGENT_URL` (optional `CHAT_AGENT_KEY` as a bearer token), following the proposed contract now documented in README "Chat agent contract". Both variables are server-only, never logged and never in a response; agent failures (HTTP errors, non-SSE replies, malformed events, a missing `done`, a 60 second timeout) become a generic `error` event. A visitor disconnecting aborts the agent call.
+  - Without `CHAT_AGENT_URL` a built-in mock agent streams a canned on-brand reply; `[mock:slow]` in the latest message slows it to one word every 400 ms and `[mock:fail]` makes it fail after three words, for tests.
+  - Validation (`src/lib/chat/schema.ts`, limits in `src/lib/chat/limits.ts`): JSON only (415), roles `user`/`assistant` only, the last message from the visitor, no empty messages, at most 1000 characters per message, 20 messages, 8000 characters in total and a 64 KB body; refusals are `400`/`413` JSON `{ error }` that never echo the input, and the agent is not called. The body is read with a size cap.
+  - The route logs nothing about message content or the visitor. Route-level tests in `tests/api/chat.test.ts`; README "Chat", `.env.example` and `netlify.toml` document the variables.
 - Agent skills setup: an `## Agent skills` section in `AGENTS.md` and `docs/agents/` (issue tracker, triage labels, domain docs) so engineering skills know where issues live; the four missing triage labels were created on GitHub.
 - Netlify deploy previews (#45): `netlify.toml` builds every pull request as a Deploy Preview using its own URL for `NEXT_PUBLIC_SITE_URL`, and production from `master`. The contact form keys are set for the Production context only, so previews can't send email. README "Deployment" explains the setup.
 - `DESIGN.md` moved to `docs/DESIGN.md`, the new home for the design system; references in the README, source comments and tests are updated. `docs/DESIGN.md` now also records the Netlify hosting decision and setup steps. Entries below that mention `DESIGN.md` refer to this file.

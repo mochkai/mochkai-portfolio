@@ -79,6 +79,18 @@ describe("parseServerConfig", () => {
     expect(message).toContain("DATA_SOURCE");
     expect(message).toContain("CONTENT_API_URL");
   });
+
+  it("accepts an http(s) CHAT_AGENT_URL and rejects anything else", () => {
+    const config = parseServerConfig({
+      CHAT_AGENT_URL: "https://agent.example/v1/chat",
+      CHAT_AGENT_KEY: "k",
+    });
+    expect(config.CHAT_AGENT_URL).toBe("https://agent.example/v1/chat");
+    expect(config.CHAT_AGENT_KEY).toBe("k");
+    for (const bad of ["not a url", "ftp://agent.example/chat"]) {
+      expect(() => parseServerConfig({ CHAT_AGENT_URL: bad }), bad).toThrow(/CHAT_AGENT_URL/);
+    }
+  });
 });
 
 describe("contact mail config", () => {

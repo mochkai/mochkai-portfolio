@@ -67,6 +67,8 @@ Copy `.env.example` to `.env`. Values are validated with zod when the server sta
 | `CONTACT_TO_EMAIL`           | No       | unset                   | Runtime | Inbox that receives contact messages. Server-only, never rendered.                                      |
 | `CONTACT_TRUSTED_PROXY_HOPS` | No       | `1`                     | Runtime | Proxies in front of the app that append to `X-Forwarded-For` (1 to 10). See "Contact form".             |
 | `CONTACT_FROM_EMAIL`         | No       | unset                   | Runtime | Sender on a Resend-verified domain: `contact@example.com` or `Portfolio <contact@example.com>`.         |
+| `CHAT_AGENT_URL`             | No       | unset (mock agent)      | Runtime | SSE endpoint of the chatbot agent for `/api/chat`. Unset: a built-in mock agent answers. Server-only.   |
+| `CHAT_AGENT_KEY`             | No       | unset                   | Runtime | Sent to the agent as `Authorization: Bearer <key>`. Server-only, never logged or sent to the browser.   |
 | `NEXT_PUBLIC_SITE_URL`       | No       | `http://localhost:3000` | Build   | Canonical site URL for metadata and Open Graph links. Inlined into the bundle.                          |
 | `NEXT_PUBLIC_CHATBOT_URL`    | No       | unset                   | Build   | URL of a separate chatbot app. Reserved for a future integration; not used yet.                         |
 
@@ -109,6 +111,59 @@ The rate limits live in the server process's memory: they reset on restart and a
 The client IP comes from `X-Forwarded-For`, so **the site must run behind a proxy or platform that sets that header** (Vercel does; so do nginx, Caddy and Coolify's Traefik when configured to). Each proxy appends the address it received the request from, so only the right-hand entries can be trusted. The limit uses the entry `CONTACT_TRUSTED_PROXY_HOPS` from the right: keep the default `1` for Vercel or a single reverse proxy, and use `2` if a CDN sits in front of your reverse proxy, and so on. Without the header it falls back to `X-Real-IP`, then to one shared "unknown" budget.
 
 `/contact` is deliberately fully static (no request-time parts). In Next 16.4, a no-JavaScript form post to a partially prerendered page answers with a blank document, so the timing token is fetched by the browser instead of being streamed into the page.
+
+## Chat
+
+`POST /api/chat` (`src/app/api/chat/route.ts`) takes a conversation from the site's own pages and streams the assistant's reply back as server-sent events. It forwards the conversation to the chatbot agent, a separate project, through one adapter module, `src/lib/chat/agent.ts`; when the agent's final contract is published only that file changes. The agent's URL and key are server-only: they are never logged, never put in a response, and must never get a `NEXT_PUBLIC_` prefix.
+
+### Request
+
+```json
+{ "messages": [{ "role": "user", "content": "What have you built?" }] }
+```
+
+- `Content-Type: application/json`, otherwise `415`.
+- `role` is `user` or `assistant` (no `system`); the last message must be the visitor's. Other keys on a message are dropped.
+- Limits (`src/lib/chat/limits.ts`, shared with the UI): at most 20 messages, 1000 characters per message (after trimming, never empty), 8000 characters in total, 64 KB of body.
+
+Invalid requests get JSON `{ "error": "<message>" }` and the agent is not called: `400` (bad JSON or shape, bad role, empty or too long message, too many messages, last message not the visitor's), `413` (body or total too large), `415` (not JSON). The message never echoes the input.
+
+### Response
+
+`200` with `Content-Type: text/event-stream`. Each event has an `event:` name and one `data:` line of JSON:
+
+```text
+event: chunk
+data: {"text":"Greetings, "}
+
+event: chunk
+data: {"text":"traveller!"}
+
+event: done
+data: {}
+```
+
+Zero or more `chunk` events, then exactly one `done` or `error` event, after which the stream closes. An `error` event carries a short message for the visitor, for example `{"message":"The assistant is unavailable right now. Please try again in a moment."}`. It may follow some chunks. If the visitor disconnects, the call to the agent is aborted.
+
+The route is for the site's own pages: it sends no CORS headers and has no `OPTIONS` handler. It logs nothing about message content or the visitor; a failed agent call logs only the kind of failure (for example `HTTP 502` or `timeout`).
+
+### Mock agent
+
+Without `CHAT_AGENT_URL` (local development, CI, Deploy Previews unless you set it there) a built-in mock agent streams a short canned reply word by word, then `done`. Two phrases anywhere in the latest user message switch it into test modes:
+
+- `[mock:slow]`: the same reply, one word every 400 ms (about 17 seconds in all), for testing "stop".
+- `[mock:fail]`: three words, then an `error` event and no `done`, for testing error and retry.
+
+A real agent ignores these phrases; they are just text to it.
+
+### Chat agent contract
+
+This is the proposed contract for the separate agent project (#48). It is provisional until the agent project publishes its own; only `src/lib/chat/agent.ts` implements it.
+
+- **Request:** the site sends `POST <CHAT_AGENT_URL>` with `Content-Type: application/json`, `Accept: text/event-stream`, `Authorization: Bearer <CHAT_AGENT_KEY>` when a key is set, and the body `{ "messages": [{ "role": "user" | "assistant", "content": "..." }] }`: the validated, trimmed conversation, ending with the visitor's message. Nothing about the visitor (IP address, user agent, cookies) is sent.
+- **Response:** `200` with `Content-Type: text/event-stream`, using the same events the site streams to the browser: `event: chunk` with `data: {"text":"..."}`, then `event: done` (`data: {}`), or `event: error` with `data: {"message":"..."}`, a short human-readable message the visitor will see (at most 200 characters are shown; keep URLs and internals out of it). Comment lines (`: ping`) work as heartbeats; unknown event names are ignored; `\n` and `\r\n` line endings both work.
+- **Failures:** a non-2xx status, a non-SSE response, a malformed `chunk`, a stream that ends without `done` or `error`, or no complete reply within 60 seconds all reach the visitor as an `error` event with a generic message.
+- The agent should enforce its own limits too; the site's request validation is a first line of defence (per-visitor rate limiting follows in #50).
 
 ## Content and data layer
 
@@ -225,7 +280,7 @@ Icon licences: brand logos come from Simple Icons (CC0 1.0; the logos remain tra
 
 ## Public API
 
-A read-only JSON API for other projects. All endpoints use `GET` (and `OPTIONS` for preflight).
+A read-only JSON API for other projects. All endpoints use `GET` (and `OPTIONS` for preflight). `/api/chat` is not part of it: it is same-origin only (see "Chat").
 
 | Endpoint               | Returns                                                                                                                 |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
