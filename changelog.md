@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Netlify deploy previews (#45): `netlify.toml` builds every pull request as a Deploy Preview using its own URL for `NEXT_PUBLIC_SITE_URL`, and production from `master`. The contact form keys are set for the Production context only, so previews can't send email. README "Deployment" explains the setup.
 - Experience page rework (#41).
   - Per-role `showDates` in `experience.json` replaces `DATED_COMPANY_LIMIT`: the four main roles show their month range ("Nov 2022 – Jun 2026"), small and muted (mono, no accent or glow), top right in the card header from `sm` and directly under the company line on phones (one element). `toPublicExperience` keeps dates only for those roles, on the page and in `/api/experience`; every other role's dates never leave the server. The schema rejects `showDates` without both dates.
   - Clearer role cards: the role title is the heading, the company sits on its own mono accent line with a muted one-line company description from the resume (`companyDescription`), and the body opens with the role in one muted sentence (`summary`, "my main role there", now set on every role; BigPanda's duplicate first bullet is gone).
