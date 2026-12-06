@@ -30,3 +30,35 @@ export interface ChatMessage {
   role: ChatRole;
   content: string;
 }
+
+/**
+ * Per-visitor rate limits on `/api/chat` (#50): a short window and a daily cap. A light first
+ * line of defence only; the chatbot agent enforces its own, stricter limits.
+ */
+export const CHAT_RATE_LIMITS = {
+  /** Messages allowed per visitor in one short window. */
+  shortLimit: 10,
+  /** Length of the short window in ms (fixed windows aligned to the clock). */
+  shortWindowMs: 60 * 1000,
+  /** Messages allowed per visitor per UTC day. */
+  dailyLimit: 100,
+} as const;
+
+/** Which limit refused a request: the short window or the daily cap. */
+export type ChatRateLimitScope = "short" | "daily";
+
+/** Messages for a `429`, by the limit that was reached. They never mention the visitor. */
+export const CHAT_RATE_LIMIT_ERRORS: Record<ChatRateLimitScope, string> = {
+  short: "You're sending messages quickly. Please wait a moment and try again.",
+  daily: "You've reached today's message limit. Please come back tomorrow.",
+};
+
+/**
+ * JSON body of a `429` from `/api/chat`. `retryAfterSeconds` matches the `Retry-After` header,
+ * so the chat UI can say when the visitor may try again without reading headers.
+ */
+export interface ChatRateLimitedBody {
+  error: string;
+  limit: ChatRateLimitScope;
+  retryAfterSeconds: number;
+}

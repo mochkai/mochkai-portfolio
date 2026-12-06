@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Chat rate limit (#50, part of #48): `/api/chat` limits each visitor to 10 messages per minute and 100 per UTC day; over a limit it answers `429` with a `Retry-After` header and a JSON `{ error, limit, retryAfterSeconds }` retry hint. Only valid requests count.
+  - Visitors are keyed by an HMAC-SHA256 of their IP and the UTC day under `CHAT_RATE_LIMIT_SALT` (new, server-only); IPs are never stored or logged, and keys change daily.
+  - Counters sit behind a small store interface: in memory for local development and tests, Netlify Blobs (new dependency `@netlify/blobs`, store `chat-rate-limit`, strong consistency, conditional writes) when running on Netlify, picked automatically; `CHAT_RATE_LIMIT_STORE` (new) can force either.
+  - Fails open: a store failure allows the request and logs only the store and error kind, since the agent enforces its own limits.
+  - Route tests in `tests/api/chat-rate-limit.test.ts`; README "Chat" → "Rate limiting", `.env.example` and `netlify.toml` document it.
 - Chat route (#49, part of #48): `POST /api/chat` streams the assistant's reply as server-sent events (`chunk` events, then one `done` or `error` event with a short readable message).
   - One agent adapter (`src/lib/chat/agent.ts`) calls the chatbot agent at `CHAT_AGENT_URL` (optional `CHAT_AGENT_KEY` as a bearer token), following the proposed contract now documented in README "Chat agent contract". Both variables are server-only, never logged and never in a response; agent failures (HTTP errors, non-SSE replies, malformed events, a missing `done`, a 60 second timeout) become a generic `error` event. A visitor disconnecting aborts the agent call.
   - Without `CHAT_AGENT_URL` a built-in mock agent streams a canned on-brand reply; `[mock:slow]` in the latest message slows it to one word every 400 ms and `[mock:fail]` makes it fail after three words, for tests.
