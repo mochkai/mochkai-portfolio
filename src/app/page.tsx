@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { AchievementList } from "@/components/AchievementList";
+import { ChatPanel } from "@/components/ChatPanel";
 import { Collectible } from "@/components/Collectible";
 import { HomePortal } from "@/components/HomePortal";
 import { JoinTheParty } from "@/components/JoinTheParty";
@@ -29,11 +30,14 @@ const LOGO_SRC = "/images/logo.svg";
  * 1. The hero: the logo powers on, a `Player 1` HUD label, the owner's name, title and bio, a
  *    glowing "Press Start" CTA to the projects and secondary CTAs, then "Achievements unlocked"
  *    (`profile.achievements`, key resume metrics).
- * 2. The "world map": one portal per section. Skills shows a live miniature of the real About
+ * 2. "Ask mochkai": the inline AI chat panel ({@link ChatPanel}), a left/right chat with the
+ *    site's AI assistant, which only knows what is on the site. Its conversation is in memory
+ *    only and shared with other chat surfaces.
+ * 3. The "world map": one portal per section. Skills shows a live miniature of the real About
  *    skill map (same data and Constellation layout, decorative) and links to `/about#skills`;
  *    Experience is a quest-log teaser of the newest roles (role and employer only, no dates);
  *    Featured projects are the completed-quest cards with a link to the quest board.
- * 3. The compact "Join the party" contact band, linking to `/contact`.
+ * 4. The compact "Join the party" contact band, linking to `/contact`.
  *
  * Projects and experience are redacted (`toPublicProjects`, `toPublicExperience`), so no dates
  * reach the page. A hidden rune shard sits beside the featured heading. Every animation is CSS
@@ -115,6 +119,16 @@ export default async function HomePage() {
           headingId="home-achievements-heading"
           className="mt-10"
         />
+      </Card>
+
+      {/* mochkai: an AI chat about what is on this site, composer always in view. */}
+      <Card
+        as="section"
+        aria-labelledby="home-chat-heading"
+        data-testid="home-chat"
+        className="mt-10 scroll-mt-4 p-4 sm:scroll-mt-20 sm:p-6"
+      >
+        <ChatPanel idPrefix="home-chat" ownerName={profile.name} />
       </Card>
 
       {/* The world map: one portal per section of the site. */}
