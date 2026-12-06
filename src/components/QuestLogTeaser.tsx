@@ -41,7 +41,7 @@ export function earlierEmployers(
  * with one node per role, each showing the role and the employer, then "Earlier experience": the
  * remaining employers on one compact line, pushed to the bottom of the portal (`mt-auto`) so the
  * panel fills next to the taller Skills portal, under the same "Earlier experience" heading as the
- * Experience page. No dates, durations or counts of roles or years (DESIGN.md "Content and
+ * Experience page. No dates, durations or counts of roles or years (docs/DESIGN.md "Content and
  * privacy"), and customers never appear: only the
  * `role` and `company` fields are read. Renders nothing when there is no entry.
  */

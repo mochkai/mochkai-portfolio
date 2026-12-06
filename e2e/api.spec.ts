@@ -26,7 +26,7 @@ test.describe("API", () => {
     const text = await res.text();
     const body: Record<string, unknown>[] = JSON.parse(text);
     expect(body.length).toBeGreaterThan(0);
-    // DESIGN.md "Content and privacy": project dates are redacted from the API (#7).
+    // docs/DESIGN.md "Content and privacy": project dates are redacted from the API (#7).
     for (const project of body) {
       expect(project).not.toHaveProperty("startDate");
       expect(project).not.toHaveProperty("endDate");

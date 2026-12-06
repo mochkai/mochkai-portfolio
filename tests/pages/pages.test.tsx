@@ -240,7 +240,7 @@ describe("HomePage", () => {
     for (const id of ids) expect(about.container.querySelector(`[id="${id}"]`)).toBeNull();
   });
 
-  // DESIGN.md: no age signals and no dates anywhere, including the featured projects.
+  // docs/DESIGN.md: no age signals and no dates anywhere, including the featured projects.
   it("shows no age signals and no dates anywhere on the page", async () => {
     const { container } = render(await HomePage());
     const text = container.textContent ?? "";
@@ -441,7 +441,7 @@ describe("ExperiencePage", () => {
     expect(h2).toContain("Earlier experience");
   });
 
-  // Only roles with showDates publish dates (DESIGN.md "Content and privacy", #41).
+  // Only roles with showDates publish dates (docs/DESIGN.md "Content and privacy", #41).
   it("renders dates for showDates roles only, with the real content data", async () => {
     const { container } = render(await ExperiencePage());
     const html = container.innerHTML;
@@ -634,7 +634,7 @@ describe("AboutPage", () => {
     expect(container.textContent).not.toMatch(/\d\s*%/);
   });
 
-  // DESIGN.md: no age signals and no dates anywhere.
+  // docs/DESIGN.md: no age signals and no dates anywhere.
   it("shows no age signals and no dates", async () => {
     const { container } = render(await AboutPage());
     const text = container.textContent ?? "";

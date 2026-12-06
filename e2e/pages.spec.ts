@@ -64,7 +64,7 @@ test.describe("pages", () => {
     await expect(
       hero.getByRole("region", { name: "Achievements unlocked" }).getByTestId("achievement"),
     ).toHaveCount(4);
-    // No age signals or dates anywhere on the page (DESIGN.md "Content and privacy").
+    // No age signals or dates anywhere on the page (docs/DESIGN.md "Content and privacy").
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/\byears?\b|\bsince\b/i);
     expect(text).not.toMatch(/\b(19|20)\d{2}\b/);

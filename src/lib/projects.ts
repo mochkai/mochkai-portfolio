@@ -16,7 +16,7 @@ export function projectStatus(project: Project): ProjectStatus {
 
 /**
  * A project as it may leave the server: every field except `startDate` and `endDate`
- * (DESIGN.md "Content and privacy": no dates anywhere), plus its {@link ProjectStatus}.
+ * (docs/DESIGN.md "Content and privacy": no dates anywhere), plus its {@link ProjectStatus}.
  */
 export type PublicProject = Omit<Project, "startDate" | "endDate" | "order" | "status"> & {
   status: ProjectStatus;

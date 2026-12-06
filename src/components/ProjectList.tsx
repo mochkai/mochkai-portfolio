@@ -11,7 +11,7 @@ import { TiltCard } from "./TiltCard";
 export interface ProjectListProps {
   /**
    * Projects to show, already redacted with `toPublicProjects`, so no dates can be rendered
-   * (DESIGN.md "Content and privacy").
+   * (docs/DESIGN.md "Content and privacy").
    */
   projects: readonly PublicProject[];
   /** Heading level for each project title, so the list fits the page outline. */

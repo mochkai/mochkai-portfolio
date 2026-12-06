@@ -242,6 +242,26 @@ Current code evidence only:
 
 Required for new work: all motion (parallax, scroll and hover animations) is reduced or turned off under `prefers-reduced-motion: reduce`. The global baseline in `globals.css`, the `motion-reduce:` utilities and `usePrefersReducedMotion()` do this (see Motion above).
 
+### Hosting and deploy previews
+
+**Decision:** the site is hosted on **Netlify**, connected to the GitHub repository (`mochkai/mochkai-portfolio`). `master` deploys to production, and every pull request builds as a **Deploy Preview** (the link appears on the PR), so changes can be reviewed on a real URL, including on a phone. The Docker image (`Dockerfile`) stays supported as a self-hosting fallback and is what local container previews use.
+
+How it is wired:
+
+- `netlify.toml` holds the build config: `npm run build`, `NEXT_TELEMETRY_DISABLED=1`, and for Deploy Previews and branch deploys `NEXT_PUBLIC_SITE_URL=$DEPLOY_PRIME_URL`, so links and social metadata use the preview's own address. Netlify detects Next.js itself, so no plugin is listed, and the Node version comes from `.nvmrc`.
+- Netlify sends `X-Robots-Tag: noindex` on previews and branch deploys by itself, so previews are not indexed.
+- **Secrets live only in Netlify, never in the repo.** Under Site configuration → Environment variables, set `RESEND_API_KEY`, `CONTACT_TO_EMAIL` and `CONTACT_FROM_EMAIL` for the **Production** context only. Previews have no keys: the contact form still validates but reports that sending isn't configured, so a test submission can never send email. Set `NEXT_PUBLIC_SITE_URL` to the production URL for Production.
+- `NEXT_PUBLIC_*` variables are baked in at build time, so changing one needs a new deploy.
+
+Setting it up or checking it:
+
+1. In Netlify, import the repository from GitHub (Add new project → Import an existing project).
+2. Site configuration → Build & deploy → confirm the repository is linked, the production branch is `master`, and **Deploy Previews** are enabled for pull requests.
+3. Add the environment variables above, scoped to Production.
+4. Open a pull request and wait for the "Deploy Preview" check; the preview URL is in the PR's checks.
+
+If a preview build fails, read the deploy log first: the site relies on Cache Components (PPR) and `output: "standalone"` (used for Docker), the most likely places for Netlify's Next.js runtime to differ from a local build.
+
 ### Workflow
 
 - One branch per change, named `<type>/<issue#>-<slug>` (or `<type>/<slug>` when there is no GitHub issue), where `<type>` is a Conventional Commits type (`feat`, `fix`, `chore`, `docs`, ...).

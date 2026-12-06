@@ -114,7 +114,7 @@ The client IP comes from `X-Forwarded-For`, so **the site must run behind a prox
 
 Content lives in JSON files in `src/data/` (`profile.json`, `projects.json`, `experience.json`) and is validated by zod schemas in `src/lib/schemas/`. Pages and API routes never read files directly; they call `getRepository()` from `src/lib/data`, which returns a `PortfolioRepository` for the configured `DATA_SOURCE`. The JSON repository validates and deep-freezes its data, so it cannot be mutated by callers.
 
-The bundled content is the owner's real profile, work history and work case studies (projects have no code or live links). Privacy rules for content (see DESIGN.md "Content and privacy"):
+The bundled content is the owner's real profile, work history and work case studies (projects have no code or live links). Privacy rules for content (see docs/DESIGN.md "Content and privacy"):
 
 - No email address, phone number, postal address or location anywhere: the profile and experience schemas have no such fields, and zod strips unknown keys, so a stray `email` in the JSON never reaches a page or the API. Visitors get in touch only through the `/contact` form, whose inbox is a server-only env var.
 - Employers may be named; their customers are described generically ("a global sightseeing tour operator"), never by name.
