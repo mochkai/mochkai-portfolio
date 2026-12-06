@@ -67,6 +67,10 @@ const serverEnvSchema = z.object({
   // Proxies in front of the app that append to X-Forwarded-For; the rate limit keys on the
   // entry this many from the right (a client can spoof everything to the left of it).
   CONTACT_TRUSTED_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
+  // Chat agent (#49). Without a URL, /api/chat answers from the built-in mock agent. Both are
+  // server-only: never logged, never sent to the browser.
+  CHAT_AGENT_URL: z.url({ protocol: /^https?$/ }).optional(),
+  CHAT_AGENT_KEY: z.string().min(1).optional(),
 });
 
 export type ServerConfig = z.infer<typeof serverEnvSchema>;

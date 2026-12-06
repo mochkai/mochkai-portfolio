@@ -10,6 +10,9 @@
 #   RESEND_API_KEY, CONTACT_TO_EMAIL, CONTACT_FROM_EMAIL
 # Without them the contact form validates but reports that sending isn't configured, so
 # previews can never send email.
+#
+# Chat agent (optional): CHAT_AGENT_URL and CHAT_AGENT_KEY. Without CHAT_AGENT_URL, /api/chat
+# answers from the built-in mock agent, so previews work (and cost nothing) without them.
 
 [build]
   command = "npm run build"
