@@ -247,9 +247,20 @@ scripts/        Build helper scripts
 
 ## Deployment
 
-Not decided yet. Options:
+### Netlify (previews and production)
 
-- Vercel.
+`netlify.toml` configures the build. With the repository imported from GitHub, Netlify builds production from `master` and every pull request as a **Deploy Preview** (the link appears on the PR).
+
+In Netlify, open **Site configuration → Environment variables** and set the contact form keys for the **Production** context only:
+
+- `RESEND_API_KEY`
+- `CONTACT_TO_EMAIL`
+- `CONTACT_FROM_EMAIL`
+
+Previews then have no keys: the form validates but reports that sending isn't configured, so test submissions can never email you. Set `NEXT_PUBLIC_SITE_URL` to the production URL for the Production context. Previews and branch deploys use their own URL automatically. Netlify also adds `X-Robots-Tag: noindex` to previews.
+
+### Other options
+
 - The Docker image on a VPS (for example Hetzner, or Fly.io), optionally managed with Coolify.
 - A container platform such as Google Cloud Run.
 
