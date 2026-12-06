@@ -203,10 +203,7 @@ test.describe("project media", () => {
       // The viewer still opens on the full image.
       await frame.click();
       await expect(viewer(page)).toHaveAccessibleName(MEDIA[BUILDER][1].caption);
-      await expect(viewer(page).getByRole("link", { name: /^Open file/ })).toHaveAttribute(
-        "href",
-        MEDIA[BUILDER][1].src,
-      );
+      await expect(viewer(page).getByRole("link", { name: /Open file/ })).toHaveCount(0);
     });
   }
 
@@ -245,7 +242,7 @@ test.describe("project media", () => {
 
     const zoomed = await scale(page);
     await page.mouse.dblclick(cx, cy);
-    await expect.poll(() => scale(page)).toBeGreaterThan(zoomed * 1.5);
+    await expect.poll(() => scale(page)).toBeGreaterThan(zoomed * 3);
     // The page itself never zoomed or scrolled sideways.
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
@@ -263,11 +260,9 @@ test.describe("project media", () => {
     await expect(button).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("the viewer offers the original file in a new tab", async ({ page }) => {
+  test("the viewer has no Open file link", async ({ page }) => {
     await openViewer(page);
-    const link = viewer(page).getByRole("link", { name: /^Open file.*opens in a new tab/ });
-    await expect(link).toHaveAttribute("href", MEDIA[BUILDER][0].src);
-    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(viewer(page).getByRole("link", { name: /Open file/ })).toHaveCount(0);
   });
 
   test.describe("on a 375 px phone with touch", () => {

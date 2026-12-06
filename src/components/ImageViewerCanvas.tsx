@@ -174,11 +174,6 @@ export function ImageViewerCanvas({ item, fullscreenTarget }: ImageViewerCanvasP
             Full screen
           </button>
         )}
-        <a href={item.src} target="_blank" rel="noopener noreferrer" className={TEXT_BUTTON}>
-          Open file
-          <span aria-hidden="true">↗</span>
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
       </div>
     </>
   );

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ImageViewerCanvas } from "@/components/ImageViewerCanvas";
 import { MEDIA_FRAME } from "@/components/mediaStyles";
+import { buttonClasses } from "@/components/ui/buttonStyles";
 import { Button } from "@/components/ui/Button";
 import { useScrollLock } from "@/lib/hooks/use-scroll-lock";
 import { isSvgImage } from "@/lib/images";
@@ -132,19 +133,23 @@ export function MediaImageFigure({
             aria-haspopup="dialog"
             aria-label="View full size"
             aria-describedby={captionId}
-            className="absolute right-2 bottom-2 inline-flex size-8 items-center justify-center rounded border border-media-edge bg-media-paper/90 text-media-ink shadow-sm transition-colors hover:bg-media-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className={buttonClasses(
+              "secondary",
+              "absolute right-3 bottom-3 size-11 bg-surface px-0!",
+              "sm",
+            )}
           >
             <svg
               aria-hidden="true"
               viewBox="0 0 16 16"
-              className="size-4"
+              className="size-5"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <path d="M10 2h4v4M6 14H2v-4M14 2l-4.5 4.5M2 14l4.5-4.5" />
+              <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4M2 2l4 4M14 2l-4 4M14 14l-4-4M2 14l4-4" />
             </svg>
           </button>
         </div>
