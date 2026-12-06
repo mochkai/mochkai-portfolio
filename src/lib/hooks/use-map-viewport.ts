@@ -65,6 +65,22 @@ export interface MapViewportOptions {
    * sits `bottomPx` CSS px above the frame's bottom (see `startView`).
    */
   startPin?: { below: number; bottomPx: number } | null;
+  /**
+   * Open at the full view (`fitView` of `bounds`) instead of the start node at `DEFAULT_SCALE`;
+   * Centre then returns there too. The image viewer uses it, so a picture opens whole.
+   */
+  startAtFit?: boolean;
+  /**
+   * What a double tap or double click on empty space does: `centre` (default) returns to the
+   * start view; `zoom` zooms in two steps at that point, or back to the start view once zoomed
+   * all the way in.
+   */
+  doubleTap?: "centre" | "zoom";
+  /**
+   * Which wheel turns zoom: `modifier` (default) only Ctrl or Cmd + wheel, so a plain wheel
+   * scrolls the page; `always` every wheel (a full-screen viewer with no page to scroll).
+   */
+  wheelZoom?: "modifier" | "always";
 }
 
 /** Everything the map frame needs from {@link useMapViewport}. */
@@ -110,6 +126,10 @@ export interface MapViewport {
   frameSize: Size | null;
   /** Where a map point is in the frame right now, in CSS px; `null` before measuring. */
   toFrame: (point: Point) => Point | null;
+  /** Pans by a distance in CSS px (the content follows, as in a drag), animated. */
+  panByPx: (dx: number, dy: number) => void;
+  /** The current scale (CSS px per map unit), or `null` before the frame is measured. */
+  scale: number | null;
 }
 
 /** How long an animated zoom or pan takes. */
@@ -156,7 +176,8 @@ interface Gesture {
  *   tap brings it back), and nothing eases or snaps back after a drag or when a card closes.
  *   Only the scale has limits.
  * - The map opens on the start node at the fixed `DEFAULT_SCALE` (`startView`: centred, or
- *   pinned near the bottom with `startPin`); Centre and a double tap return there and Full view fits every node clear of the toolbar bands (`fitArea`).
+ *   pinned near the bottom with `startPin`), or whole with `startAtFit` (the image viewer); Centre
+ *   and a double tap (or, with `doubleTap: "zoom"`, a double tap at full zoom) return there and Full view fits every node clear of the toolbar bands (`fitArea`).
  * - Releasing a fast drag glides to a stop, and the buttons animate, unless reduced motion is
  *   on: then every change is instant and there is no inertia.
  * - The server and the first client render use the fitted box as the `viewBox`; the view is
@@ -175,6 +196,9 @@ export function useMapViewport({
   edgeInset = 0,
   onInteract,
   startPin = null,
+  startAtFit = false,
+  doubleTap = "centre",
+  wheelZoom = "modifier",
 }: MapViewportOptions): MapViewport {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [frameElement, setFrameElement] = useState<HTMLDivElement | null>(null);
@@ -203,12 +227,15 @@ export function useMapViewport({
   const limits = area === null ? null : zoomLimits(fitView(bounds, area).scale, readable);
   // The stored scale is re-clamped every render, so a resize never leaves it outside the new
   // limits. The position is never constrained.
+  /** The view the map opens at and Centre returns to, for a measured frame. */
+  const homeView = (frame: Size, inner: Size): MapView =>
+    startAtFit ? fitView(bounds, inner) : startView(start, DEFAULT_SCALE, pinFor(frame));
   const view: MapView | null =
-    size === null || limits === null
+    size === null || limits === null || area === null
       ? null
       : stored?.key === viewKey
         ? clampScale(stored.view, limits)
-        : startView(start, DEFAULT_SCALE, pinFor(size));
+        : homeView(size, area);
 
   /** Stores a new view (its scale kept in range) for the current layout. */
   const setView = (next: MapView) => {
@@ -343,11 +370,13 @@ export function useMapViewport({
     };
   }, []);
 
-  /** Ctrl or Cmd + wheel (and trackpad pinch) zooms at the pointer; a plain wheel scrolls. */
+  /**
+   * Ctrl or Cmd + wheel (and trackpad pinch) zooms at the pointer; a plain wheel scrolls, unless
+   * `wheelZoom` is `always`.
+   */
   const onWheel = useEffectEvent((event: WheelEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || view === null || size === null || limits === null) {
-      return;
-    }
+    const zooms = wheelZoom === "always" || event.ctrlKey || event.metaKey;
+    if (!zooms || view === null || size === null || limits === null) return;
     event.preventDefault();
     onInteract?.();
     stopMotion();
@@ -466,10 +495,30 @@ export function useMapViewport({
     onInteract?.();
     animateTo(fitView(bounds, area));
   };
-  /** Returns to the start view: the start node at the default scale. */
+  /** Returns to the start view: the start node at the default scale (or the full view). */
   const centre = () => {
     onInteract?.();
-    animateTo(startView(start, DEFAULT_SCALE, size === null ? undefined : pinFor(size)));
+    if (size === null || area === null) return;
+    animateTo(homeView(size, area));
+  };
+  /** Pans by `dx`, `dy` CSS px, animated (arrow keys in the image viewer). */
+  const panByPx = (dx: number, dy: number) => {
+    if (view === null) return;
+    onInteract?.();
+    animateTo(panBy(animationTarget.current ?? view, dx, dy));
+  };
+  /**
+   * A double tap or click at `point` (frame px): zooms in two steps there, or returns to the
+   * start view when already zoomed all the way in.
+   */
+  const doubleTapZoom = (point: Point) => {
+    if (view === null || size === null || limits === null) return;
+    if (view.scale >= limits.max * 0.98) {
+      centre();
+      return;
+    }
+    onInteract?.();
+    animateTo(zoomAt(view, ZOOM_STEP * ZOOM_STEP, point, size, limits));
   };
   /** Pans a point into view if it is not already. */
   const reveal = (point: Point, radius: number) => {
@@ -522,7 +571,8 @@ export function useMapViewport({
       Math.hypot(point.x - previous.x, point.y - previous.y) < DOUBLE_TAP_PX
     ) {
       g.lastTap = null;
-      centre();
+      if (doubleTap === "zoom") doubleTapZoom(point);
+      else centre();
     } else {
       g.lastTap = { t: event.timeStamp, ...point };
     }
@@ -579,5 +629,7 @@ export function useMapViewport({
     centreOn,
     frameSize: size,
     toFrame: (point) => (view === null || size === null ? null : mapToFrame(view, size, point)),
+    panByPx,
+    scale: view?.scale ?? null,
   };
 }

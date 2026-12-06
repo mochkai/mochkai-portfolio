@@ -2,7 +2,7 @@ import { buttonClasses } from "@/components/ui/buttonStyles";
 
 /** Props for {@link MediaExternalLink}. */
 export interface MediaExternalLinkProps {
-  /** Where the link goes: a provider's viewer or a local image file. */
+  /** Where the link goes: a provider's viewer. */
   href: string;
   /** Visible link text. */
   children: string;
@@ -10,7 +10,7 @@ export interface MediaExternalLinkProps {
 
 /**
  * A compact secondary button that opens `href` in a new tab, announced as such. A plain `<a>`
- * rather than `next/link`, because it leaves the app (a provider's viewer or a raw image file).
+ * rather than `next/link`, because it leaves the app (a provider's viewer).
  */
 export function MediaExternalLink({ href, children }: MediaExternalLinkProps) {
   return (

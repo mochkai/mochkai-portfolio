@@ -47,12 +47,28 @@
     "order": 3,
     "media": [
       {
-        "type": "embed",
-        "provider": "lucid",
-        "src": "https://lucid.app/documents/embedded/b5ca0cb0-a879-4c4e-862a-c267f6217b30",
-        "openUrl": "https://lucid.app/lucidchart/b5ca0cb0-a879-4c4e-862a-c267f6217b30/view",
-        "title": "No-Code Integration Platform reference architecture diagram",
-        "caption": "Reference architecture — my redesign of the concept (Lucid)"
+        "type": "image",
+        "src": "/images/projects/diagrams/reference-architecture.png",
+        "alt": "AWS reference architecture in six layers. An authenticated user reaches the frontend through Route 53, CloudFront, AWS WAF and Amplify. The frontend calls an API Gateway application endpoint whose Lambda services generate integrations, read templates, and get or set integrations. Generation requests go through an SQS queue to a generation handler Lambda that calls Claude on Amazon Bedrock. DynamoDB tables store generations, templates and integrations. A separate processing layer receives JSON webhooks over HTTPS at a processor endpoint: a webhook processor saves payloads to S3 and queues them in SQS, and an orchestration processor runs one action Lambda per step, tracking state in DynamoDB. Amazon CloudWatch with X-Ray, logs, metrics, RUM, alarms and SNS notifications covers observability.",
+        "width": 2440,
+        "height": 2340,
+        "caption": "Reference architecture — my redesign of the concept",
+        "description": [
+          "The reference architecture from my redesign of the concept. The builder is served through Route 53, CloudFront, AWS WAF and Amplify, and talks to an API Gateway endpoint whose Lambda services generate, read and save integrations, with generations, templates and integrations kept in DynamoDB.",
+          "Generation is asynchronous: each request waits in an SQS queue for a handler that calls Claude on Amazon Bedrock, while the builder polls for the result. A separate processing layer runs the integrations themselves, and CloudWatch, X-Ray and alarms cover observability."
+        ]
+      },
+      {
+        "type": "image",
+        "src": "/images/projects/diagrams/builder-application-workflow.png",
+        "alt": "Flowchart of the builder's user actions in a Next.js application. New resets the workflow editor. Load lists the tenant's integrations, gets the chosen one and converts it into ReactFlow nodes. Save converts the canvas into an integration and calls create or update. Generate sends a prompt, with the current configuration appended when there is one, to the generate API, polls until generation completes, validates the returned integration JSON and loads it into the editor or shows an error. Edit code opens the configuration in a JSON editor and applies any changes on save. Every path returns to the ReactFlow workflow editor, where adding, configuring, moving and linking nodes updates the workflow configuration.",
+        "width": 3071,
+        "height": 3718,
+        "caption": "Builder application workflow — what each user action does",
+        "description": [
+          "How the builder's frontend handles each user action. New, Load, Save, Generate and Edit code all end in the ReactFlow workflow editor, converting between the stored integration JSON and the canvas's nodes in both directions.",
+          "Generating sends the prompt (with the current configuration appended, if there is one), polls until the model's answer is ready and validates it before anything reaches the canvas. On the canvas itself, adding, configuring, moving and linking nodes keeps the workflow configuration in step."
+        ]
       }
     ]
   },
@@ -93,12 +109,28 @@
     "order": 6,
     "media": [
       {
-        "type": "embed",
-        "provider": "lucid",
-        "src": "https://lucid.app/documents/embedded/b5ca0cb0-a879-4c4e-862a-c267f6217b30",
-        "openUrl": "https://lucid.app/lucidchart/b5ca0cb0-a879-4c4e-862a-c267f6217b30/view",
-        "title": "No-Code Integration Platform reference architecture diagram",
-        "caption": "Reference architecture — my redesign of the concept (Lucid)"
+        "type": "image",
+        "src": "/images/projects/diagrams/reference-architecture.png",
+        "alt": "AWS reference architecture in six layers. An authenticated user reaches the frontend through Route 53, CloudFront, AWS WAF and Amplify. The frontend calls an API Gateway application endpoint whose Lambda services generate integrations, read templates, and get or set integrations. Generation requests go through an SQS queue to a generation handler Lambda that calls Claude on Amazon Bedrock. DynamoDB tables store generations, templates and integrations. A separate processing layer receives JSON webhooks over HTTPS at a processor endpoint: a webhook processor saves payloads to S3 and queues them in SQS, and an orchestration processor runs one action Lambda per step, tracking state in DynamoDB. Amazon CloudWatch with X-Ray, logs, metrics, RUM, alarms and SNS notifications covers observability.",
+        "width": 2440,
+        "height": 2340,
+        "caption": "Reference architecture — my redesign of the concept",
+        "description": [
+          "The reference architecture from my redesign of the concept; the integrations run in its processing layer, on the right. A JSON webhook arrives over HTTPS at an API Gateway endpoint, and a webhook processor stores the payload in S3 and queues it in SQS.",
+          "An orchestration processor then works through the integration's steps, invoking one action Lambda per step and tracking progress in a DynamoDB state table. CloudWatch logs and metrics, X-Ray traces, alarms and SNS notifications cover monitoring."
+        ]
+      },
+      {
+        "type": "image",
+        "src": "/images/projects/diagrams/integration-processing.png",
+        "alt": "Two swimlane diagrams. Webhook processing: a client sends a JSON webhook to Amazon API Gateway, which rejects an invalid API key with a 401 error and otherwise invokes the webhook processor. The processor saves the payload to an S3 bucket and sends a message to the SQS payload queue, answering with a 500 error if either step fails and a 200 JSON response on success. Integration processing: the SQS queue triggers the orchestrator processor, which reads the current state from the DynamoDB state tracker, the webhook payload from S3 and the integration configuration from DynamoDB, then invokes the action processor for the current step. On success it updates the tracker with the step's status and continues while there are more steps.",
+        "width": 3680,
+        "height": 2020,
+        "caption": "Webhook and integration processing — step by step",
+        "description": [
+          "The two halves of a run. Webhook processing accepts a JSON webhook only with a valid API key, stores the payload in S3 and queues it in SQS, then answers with a 401, a 500 that names the step that failed, or a 200.",
+          "Integration processing then works step by step: the orchestrator loads the run's state, the stored payload and the integration's configuration, invokes the action processor for the current step, records the result in the state tracker and moves on while steps remain."
+        ]
       }
     ]
   },
