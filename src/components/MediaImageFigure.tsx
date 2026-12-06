@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ImageViewerCanvas } from "@/components/ImageViewerCanvas";
 import { MEDIA_FRAME } from "@/components/mediaStyles";
 import { Button } from "@/components/ui/Button";
-import { buttonClasses } from "@/components/ui/buttonStyles";
 import { useScrollLock } from "@/lib/hooks/use-scroll-lock";
 import { isSvgImage } from "@/lib/images";
 import type { MediaImage } from "@/lib/schemas";
@@ -45,7 +44,7 @@ function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
 /**
  * An image media item: the image fitted to the content width in the neutral frame (very tall
  * diagrams are capped at {@link INLINE_IMAGE_MAX_HEIGHT} and shown whole, top-aligned, so the
- * page stays skimmable), its caption, and a "View full size" button. The button, or a click or
+ * page stays skimmable), its caption, and a small full-screen icon button (labelled "View full size") in the frame's bottom-right corner. The button, or a click or
  * tap on the image, opens a full-screen viewer: a native modal `<dialog>` (the page behind is
  * inert, so focus stays inside, and does not scroll, see {@link useScrollLock}) titled by its own
  * copy of the caption, where the whole image pans and zooms ({@link ImageViewerCanvas}). Escape,
@@ -123,20 +122,33 @@ export function MediaImageFigure({
             sizes="(min-width: 1280px) 1152px, 100vw"
             className={`block h-auto w-full object-contain object-top ${INLINE_IMAGE_MAX_HEIGHT}`}
           />
-        </div>
-        <figcaption className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          {children}
           <button
             ref={buttonRef}
             type="button"
-            onClick={openViewer}
+            onClick={(event) => {
+              event.stopPropagation();
+              openViewer();
+            }}
             aria-haspopup="dialog"
+            aria-label="View full size"
             aria-describedby={captionId}
-            className={buttonClasses("secondary", "shrink-0 self-start", "sm")}
+            className="absolute right-2 bottom-2 inline-flex size-8 items-center justify-center rounded border border-media-edge bg-media-paper/90 text-media-ink shadow-sm transition-colors hover:bg-media-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            View full size
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className="size-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M10 2h4v4M6 14H2v-4M14 2l-4.5 4.5M2 14l4.5-4.5" />
+            </svg>
           </button>
-        </figcaption>
+        </div>
+        <figcaption className="mt-4 flex flex-col gap-4">{children}</figcaption>
       </figure>
 
       <dialog
