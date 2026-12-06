@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Agent skills setup: an `## Agent skills` section in `AGENTS.md` and `docs/agents/` (issue tracker, triage labels, domain docs) so engineering skills know where issues live; the four missing triage labels were created on GitHub.
 - Netlify deploy previews (#45): `netlify.toml` builds every pull request as a Deploy Preview using its own URL for `NEXT_PUBLIC_SITE_URL`, and production from `master`. The contact form keys are set for the Production context only, so previews can't send email. README "Deployment" explains the setup.
 - `DESIGN.md` moved to `docs/DESIGN.md`, the new home for the design system; references in the README, source comments and tests are updated. `docs/DESIGN.md` now also records the Netlify hosting decision and setup steps. Entries below that mention `DESIGN.md` refer to this file.
 - Project media (#43): an optional, content-agnostic "Media" section on project pages for diagrams, screenshots and interactive documents, framed neutrally (new `media-*` tokens) so they read as real documentation.
