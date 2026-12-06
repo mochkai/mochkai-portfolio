@@ -177,7 +177,7 @@ describe("MediaImageFigure", () => {
     };
     tap();
     tap();
-    expect(scale()).toBeCloseTo(fit * 1.4 * 1.4, 3);
+    expect(scale()).toBeCloseTo(fit * 1.4 ** 4, 3);
     // Zoomed all the way in, a double tap fits again.
     for (let i = 0; i < 12; i++)
       await user.click(screen.getByRole("button", { name: "Zoom in", hidden: true }));
@@ -194,8 +194,7 @@ describe("MediaImageFigure", () => {
       const control = screen.getByRole("button", { name, hidden: true });
       expect(control.className).toMatch(/\b(size-11|min-h-11)\b/);
     }
-    const file = screen.getByRole("link", { name: /^Open file.*opens in a new tab/, hidden: true });
-    expect(file).toHaveAttribute("href", ITEM.src);
+    expect(screen.queryByRole("link", { name: /Open file/, hidden: true })).toBeNull();
   });
   it("caps the inline image height and fits it whole, top-aligned", () => {
     renderFigure();

@@ -72,7 +72,7 @@ export interface MapViewportOptions {
   startAtFit?: boolean;
   /**
    * What a double tap or double click on empty space does: `centre` (default) returns to the
-   * start view; `zoom` zooms in two steps at that point, or back to the start view once zoomed
+   * start view; `zoom` zooms in four steps at that point, or back to the start view once zoomed
    * all the way in.
    */
   doubleTap?: "centre" | "zoom";
@@ -138,6 +138,8 @@ const ANIMATION_MS = 280;
 /** Two taps on empty space within this time and distance return to the start view. */
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 30;
+/** How far a double tap zooms in with `doubleTap: "zoom"`: four zoom steps (about 3.8x). */
+const DOUBLE_TAP_ZOOM = ZOOM_STEP ** 4;
 
 /** Only pointer samples this recent count towards the release velocity. */
 const VELOCITY_WINDOW_MS = 90;
@@ -508,7 +510,7 @@ export function useMapViewport({
     animateTo(panBy(animationTarget.current ?? view, dx, dy));
   };
   /**
-   * A double tap or click at `point` (frame px): zooms in two steps there, or returns to the
+   * A double tap or click at `point` (frame px): zooms in four steps there, or returns to the
    * start view when already zoomed all the way in.
    */
   const doubleTapZoom = (point: Point) => {
@@ -518,7 +520,7 @@ export function useMapViewport({
       return;
     }
     onInteract?.();
-    animateTo(zoomAt(view, ZOOM_STEP * ZOOM_STEP, point, size, limits));
+    animateTo(zoomAt(view, DOUBLE_TAP_ZOOM, point, size, limits));
   };
   /** Pans a point into view if it is not already. */
   const reveal = (point: Point, radius: number) => {
