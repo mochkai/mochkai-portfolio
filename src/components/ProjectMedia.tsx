@@ -11,7 +11,7 @@ export interface ProjectMediaProps {
 
 /**
  * A project's media section: diagrams, interactive documents and screenshots, framed neutrally so
- * they read as real documentation (DESIGN.md "Project media"). Content-agnostic: it renders each
+ * they read as real documentation (docs/DESIGN.md "Project media"). Content-agnostic: it renders each
  * {@link MediaItem} by type, in order. Embeds sit behind a click-to-load facade, so no
  * third-party frame loads until the visitor asks.
  */
