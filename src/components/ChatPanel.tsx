@@ -1,0 +1,156 @@
+"use client";
+
+import { type UIEvent, useLayoutEffect, useRef } from "react";
+import { ChatAvatar } from "@/components/ChatAvatar";
+import { ChatComposer } from "@/components/ChatComposer";
+import { ChatLine } from "@/components/ChatLine";
+import { Label } from "@/components/ui/Label";
+import { chatStore } from "@/lib/chat/conversation";
+import { cx } from "@/lib/cx";
+import { useChatConversation } from "@/lib/hooks/use-chat-conversation";
+
+/** How close to the bottom (px) still counts as "reading the newest message". */
+const STICK_TO_BOTTOM_PX = 48;
+
+/**
+ * Default bound on the conversation's height: whatever the viewport leaves after the header,
+ * the composer and the host's padding, between 12 and 30 rem. Only the conversation scrolls, so
+ * the composer always sits right under the newest message, in view with the panel.
+ */
+const LOG_HEIGHT = "max-h-[clamp(12rem,calc(100svh-21rem),30rem)]";
+
+/** Props for {@link ChatPanel}. */
+export interface ChatPanelProps {
+  /**
+   * Prefix for every id in the panel (`<prefix>-heading`, `<prefix>-message`, ...). Must be
+   * unique site-wide, because Next keeps Home mounted (hidden) after client navigation and the
+   * floating widget (#53) renders its own panel.
+   */
+  idPrefix: string;
+  /** The portfolio owner's name, used in mochkai's greeting. */
+  ownerName: string;
+  /** The heading level for the panel's title. Defaults to 2. */
+  headingLevel?: 2 | 3;
+  /** Layout classes from the surface that hosts the panel. */
+  className?: string;
+  /**
+   * Replaces the conversation's default height bound (for example `min-h-0 flex-1` in a
+   * fixed-height floating widget). Keep it bounded: only the conversation should scroll.
+   */
+  logClassName?: string;
+}
+
+/**
+ * The chat with mochkai, the site's AI assistant (#51), as a left/right chat: a header with the
+ * round logo avatar, the title ("Ask mochkai"), an "AI assistant" label and a one-line
+ * disclosure that it only knows what is on this site and can be wrong; then the conversation and
+ * the {@link ChatComposer} docked right under it. There are no shortcut buttons and no limit
+ * meter: when the LLM is unavailable the backend switches to a static chatbot on its own.
+ *
+ * Any chat surface can host it: the conversation lives in the shared in-memory `chatStore`, so
+ * every panel shows the same conversation and it survives client-side navigation. The host
+ * provides the frame (a `Card` on Home) and points `aria-labelledby` at `<idPrefix>-heading`.
+ *
+ * The conversation is a `role="log"` live region (polite): each streamed chunk is its own
+ * `<span>`, so screen readers hear new words as they arrive. It opens with a fixed greeting that
+ * is never sent to the agent. Its height is bounded, so only it scrolls (keyboard focusable,
+ * named "Conversation with mochkai"); it follows the newest message while the visitor is at the
+ * bottom and stays put when they scroll up. The scroll is instant, so nothing moves under
+ * reduced motion.
+ */
+export function ChatPanel({
+  idPrefix,
+  ownerName,
+  headingLevel = 2,
+  className,
+  logClassName,
+}: ChatPanelProps) {
+  const { entries, pending } = useChatConversation();
+  const logRef = useRef<HTMLDivElement>(null);
+  // Whether the visitor is reading the newest message (so new text should scroll into view).
+  const stickToBottom = useRef(true);
+  const Heading = headingLevel === 2 ? "h2" : "h3";
+  const headingId = `${idPrefix}-heading`;
+  const disclosureId = `${idPrefix}-disclosure`;
+
+  useLayoutEffect(() => {
+    const log = logRef.current;
+    if (log && stickToBottom.current) log.scrollTop = log.scrollHeight;
+  }, [entries]);
+
+  /** Remembers whether the visitor is at the bottom of the conversation. */
+  function onScroll(event: UIEvent<HTMLDivElement>) {
+    const log = event.currentTarget;
+    stickToBottom.current =
+      log.scrollHeight - log.scrollTop - log.clientHeight <= STICK_TO_BOTTOM_PX;
+  }
+
+  /** Sends a message and follows the reply, wherever the visitor had scrolled. */
+  function send(text: string) {
+    stickToBottom.current = true;
+    void chatStore.send(text);
+  }
+
+  return (
+    <div data-testid="chat-panel" className={cx("flex min-w-0 flex-col", className)}>
+      <div className="border-b border-line pb-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <ChatAvatar size="md" />
+          <Heading
+            id={headingId}
+            className="font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl"
+          >
+            Ask mochkai
+          </Heading>
+          <Label
+            as="p"
+            className="rounded-sm border border-neon/50 px-1.5 py-0.5 tracking-[0.12em]"
+          >
+            AI assistant
+          </Label>
+        </div>
+        <p id={disclosureId} className="mt-2 text-sm leading-snug text-muted">
+          An AI assistant that only knows what is on this site and can be wrong.
+        </p>
+      </div>
+
+      <div
+        ref={logRef}
+        role="log"
+        aria-live="polite"
+        aria-label="Conversation with mochkai"
+        aria-describedby={disclosureId}
+        tabIndex={0}
+        onScroll={onScroll}
+        data-testid="chat-log"
+        className={cx(
+          "min-w-0 overflow-y-auto overscroll-contain py-4 pr-1 focus-visible:-outline-offset-2",
+          logClassName ?? LOG_HEIGHT,
+        )}
+      >
+        <ol className="flex flex-col gap-5">
+          <ChatLine
+            role="assistant"
+            parts={[
+              `Hi, I'm mochkai, the AI assistant for ${ownerName}'s portfolio. Ask me about the work, skills and projects on this site.`,
+            ]}
+          />
+          {entries.map((entry) => (
+            <ChatLine
+              key={entry.id}
+              role={entry.role}
+              parts={entry.parts}
+              status={entry.status}
+              error={entry.error}
+              sources={entry.sources}
+            />
+          ))}
+        </ol>
+      </div>
+
+      <div className="border-t border-line pt-3">
+        <ChatComposer idPrefix={idPrefix} pending={pending} onSend={send} />
+      </div>
+    </div>
+  );
+}

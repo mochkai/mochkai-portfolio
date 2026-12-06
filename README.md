@@ -118,6 +118,8 @@ The client IP comes from `X-Forwarded-For`, so **the site must run behind a prox
 
 `POST /api/chat` (`src/app/api/chat/route.ts`) takes a conversation from the site's own pages and streams the assistant's reply back as server-sent events. It forwards the conversation to the chatbot agent, a separate project, through one adapter module, `src/lib/chat/agent.ts`; when the agent's final contract is published only that file changes. When the agent cannot answer, a built-in static chatbot answers instead, automatically (see "Static chatbot fallback"). The agent's URL and key are server-only: they are never logged, never put in a response, and must never get a `NEXT_PUBLIC_` prefix.
 
+On the homepage an inline "Ask mochkai" panel (`src/components/ChatPanel.tsx`) calls this route and streams the reply into a left/right chat: mochkai, labelled as an AI assistant that only knows what is on the site, answers on the left, the visitor's messages sit on the right, and a reply's related pages (the `sources` event) show as a "Related" strip of links under it. Only the conversation scrolls, so the message field stays in view; there are no shortcut buttons and no messages-left meter, because the backend falls back to a static chatbot on its own. The conversation is held in memory in the browser for the visit only (`src/lib/chat/conversation.ts`): it survives moving between pages, is never written to browser storage or cookies, and is gone after a reload; related pages stay on the reply and are never sent back. See docs/DESIGN.md "Chat".
+
 ### Request
 
 ```json
