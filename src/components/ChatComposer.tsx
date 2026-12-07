@@ -75,7 +75,7 @@ export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: Ch
     if (blocked || draft.trim() === "") return;
     onSend(draft);
     setDraft("");
-    fieldRef.current?.focus();
+    fieldRef.current?.focus({ preventScroll: true });
   }
 
   /**
@@ -88,7 +88,8 @@ export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: Ch
     (button: HTMLButtonElement | null) => {
       if (!button) return;
       return () => {
-        if (button.ownerDocument.activeElement === button) fieldRef.current?.focus();
+        if (button.ownerDocument.activeElement === button)
+          fieldRef.current?.focus({ preventScroll: true });
       };
     },
     [fieldRef],

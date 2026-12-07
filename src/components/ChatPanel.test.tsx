@@ -321,4 +321,19 @@ describe("ChatPanel", () => {
     await user.tab({ shift: true });
     expect(tip).not.toHaveAttribute("data-dismissed");
   });
+
+  it("hides a hovered tooltip with Escape while focus is in the field", async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    const send = screen.getByRole("button", { name: "Send" });
+    const tip = within(send).getByTestId("chat-tooltip");
+    await user.click(field);
+    await user.hover(send);
+    await user.keyboard("{Escape}");
+    expect(tip).toHaveAttribute("data-dismissed", "true");
+    expect(field).toHaveFocus();
+    await user.unhover(send);
+    expect(tip).not.toHaveAttribute("data-dismissed");
+  });
 });

@@ -393,6 +393,73 @@ test.describe("homepage chat panel", () => {
     await expect(region.getByRole("textbox", { name: "Your question" })).toBeFocused();
   });
 
+  test("when the reply ends while Stop has focus, the page does not jump back", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoHome(page);
+    const region = chat(page);
+    // Slow words, then a failure after three: the reply ends on its own a second or so later.
+    await ask(page, "Slow then broken [mock:slow] [mock:fail]");
+    await expect(lastLine(page)).toContainText(MOCK_REPLY_START);
+    await page.keyboard.press("Tab");
+    await expect(region.getByRole("button", { name: "Stop" })).toBeFocused();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(lastLine(page)).toHaveAttribute("data-status", "error");
+    // Focus moved to the field without scrolling the page back to it.
+    await expect(region.getByRole("textbox", { name: "Your question" })).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test("Try again does not scroll the page to the composer", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoHome(page);
+    const region = chat(page);
+    await ask(page, "Break please [mock:fail]");
+    const retry = lastLine(page).getByRole("button", { name: "Try again" });
+    await expect(retry).toBeVisible();
+    // Scroll so Try again is at the top of the viewport and the composer is below it.
+    await retry.evaluate((el) => {
+      window.scrollBy(0, el.getBoundingClientRect().top - 120);
+    });
+    const before = await page.evaluate(() => window.scrollY);
+    await retry.click();
+    await expect(region.getByRole("textbox", { name: "Your question" })).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  });
+
+  test("a hovered tooltip closes with Escape while focus is elsewhere, and stays under the pointer", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoHome(page);
+    const region = chat(page);
+    const field = region.getByRole("textbox", { name: "Your question" });
+    const send = region.getByRole("button", { name: "Send" });
+    const tip = send.getByTestId("chat-tooltip");
+    await region.scrollIntoViewIfNeeded();
+    await field.focus();
+
+    await send.hover();
+    await expect(tip).toBeVisible();
+    // Moving the pointer from the button onto the tooltip keeps it open.
+    const buttonBox = (await send.boundingBox())!;
+    const tipBox = (await tip.boundingBox())!;
+    await page.mouse.move(buttonBox.x + buttonBox.width / 2, buttonBox.y + 2, { steps: 2 });
+    await page.mouse.move(tipBox.x + tipBox.width / 2, tipBox.y + tipBox.height / 2, {
+      steps: 6,
+    });
+    await expect(tip).toBeVisible();
+    // Escape dismisses it although the field, not the button, has focus.
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+    await expect(field).toBeFocused();
+    // Leaving and hovering again shows it again.
+    await page.mouse.move(0, 0);
+    await send.hover();
+    await expect(tip).toBeVisible();
+  });
+
   test("Stop keeps focus and the page stays put while chunks stream in", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await gotoHome(page);
