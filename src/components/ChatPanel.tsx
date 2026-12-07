@@ -27,11 +27,11 @@ const LOG_HEIGHT = "max-h-[clamp(12rem,calc(100svh-21rem),30rem)]";
  *
  * The cap only applies where the viewport is tall enough for the header, a readable 12 rem
  * conversation and a full-height composer with the counter (about 35 rem) plus that margin:
- * 40 rem tall on phones, 44 rem from `sm` up. Shorter screens (a phone in landscape) keep the
+ * 41 rem tall on phones, 44 rem from `sm` up. Shorter screens (a phone in landscape) keep the
  * 12 rem conversation and the page scrolls instead, so nothing spills out of the card.
  */
 const PANEL_HEIGHT =
-  "max-sm:[@media(min-height:40rem)]:max-h-[calc(100svh-4rem)] " +
+  "max-sm:[@media(min-height:41rem)]:max-h-[calc(100svh-4rem)] " +
   "sm:[@media(min-height:44rem)]:max-h-[calc(100svh-9rem)]";
 
 /** Props for {@link ChatPanel}. */

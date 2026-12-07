@@ -8,7 +8,7 @@ import {
   useEffect,
   useState,
 } from "react";
-import { buttonClasses } from "@/components/ui/buttonStyles";
+import { ChatIconButton } from "@/components/ChatIconButton";
 import { measureChatMessage } from "@/lib/chat/message-length";
 import { cx } from "@/lib/cx";
 
@@ -40,13 +40,16 @@ export interface ChatComposerProps {
  * one compact row, linked with `aria-describedby`. The textarea sits inside one rounded well with
  * the Send button (the well shows the neon focus ring while the field has keyboard focus). Enter
  * sends (not while an input method is composing), Shift+Enter adds a line; the field grows with
- * its text up to 8 rem. Send is a 44 px secondary button (Home's one primary CTA stays Press
- * Start). While a reply streams Send is `aria-disabled` rather than `disabled`, so it keeps focus
- * and stays in the tab order; sending is then a no-op. After a send the field is cleared and
- * focused, ready for the next question.
+ * its text up to 6 rem on phones (where the buttons take a row of their own) and 8 rem from `sm`. Send is a borderless 44 px icon button (the Enter key arrow, named and
+ * tooltipped "Send", {@link ChatIconButton}), so it reads as part of the input box. On phones the
+ * buttons sit on their own row under the text, inside the box, so the field keeps the full width;
+ * from `sm` up they sit inline at its end. While a reply streams Send is `aria-disabled` rather
+ * than `disabled`, so it keeps focus and stays in the tab order; sending is then a no-op. After
+ * a send the field is cleared and focused, ready for the next question.
  *
- * While a reply streams a 44 px "Stop" button sits beside Send (#52). If Stop has focus when it
- * goes away (it was pressed, or the reply ended), focus moves to the field rather than the page.
+ * While a reply streams a "Stop" icon button (a square) sits before Send (#52). If Stop has
+ * focus when it goes away (it was pressed, or the reply ended), focus moves to the field rather
+ * than the page.
  *
  * Length (#52): the field has no hard cap, so a long paste is never cut off silently. From 800
  * characters a small counter under the well says how many are left; past the route's limit it
@@ -111,7 +114,9 @@ export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: Ch
       <div
         data-testid="chat-composer-well"
         className={cx(
-          "mt-2 flex items-end gap-2 rounded-xl border bg-background p-1 pl-1",
+          // Phones: the field spans the box and the buttons get their own row under the text.
+          // From `sm` up they sit inline at the end of the field.
+          "mt-2 flex flex-col gap-0 rounded-xl border bg-background p-1 sm:flex-row sm:items-end sm:gap-1",
           // An over-long draft makes the field invalid: the well takes the `danger` border.
           length.overLimit
             ? "border-danger"
@@ -134,38 +139,31 @@ export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: Ch
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           className={cx(
-            "block field-sizing-content max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent",
+            "block field-sizing-content max-h-24 min-h-11 w-full min-w-0 resize-none bg-transparent sm:max-h-32 sm:flex-1",
             "px-2.5 py-2.5 text-base text-foreground placeholder:text-muted",
             // The well around the field draws the focus ring instead.
             "focus-visible:outline-none",
           )}
         />
-        {pending && (
-          <button
-            ref={stopRef}
-            type="button"
-            onClick={onStop}
-            data-testid="chat-stop"
-            className={buttonClasses("secondary", "shrink-0", "sm")}
-          >
-            <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-current" />
-            Stop
-          </button>
-        )}
-        <button
-          type="submit"
-          aria-disabled={blocked || undefined}
-          data-testid="chat-send"
-          className={cx(
-            buttonClasses("secondary", "shrink-0", "sm"),
-            "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+        <div data-testid="chat-composer-actions" className="flex shrink-0 justify-end gap-1">
+          {pending && (
+            <ChatIconButton
+              ref={stopRef}
+              type="button"
+              label="Stop"
+              icon="stop"
+              onClick={onStop}
+              data-testid="chat-stop"
+            />
           )}
-        >
-          Send
-          <span aria-hidden="true" className="text-xs">
-            ▶
-          </span>
-        </button>
+          <ChatIconButton
+            type="submit"
+            label="Send"
+            icon="send"
+            aria-disabled={blocked || undefined}
+            data-testid="chat-send"
+          />
+        </div>
       </div>
       {length.message && (
         <p

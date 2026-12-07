@@ -538,6 +538,8 @@ test.describe("homepage chat panel", () => {
       await region.scrollIntoViewIfNeeded();
       await expectInViewport(page, region.getByTestId("chat-composer"));
       expect(await overflow(page)).toBeLessThanOrEqual(0);
+      // The capped conversation stays readable: at least its 12 rem floor.
+      expect((await region.getByRole("log").boundingBox())!.height).toBeGreaterThanOrEqual(191);
       // The conversation shrank to make room and still shows the newest message.
       await expect
         .poll(() =>
@@ -564,6 +566,7 @@ test.describe("homepage chat panel", () => {
     [667, 375],
     [844, 390],
     [640, 360],
+    [360, 640],
   ] as const) {
     test(`on a short ${width}x${height} screen the conversation stays readable and the composer stays in the card`, async ({
       page,
@@ -611,4 +614,103 @@ test.describe("homepage chat panel", () => {
       await expectInViewport(page, region.getByTestId("chat-composer"));
     });
   }
+
+  for (const [width, height] of [
+    [1280, 800],
+    [375, 667],
+  ] as const) {
+    test(`Send, Stop and Try again are borderless 44 px icon buttons with tooltips at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await gotoHome(page);
+      const region = chat(page);
+      const card = page.getByTestId("home-chat");
+      const field = region.getByRole("textbox", { name: "Your question" });
+      const send = region.getByRole("button", { name: "Send" });
+
+      /** The button is icon-only, borderless and 44 px; its tooltip fits the card and the page. */
+      async function expectIconButtonWithTooltip(button: Locator, label: string) {
+        await expect(button).toHaveText(label); // only the tooltip's text
+        expect(await button.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+        const box = (await button.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        const tip = button.getByTestId("chat-tooltip");
+        await expect(tip).toBeVisible();
+        const tipBox = (await tip.boundingBox())!;
+        const cardBox = (await card.boundingBox())!;
+        expect(tipBox.x).toBeGreaterThanOrEqual(cardBox.x);
+        expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+        expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(width);
+        expect(await overflow(page)).toBeLessThanOrEqual(0);
+      }
+
+      await region.scrollIntoViewIfNeeded();
+      await expect(send.getByTestId("chat-tooltip")).toBeHidden();
+      // Keyboard focus shows the tooltip...
+      await field.focus();
+      await page.keyboard.press("Tab");
+      await expect(send).toBeFocused();
+      await expectIconButtonWithTooltip(send, "Send");
+      // ...Escape hides it, and so does moving on.
+      await page.keyboard.press("Escape");
+      await expect(send.getByTestId("chat-tooltip")).toBeHidden();
+      await field.focus();
+      // Hover shows it too.
+      await send.hover();
+      await expect(send.getByTestId("chat-tooltip")).toBeVisible();
+
+      await ask(page, "Slow [mock:slow]");
+      const stop = region.getByRole("button", { name: "Stop" });
+      await expect(stop).toBeVisible();
+      await page.keyboard.press("Tab");
+      await expect(stop).toBeFocused();
+      await expectIconButtonWithTooltip(stop, "Stop");
+      await page.keyboard.press("Enter");
+
+      await ask(page, "Break please [mock:fail]");
+      const retry = lastLine(page).getByRole("button", { name: "Try again" });
+      await retry.focus();
+      await expectIconButtonWithTooltip(retry, "Try again");
+    });
+  }
+
+  test("Send looks disabled while it can't send", async ({ page }) => {
+    await gotoHome(page);
+    const region = chat(page);
+    const send = region.getByRole("button", { name: "Send" });
+    const color = () => send.evaluate((el) => getComputedStyle(el).color);
+    const enabled = await color();
+    await region.getByRole("textbox", { name: "Your question" }).fill("a".repeat(1001));
+    await expect(send).toHaveAttribute("aria-disabled", "true");
+    await expect.poll(color).not.toBe(enabled);
+  });
+
+  test("on phones the buttons get their own row under the text, inside the box", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await gotoHome(page);
+    const region = chat(page);
+    const well = (await region.getByTestId("chat-composer-well").boundingBox())!;
+    const field = (await region.getByRole("textbox", { name: "Your question" }).boundingBox())!;
+    const actions = (await region.getByTestId("chat-composer-actions").boundingBox())!;
+    // The field spans the box (less its 4 px padding and 1 px border on each side)...
+    expect(field.width).toBeGreaterThanOrEqual(well.width - 12);
+    // ...and the buttons sit below it, inside the box, at its end.
+    expect(actions.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
+    expect(actions.y + actions.height).toBeLessThanOrEqual(well.y + well.height);
+    expect(well.x + well.width - (actions.x + actions.width)).toBeLessThanOrEqual(8);
+  });
+
+  test("on desktop the buttons sit inline at the end of the field", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoHome(page);
+    const region = chat(page);
+    const field = (await region.getByRole("textbox", { name: "Your question" }).boundingBox())!;
+    const actions = (await region.getByTestId("chat-composer-actions").boundingBox())!;
+    expect(actions.x).toBeGreaterThanOrEqual(field.x + field.width - 1);
+    expect(actions.y).toBeLessThan(field.y + field.height);
+  });
 });

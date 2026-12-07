@@ -281,4 +281,44 @@ describe("ChatPanel", () => {
       timeout: 2000,
     });
   });
+
+  it("uses icon-only Send, Stop and Try again buttons with tooltips and the same names", async () => {
+    let fail: () => void = () => {};
+    fetch.mockImplementationOnce(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          fail = () => reject(new TypeError("Failed to fetch"));
+          init.signal?.addEventListener("abort", () => reject(new DOMException("", "AbortError")));
+        }),
+    );
+    const user = userEvent.setup();
+    await renderPanel();
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send.querySelector("svg[data-icon='send']")).toHaveAttribute("aria-hidden", "true");
+    const sendTip = within(send).getByTestId("chat-tooltip");
+    expect(sendTip).toHaveTextContent("Send");
+    expect(sendTip).toHaveAttribute("aria-hidden", "true");
+
+    await user.type(screen.getByRole("textbox", { name: "Your question" }), "Hi{Enter}");
+    const stop = screen.getByRole("button", { name: "Stop" });
+    expect(stop.querySelector("svg[data-icon='stop']")).toBeInTheDocument();
+    expect(within(stop).getByTestId("chat-tooltip")).toHaveTextContent("Stop");
+
+    fail();
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(retry.querySelector("svg[data-icon='retry']")).toBeInTheDocument();
+    expect(within(retry).getByTestId("chat-tooltip")).toHaveTextContent("Try again");
+  });
+
+  it("hides a tooltip with Escape until focus leaves", async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+    const send = screen.getByRole("button", { name: "Send" });
+    const tip = within(send).getByTestId("chat-tooltip");
+    send.focus();
+    await user.keyboard("{Escape}");
+    expect(tip).toHaveAttribute("data-dismissed", "true");
+    await user.tab({ shift: true });
+    expect(tip).not.toHaveAttribute("data-dismissed");
+  });
 });
