@@ -12,7 +12,9 @@ import { parseSseStream, type ChatStreamEvent } from "./sse";
  *
  * When `CHAT_AGENT_URL` is set, {@link getChatAgent} returns an agent that calls it with the
  * proposed contract documented in the README ("Chat agent contract"). Without it, a built-in
- * mock agent answers instead. When the agent project publishes its final contract, only this
+ * mock agent answers instead; the route only uses the mock for messages carrying one of the
+ * {@link MOCK_TRIGGERS} (tests and local development) and otherwise answers with the static
+ * chatbot (`static-bot.ts`, #59). When the agent project publishes its final contract, only this
  * module needs to change. The URL and key never leave this module: they are not logged and no
  * event built here contains them.
  */
@@ -39,10 +41,19 @@ export interface ChatAgentSettings {
   key?: string;
   /** Overall time limit for one reply, in milliseconds. */
   timeoutMs?: number;
+  /** Time limit for the first text (`chunk` event) of a reply, in milliseconds. */
+  firstTextTimeoutMs?: number;
 }
 
 /** Default overall time limit for one reply from the remote agent. */
 export const CHAT_AGENT_TIMEOUT_MS = 60_000;
+
+/**
+ * Default time limit for the remote agent's first text. A reply with no text by then times out,
+ * and the route answers with the static chatbot instead (#59), so the visitor is not left
+ * waiting for the full {@link CHAT_AGENT_TIMEOUT_MS}.
+ */
+export const CHAT_AGENT_FIRST_TEXT_TIMEOUT_MS = 15_000;
 
 /** Short, readable messages for `error` events. None of them names the agent's URL or key. */
 export const CHAT_AGENT_ERRORS = {
@@ -92,12 +103,30 @@ export const MOCK_SKILLS_SOURCE_TITLE = "Skill map";
  * @returns The agent to stream replies from.
  */
 export function getChatAgent(settings: ChatAgentSettings): ChatAgent {
-  const { url, key, timeoutMs = CHAT_AGENT_TIMEOUT_MS } = settings;
+  const {
+    url,
+    key,
+    timeoutMs = CHAT_AGENT_TIMEOUT_MS,
+    firstTextTimeoutMs = CHAT_AGENT_FIRST_TEXT_TIMEOUT_MS,
+  } = settings;
   if (!url) return { kind: "mock", stream: streamMockReply };
   return {
     kind: "remote",
-    stream: (messages, signal) => streamRemoteReply({ url, key, timeoutMs }, messages, signal),
+    stream: (messages, signal) =>
+      streamRemoteReply({ url, key, timeoutMs, firstTextTimeoutMs }, messages, signal),
   };
+}
+
+/**
+ * Tells whether the latest user message asks for one of the mock agent's test modes
+ * ({@link MOCK_TRIGGERS}).
+ *
+ * @param messages - The validated conversation.
+ * @returns Whether `[mock:slow]` or `[mock:fail]` appears in the latest user message.
+ */
+export function hasMockTrigger(messages: readonly ChatMessage[]): boolean {
+  const latest = messages.findLast((message) => message.role === "user")?.content ?? "";
+  return Object.values(MOCK_TRIGGERS).some((trigger) => latest.includes(trigger));
 }
 
 /**
@@ -190,8 +219,9 @@ async function* streamMockReply(
 /**
  * The remote agent: posts the conversation to the agent's SSE endpoint and maps its events.
  *
- * Any failure (network error, non-2xx status, wrong content type, malformed event, timeout or
- * a stream that ends without `done`) becomes one `error` event with a generic message and a
+ * Any failure (network error, non-2xx status, wrong content type, malformed event, timeout,
+ * no text within the first-text time limit, or a stream that ends without `done`) becomes one
+ * `error` event with a generic message and a
  * server log line that names only the kind of failure, never the URL, key or message content.
  *
  * A `sources` event from the agent is validated ({@link sanitizeChatSources}) and held back
@@ -199,18 +229,47 @@ async function* streamMockReply(
  * agent sends several, the last one with valid entries wins; an invalid one is dropped
  * silently and never fails the reply. A reply that ends in `error` carries no sources.
  *
- * @param settings - The agent's URL, optional key and time limit.
+ * @param settings - The agent's URL, optional key and time limits.
  * @param messages - The validated conversation.
  * @param signal - Aborts the call when the visitor goes away.
  * @yields Chunks, then optionally `sources`, then `done`; or `error`.
  */
 async function* streamRemoteReply(
-  settings: Required<Pick<ChatAgentSettings, "url" | "timeoutMs">> & Pick<ChatAgentSettings, "key">,
+  settings: Required<Pick<ChatAgentSettings, "url" | "timeoutMs" | "firstTextTimeoutMs">> &
+    Pick<ChatAgentSettings, "key">,
   messages: ChatMessage[],
   signal: AbortSignal,
 ): AsyncGenerator<ChatStreamEvent> {
-  const timeout = AbortSignal.timeout(settings.timeoutMs);
-  const combined = AbortSignal.any([signal, timeout]);
+  // Cleared by the first chunk; until then, aborts the call after `firstTextTimeoutMs`.
+  const firstText = new AbortController();
+  const firstTextTimer = setTimeout(() => firstText.abort(), settings.firstTextTimeoutMs);
+  try {
+    yield* streamRemoteEvents(settings, messages, signal, firstText, firstTextTimer);
+  } finally {
+    clearTimeout(firstTextTimer);
+  }
+}
+
+/**
+ * The body of {@link streamRemoteReply}, with its first-text timer already running.
+ *
+ * @param settings - The agent's URL, optional key and overall time limit.
+ * @param messages - The validated conversation.
+ * @param signal - Aborts the call when the visitor goes away.
+ * @param firstText - Aborted when no text arrived in time.
+ * @param firstTextTimer - The first-text timer, cleared on the first chunk.
+ * @yields Chunks, then optionally `sources`, then `done`; or `error`.
+ */
+async function* streamRemoteEvents(
+  settings: Required<Pick<ChatAgentSettings, "url" | "timeoutMs">> & Pick<ChatAgentSettings, "key">,
+  messages: ChatMessage[],
+  signal: AbortSignal,
+  firstText: AbortController,
+  firstTextTimer: ReturnType<typeof setTimeout>,
+): AsyncGenerator<ChatStreamEvent> {
+  const overall = AbortSignal.timeout(settings.timeoutMs);
+  const combined = AbortSignal.any([signal, overall, firstText.signal]);
+  const timedOut = () => overall.aborted || firstText.signal.aborted;
 
   /** The `error` event for a failure, or nothing when the visitor aborted. */
   const failure = (reason: string): ChatStreamEvent | undefined => {
@@ -218,7 +277,7 @@ async function* streamRemoteReply(
     console.warn(`[chat] agent reply failed: ${reason}`);
     return {
       type: "error",
-      message: timeout.aborted ? CHAT_AGENT_ERRORS.timeout : CHAT_AGENT_ERRORS.unavailable,
+      message: timedOut() ? CHAT_AGENT_ERRORS.timeout : CHAT_AGENT_ERRORS.unavailable,
     };
   };
 
@@ -237,7 +296,7 @@ async function* streamRemoteReply(
       cache: "no-store",
     });
   } catch (error) {
-    const event = failure(timeout.aborted ? "timeout" : `request error (${errorName(error)})`);
+    const event = failure(timedOut() ? "timeout" : `request error (${errorName(error)})`);
     if (event) yield event;
     return;
   }
@@ -270,12 +329,14 @@ async function* streamRemoteReply(
         if (event.sources.length > 0) sources = event.sources;
         continue;
       }
+      // Only real text stops the first-text clock: an empty chunk does not count as an answer.
+      if (event.type === "chunk" && event.text !== "") clearTimeout(firstTextTimer);
       if (event.type === "done" && sources.length > 0) yield { type: "sources", sources };
       yield event;
       if (event.type !== "chunk") return;
     }
   } catch (error) {
-    const event = failure(timeout.aborted ? "timeout" : `stream error (${errorName(error)})`);
+    const event = failure(timedOut() ? "timeout" : `stream error (${errorName(error)})`);
     if (event) yield event;
     return;
   }

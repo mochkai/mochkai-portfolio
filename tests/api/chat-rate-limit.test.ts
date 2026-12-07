@@ -12,7 +12,11 @@ import {
 import { CHAT_RATE_LIMIT_ERRORS, CHAT_RATE_LIMITS } from "@/lib/chat/limits";
 import { utcDay } from "@/lib/chat/rate-limit";
 
-/** Route-level tests for the per-visitor rate limit on `POST /api/chat` (#50, seam 1 of #48). */
+/**
+ * Route-level tests for the per-visitor rate limit on `POST /api/chat` (#50, seam 1 of #48): over
+ * a soft limit the static chatbot answers and the agent is not called (#59); at a hard ceiling
+ * the route answers `429`.
+ */
 
 const BASE = "http://localhost:3000";
 const AGENT_URL = "https://agent.internal.example/v1/chat";
@@ -23,7 +27,7 @@ const VISITOR_AGENT = "VisitorBrowser/9.9 (marker-ua)";
 const SALT = "test-salt-0123456789abcdef";
 /** 10:00:15 UTC: 45 s before the next short window, 14 h before the daily reset. */
 const START = Date.UTC(2026, 11, 6, 10, 0, 15);
-const { shortLimit, shortWindowMs, dailyLimit } = CHAT_RATE_LIMITS;
+const { shortLimit, shortCeiling, shortWindowMs, dailyLimit, dailyCeiling } = CHAT_RATE_LIMITS;
 
 /** A fake Netlify Blobs store: JSON values with ETags and conditional writes. */
 interface FakeBlobs {
@@ -108,22 +112,49 @@ async function send(post: Post, request: Request = chatRequest()) {
   return { res, text: await res.text() };
 }
 
-/** Sends `count` requests and returns their statuses. */
-async function sendMany(post: Post, count: number, makeRequest = () => chatRequest()) {
-  const statuses: number[] = [];
-  for (let i = 0; i < count; i += 1) statuses.push((await send(post, makeRequest())).res.status);
-  return statuses;
+/** Who answered a request: the agent, the static chatbot, or a refusal's HTTP status. */
+type Answer = "agent" | "static" | number;
+
+/**
+ * Sends one request, reads the whole response and says who answered: `agent` when the agent was
+ * called, `static` for a `200` without an agent call, otherwise the status.
+ */
+async function answer(post: Post, request: Request = chatRequest()): Promise<Answer> {
+  const calls = fetchMock.mock.calls.length;
+  const { res } = await send(post, request);
+  if (res.status !== 200) return res.status;
+  return fetchMock.mock.calls.length > calls ? "agent" : "static";
 }
 
-/** Uses up the whole daily cap from `START`, moving to a new short window as each fills. */
+/** Sends `count` requests and returns who answered each. */
+async function sendMany(post: Post, count: number, makeRequest = () => chatRequest()) {
+  const answers: Answer[] = [];
+  for (let i = 0; i < count; i += 1) answers.push(await answer(post, makeRequest()));
+  return answers;
+}
+
+/** `count` copies of `value`. */
+function times<T>(count: number, value: T): T[] {
+  return Array<T>(count).fill(value);
+}
+
+/** Uses up the whole daily soft limit from `START`, moving to a new short window as each fills. */
 async function useUpDailyCap(post: Post) {
   let sent = 0;
   while (sent < dailyLimit) {
     const batch = Math.min(shortLimit, dailyLimit - sent);
-    expect(await sendMany(post, batch)).toEqual(Array(batch).fill(200));
+    expect(await sendMany(post, batch)).toEqual(times(batch, "agent"));
     sent += batch;
     vi.setSystemTime(Date.now() + shortWindowMs);
   }
+}
+
+/** Sends requests until the short-window hard ceiling, checking the soft limit on the way. */
+async function reachShortCeiling(post: Post, makeRequest = () => chatRequest()) {
+  expect(await sendMany(post, shortLimit, makeRequest)).toEqual(times(shortLimit, "agent"));
+  expect(await sendMany(post, shortCeiling - shortLimit, makeRequest)).toEqual(
+    times(shortCeiling - shortLimit, "static"),
+  );
 }
 
 let consoleSpies: MockInstance[] = [];
@@ -167,10 +198,28 @@ function loggedText(): string {
 }
 
 describe("POST /api/chat rate limit (in-memory store)", () => {
-  it("allows the short-window limit, then refuses with 429, Retry-After and a retry hint", async () => {
+  it("answers statically over the short-window limit, without calling the agent", async () => {
     const { POST } = await loadRoute();
-    expect(await sendMany(POST, shortLimit)).toEqual(Array(shortLimit).fill(200));
+    expect(await sendMany(POST, shortLimit)).toEqual(times(shortLimit, "agent"));
     expect(fetchMock).toHaveBeenCalledTimes(shortLimit);
+
+    const { res, text } = await send(POST);
+
+    // A normal streamed reply, not a refusal: no 429, no Retry-After.
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/^text\/event-stream/);
+    expect(res.headers.has("retry-after")).toBe(false);
+    expect(text).toMatch(/^event: chunk\n/);
+    expect(text).toContain("event: sources\n");
+    expect(text).toMatch(/event: done\ndata: \{\}\n\n$/);
+    // The over-limit request never reached the agent.
+    expect(fetchMock).toHaveBeenCalledTimes(shortLimit);
+    expect(loggedText()).toContain("[chat] static fallback: rate_limited");
+  });
+
+  it("refuses with 429, Retry-After and a retry hint at the short-window hard ceiling", async () => {
+    const { POST } = await loadRoute();
+    await reachShortCeiling(POST);
 
     const { res, text } = await send(POST);
 
@@ -183,27 +232,31 @@ describe("POST /api/chat rate limit (in-memory store)", () => {
       limit: "short",
       retryAfterSeconds: 45,
     });
-    // The refused request never reached the agent.
     expect(fetchMock).toHaveBeenCalledTimes(shortLimit);
+  });
+
+  it("keeps the hard ceiling far above the soft limit", () => {
+    expect(shortCeiling).toBeGreaterThanOrEqual(shortLimit * 5);
+    expect(dailyCeiling).toBeGreaterThanOrEqual(dailyLimit * 5);
   });
 
   it("resets the short-window count when the window ends", async () => {
     const { POST } = await loadRoute();
-    await sendMany(POST, shortLimit);
+    await reachShortCeiling(POST);
     vi.setSystemTime(START + 44_000);
-    expect((await send(POST)).res.status).toBe(429);
+    expect(await answer(POST)).toBe(429);
 
     vi.setSystemTime(START + 45_000);
-    expect(await sendMany(POST, shortLimit)).toEqual(Array(shortLimit).fill(200));
-    expect((await send(POST)).res.status).toBe(429);
+    expect(await sendMany(POST, shortLimit)).toEqual(times(shortLimit, "agent"));
+    expect(await answer(POST)).toBe("static");
   });
 
   it("does not count refused requests, so retrying does not delay the reset", async () => {
     const { POST } = await loadRoute();
-    await sendMany(POST, shortLimit);
-    expect(await sendMany(POST, 5)).toEqual(Array(5).fill(429));
+    await reachShortCeiling(POST);
+    expect(await sendMany(POST, 5)).toEqual(times(5, 429));
     vi.setSystemTime(START + 45_000);
-    expect((await send(POST)).res.status).toBe(200);
+    expect(await answer(POST)).toBe("agent");
   });
 
   it("does not count invalid requests", async () => {
@@ -214,38 +267,29 @@ describe("POST /api/chat rate limit (in-memory store)", () => {
         headers: { "content-type": "application/json", "x-forwarded-for": VISITOR_IP },
         body: JSON.stringify({ messages: [] }),
       });
-    expect(await sendMany(POST, shortLimit + 2, invalid)).toEqual(Array(shortLimit + 2).fill(400));
-    expect((await send(POST)).res.status).toBe(200);
+    expect(await sendMany(POST, shortLimit + 2, invalid)).toEqual(times(shortLimit + 2, 400));
+    expect(await answer(POST)).toBe("agent");
   });
 
-  it("enforces the daily cap with a retry hint until the next UTC day, then resets", async () => {
+  it("answers statically over the daily limit for the rest of the UTC day, then resets", async () => {
     const { POST } = await loadRoute();
     await useUpDailyCap(POST);
 
-    const { res, text } = await send(POST);
-    expect(res.status).toBe(429);
-    const nextDay = Date.UTC(2026, 11, 7);
-    const expected = Math.ceil((nextDay - Date.now()) / 1000);
-    expect(res.headers.get("retry-after")).toBe(String(expected));
-    expect(JSON.parse(text)).toEqual({
-      error: CHAT_RATE_LIMIT_ERRORS.daily,
-      limit: "daily",
-      retryAfterSeconds: expected,
-    });
-
-    // A new short window does not help: the daily cap holds for the rest of the day.
+    expect(await answer(POST)).toBe("static");
+    // A new short window does not help: the daily limit holds for the rest of the day.
     vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 59, 59));
-    expect((await send(POST)).res.status).toBe(429);
+    expect(await answer(POST)).toBe("static");
+    expect(fetchMock).toHaveBeenCalledTimes(dailyLimit);
 
-    vi.setSystemTime(nextDay);
-    expect((await send(POST)).res.status).toBe(200);
+    vi.setSystemTime(Date.UTC(2026, 11, 7));
+    expect(await answer(POST)).toBe("agent");
   });
 
   it("keeps a separate budget per visitor", async () => {
     const { POST } = await loadRoute();
     await sendMany(POST, shortLimit);
-    expect((await send(POST)).res.status).toBe(429);
-    expect((await send(POST, chatRequest(OTHER_IP))).res.status).toBe(200);
+    expect(await answer(POST)).toBe("static");
+    expect(await answer(POST, chatRequest(OTHER_IP))).toBe("agent");
   });
 
   it("ignores a spoofable Netlify client-IP header when not running on Netlify", async () => {
@@ -254,7 +298,7 @@ describe("POST /api/chat rate limit (in-memory store)", () => {
     const rotating = () =>
       chatRequest(VISITOR_IP, { "x-nf-client-connection-ip": `192.0.2.${(n += 1)}` });
     await sendMany(POST, shortLimit, rotating);
-    expect((await send(POST, rotating())).res.status).toBe(429);
+    expect(await answer(POST, rotating())).toBe("static");
   });
 });
 
@@ -269,7 +313,7 @@ describe("POST /api/chat rate limit (Netlify Blobs store)", () => {
     onNetlify();
     const { POST } = await loadRoute();
 
-    expect(await sendMany(POST, shortLimit)).toEqual(Array(shortLimit).fill(200));
+    await reachShortCeiling(POST);
     const { res } = await send(POST);
 
     expect(res.status).toBe(429);
@@ -284,7 +328,34 @@ describe("POST /api/chat rate limit (Netlify Blobs store)", () => {
     const first = await loadRoute();
     await sendMany(first.POST, shortLimit);
     const second = await loadRoute();
-    expect((await send(second.POST)).res.status).toBe(429);
+    expect(await answer(second.POST)).toBe("static");
+  });
+
+  it("refuses with 429 until the next UTC day at the daily hard ceiling", async () => {
+    const fake = useFakeBlobs();
+    onNetlify();
+    const { hashVisitor } = await import("@/lib/chat/rate-limiter");
+    const day = utcDay(START);
+    fake.entries.set(`${day}/${hashVisitor(SALT, day, VISITOR_IP)}`, {
+      data: { windowStart: START - 15_000, shortCount: 0, dailyCount: dailyCeiling - 1 },
+      etag: '"seeded"',
+    });
+    const { POST } = await loadRoute();
+
+    expect(await answer(POST)).toBe("static");
+    const { res, text } = await send(POST);
+    const expected = Math.ceil((Date.UTC(2026, 11, 7) - START) / 1000);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe(String(expected));
+    expect(JSON.parse(text)).toEqual({
+      error: CHAT_RATE_LIMIT_ERRORS.daily,
+      limit: "daily",
+      retryAfterSeconds: expected,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.setSystemTime(Date.UTC(2026, 11, 7));
+    expect(await answer(POST)).toBe("agent");
   });
 
   it("stores only a day-scoped hash and counters, never the IP", async () => {
@@ -315,7 +386,7 @@ describe("POST /api/chat rate limit (Netlify Blobs store)", () => {
     const forged = () =>
       chatRequest(`192.0.2.${(n += 1)}`, { "x-nf-client-connection-ip": VISITOR_IP });
     await sendMany(POST, shortLimit, forged);
-    expect((await send(POST, forged())).res.status).toBe(429);
+    expect(await answer(POST, forged())).toBe("static");
   });
 
   it("retries a write that lost a race with another request", async () => {
@@ -333,7 +404,7 @@ describe("POST /api/chat rate limit (Netlify Blobs store)", () => {
     vi.stubEnv("CHAT_RATE_LIMIT_STORE", "memory");
     const { POST } = await loadRoute();
     await sendMany(POST, shortLimit);
-    expect((await send(POST)).res.status).toBe(429);
+    expect(await answer(POST)).toBe("static");
     expect(fake.getStore).not.toHaveBeenCalled();
   });
 });
@@ -345,7 +416,7 @@ describe("POST /api/chat rate limit failures (fail open)", () => {
     fake.failWith = new TypeError(`fetch failed for ${VISITOR_IP}`);
     const { POST } = await loadRoute();
 
-    expect(await sendMany(POST, shortLimit + 3)).toEqual(Array(shortLimit + 3).fill(200));
+    expect(await sendMany(POST, shortLimit + 3)).toEqual(times(shortLimit + 3, "agent"));
     const logs = loggedText();
     expect(logs).toContain(
       "[chat] rate limit check failed (blobs, TypeError); allowing the request",
@@ -377,7 +448,7 @@ describe("POST /api/chat rate limit privacy", () => {
     const { POST } = await loadRoute();
 
     const responses: string[] = [];
-    for (let i = 0; i <= shortLimit; i += 1) {
+    for (let i = 0; i <= shortCeiling; i += 1) {
       const { res, text } = await send(POST);
       responses.push(JSON.stringify([res.status, [...res.headers.entries()], text]));
     }
@@ -387,7 +458,8 @@ describe("POST /api/chat rate limit privacy", () => {
     const { res, text } = await send(netlify.POST);
     responses.push(JSON.stringify([res.status, [...res.headers.entries()], text]));
 
-    expect(responses[shortLimit]).toContain("429");
+    expect(responses[shortLimit]).toContain("event: done");
+    expect(responses[shortCeiling]).toContain("429");
     for (const output of [loggedText(), ...responses]) {
       expect(output).not.toContain(VISITOR_IP);
       expect(output).not.toContain(VISITOR_AGENT);

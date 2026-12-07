@@ -67,7 +67,7 @@ Copy `.env.example` to `.env`. Values are validated with zod when the server sta
 | `CONTACT_TO_EMAIL`           | No       | unset                   | Runtime | Inbox that receives contact messages. Server-only, never rendered.                                                   |
 | `CONTACT_TRUSTED_PROXY_HOPS` | No       | `1`                     | Runtime | Proxies in front of the app that append to `X-Forwarded-For` (1 to 10). See "Contact form".                          |
 | `CONTACT_FROM_EMAIL`         | No       | unset                   | Runtime | Sender on a Resend-verified domain: `contact@example.com` or `Portfolio <contact@example.com>`.                      |
-| `CHAT_AGENT_URL`             | No       | unset (mock agent)      | Runtime | SSE endpoint of the chatbot agent for `/api/chat`. Unset: a built-in mock agent answers. Server-only.                |
+| `CHAT_AGENT_URL`             | No       | unset (static chatbot)  | Runtime | SSE endpoint of the chatbot agent for `/api/chat`. Unset: the built-in static chatbot answers. Server-only.          |
 | `CHAT_AGENT_KEY`             | No       | unset                   | Runtime | Sent to the agent as `Authorization: Bearer <key>`. Server-only, never logged or sent to the browser.                |
 | `CHAT_RATE_LIMIT_SALT`       | No       | random per instance     | Runtime | Secret salt (16+ characters) for hashing visitors in the chat rate limit. Set it in production. See "Rate limiting". |
 | `CHAT_RATE_LIMIT_STORE`      | No       | `auto`                  | Runtime | Chat rate-limit store: `auto` (Netlify Blobs on Netlify, memory elsewhere), `memory` or `blobs`.                     |
@@ -116,7 +116,7 @@ The client IP comes from `X-Forwarded-For`, so **the site must run behind a prox
 
 ## Chat
 
-`POST /api/chat` (`src/app/api/chat/route.ts`) takes a conversation from the site's own pages and streams the assistant's reply back as server-sent events. It forwards the conversation to the chatbot agent, a separate project, through one adapter module, `src/lib/chat/agent.ts`; when the agent's final contract is published only that file changes. The agent's URL and key are server-only: they are never logged, never put in a response, and must never get a `NEXT_PUBLIC_` prefix.
+`POST /api/chat` (`src/app/api/chat/route.ts`) takes a conversation from the site's own pages and streams the assistant's reply back as server-sent events. It forwards the conversation to the chatbot agent, a separate project, through one adapter module, `src/lib/chat/agent.ts`; when the agent's final contract is published only that file changes. When the agent cannot answer, a built-in static chatbot answers instead, automatically (see "Static chatbot fallback"). The agent's URL and key are server-only: they are never logged, never put in a response, and must never get a `NEXT_PUBLIC_` prefix.
 
 ### Request
 
@@ -158,18 +158,52 @@ Zero or more `chunk` events, then optionally one `sources` event, then exactly o
 
 At most 5 entries are sent, with duplicate paths removed. Entries that break any rule are dropped silently; the rest of the reply is unaffected. The browser reads the stream with `parseChatStream` (`src/lib/chat/sse.ts`), which yields typed events (`chunk`, `sources`, `done`, `error`) and checks the sources again, so UI code only ever sees safe links; assistant messages keep them in `ChatMessage.sources` (display only: the route strips the field from requests).
 
-Over a rate limit the route answers `429` instead (see "Rate limiting").
+Over a soft rate limit the static chatbot answers in this same format; only at a hard ceiling far above it does the route answer `429` (see "Rate limiting").
 
-The route is for the site's own pages: it sends no CORS headers and has no `OPTIONS` handler. It logs nothing about message content or the visitor; a failed agent call logs only the kind of failure (for example `HTTP 502` or `timeout`).
+The route is for the site's own pages: it sends no CORS headers and has no `OPTIONS` handler. It logs nothing about message content or the visitor; a failed agent call logs only the kind of failure (for example `HTTP 502` or `timeout`), and a switch to the static chatbot only its reason (for example `[chat] static fallback: agent_error`).
+
+### Static chatbot fallback
+
+A built-in static chatbot (`src/lib/chat/static-answers.ts`, streamed by `src/lib/chat/static-bot.ts`) answers common questions from the site's own content (`src/data/*.json`, read through the content repository). It streams exactly like the agent: `chunk` events, one `sources` event with related pages of the site, then `done`; it never ends in `error`. The route picks it automatically (`src/lib/chat/reply.ts`): the visitor does nothing and sees no mode control or limit message, and the reply makes clear it comes from the site. The UI keeps its AI label.
+
+**Switch-over triggers.** The static chatbot answers instead of the agent when:
+
+| Reason (logged) | When                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no_agent`      | `CHAT_AGENT_URL` is not set (unless the message has a mock trigger; see "Mock agent").                                                                                                 |
+| `rate_limited`  | The visitor is over a soft rate limit. The agent is never called.                                                                                                                      |
+| `agent_error`   | The agent fails **before sending any text**: network error, non-2xx status, non-SSE or malformed response, an `error` event, or a stream that ends early. Sources it sent are dropped. |
+| `agent_timeout` | The agent sends no text within 15 seconds (`CHAT_AGENT_FIRST_TEXT_TIMEOUT_MS` in `agent.ts`); the agent call is aborted.                                                               |
+| `agent_empty`   | The agent finishes (`done`) without any text.                                                                                                                                          |
+
+Once the agent has sent text, nothing switches: a later failure (an `error` event, a cut-off stream, the 60 second overall timeout) still reaches the visitor as an `error` event, and no static answer is spliced onto a half-finished reply. Each switch logs one line with the reason only, for example `[chat] static fallback: rate_limited`; never the question, the answer or anything about the visitor.
+
+**What it answers.** Matching is simple and deterministic: the latest visitor message is lowercased, stripped of accents and punctuation, and checked for whole-word keywords in a fixed order, the first match winning:
+
+1. Contact, hiring, email, phone or whereabouts: points to the Contact page. It never prints an email address, phone number or location (the content has none).
+2. A project named by title or slug (or two distinctive title words, such as "integration builder"): its summary and tech, linking its page.
+3. "Who are you / what can you do": introduces itself as mochkai, the site's assistant.
+4. A company from the Experience page: the role there and its one-line summary, linking the role.
+5. A technology on the skill map or in a project's or role's tech (aliases such as "node" for Node.js, "terraform" for Terraform & IaC, "AI" for LLM integration): its skill-map rank and the projects and role that use it, linking its card on the skill map.
+6. Projects, experience or skills in general: a short list (featured items first), linking the pages.
+7. Who the owner is (the profile's title and bio), a plain "help", greetings and thanks.
+8. Anything else: a friendly reply saying it only knows what is on the site, linking the Projects, Experience, skill map and Contact pages.
+
+Answers are short, in plain wording and in the first person as the assistant (not the owner), and contain no dates, tenure or age signals. Related pages are real pages only: `/projects/<slug>`, `/experience#quest-role-<id>`, `/about?skill=<id>#skills`, `/about#skills`, `/projects`, `/experience`, `/about` and `/contact`, checked with the same rules as agent sources. If the content cannot be read, it still answers with the friendly pointer.
 
 ### Rate limiting
 
-Each visitor gets a light per-visitor limit (`src/lib/chat/rate-limiter.ts`, values in `CHAT_RATE_LIMITS` in `src/lib/chat/limits.ts`). It is a first line of defence for agent costs; the chatbot agent enforces its own, stricter limits.
+Each visitor gets a light per-visitor limit (`src/lib/chat/rate-limiter.ts`, values in `CHAT_RATE_LIMITS` in `src/lib/chat/limits.ts`). It protects the LLM budget; the chatbot agent enforces its own, stricter limits. Each limit has two levels:
 
-- **Short window:** 10 messages per minute (fixed windows on the clock minute).
-- **Daily cap:** 100 messages per UTC day.
+| Limit                              | Soft limit: then the static chatbot answers | Hard ceiling: then `429` |
+| ---------------------------------- | ------------------------------------------- | ------------------------ |
+| Short window (fixed clock minutes) | 10 messages per minute                      | 60 messages per minute   |
+| Daily cap (UTC day)                | 100 messages per day                        | 1000 messages per day    |
 
-Only valid requests count (refused and invalid ones do not). Over a limit the route answers `429` with a `Retry-After` header (seconds) and the same wait in the body, which the chat UI turns into a friendly message:
+- **Over a soft limit** the visitor still gets a normal streamed `200` reply, from the static chatbot (see "Static chatbot fallback"), and the agent is never called. There is no limit message to show.
+- **At a hard ceiling** the route answers `429`. The ceilings are far above anything a person typing into a chat box reaches (one message a second for a full minute, or a thousand in a day); they only stop scripts from using the static chatbot as a free CPU sink.
+
+Only valid requests count (invalid ones do not), including those answered statically; requests refused with `429` do not count, so retrying does not push the reset later. At a hard ceiling the `429` carries a `Retry-After` header (seconds) and the same wait in the body:
 
 ```json
 {
@@ -179,7 +213,7 @@ Only valid requests count (refused and invalid ones do not). Over a limit the ro
 }
 ```
 
-`limit` is `short` or `daily`; a daily refusal's `retryAfterSeconds` runs to the next UTC midnight.
+`limit` is `short` or `daily` (the ceiling reached); a daily refusal's `retryAfterSeconds` runs to the next UTC midnight.
 
 **Visitor key.** The visitor's IP address (Netlify's `x-nf-client-connection-ip` on Netlify, otherwise the trusted `X-Forwarded-For` entry chosen by `CONTACT_TRUSTED_PROXY_HOPS`) is hashed with HMAC-SHA256 under `CHAT_RATE_LIMIT_SALT` together with the UTC day. The IP is never stored or logged; the store keeps only `YYYY-MM-DD/<hash>` keys with three counters, and the same visitor gets an unrelated key each day. Set `CHAT_RATE_LIMIT_SALT` to a long random secret in production (for example `openssl rand -base64 32`), server-only. Without it each server instance makes up its own salt, so on Netlify each instance keys visitors differently and the limits are effectively per instance (a warning is logged once).
 
@@ -190,16 +224,16 @@ Only valid requests count (refused and invalid ones do not). Over a limit the ro
 
 The first chat request logs which store is in use (`[chat] rate limit store: blobs`).
 
-**Failures fail open.** If the store cannot be read or written (Blobs outage, missing Blobs context, repeated write conflicts), the request is allowed and the log gets only the store and error kind, for example `[chat] rate limit check failed (blobs, TypeError); allowing the request`. This is deliberate: the agent's own limits still apply, and a limiter outage should not take the chat down.
+**Failures fail open.** If the store cannot be read or written (Blobs outage, missing Blobs context, repeated write conflicts), the request is allowed (to the agent) and the log gets only the store and error kind, for example `[chat] rate limit check failed (blobs, TypeError); allowing the request`. This is deliberate: the agent's own limits still apply, and a limiter outage should not take the chat down.
 
 ### Mock agent
 
-Without `CHAT_AGENT_URL` (local development, CI, Deploy Previews unless you set it there) a built-in mock agent streams a short canned reply word by word, then a `sources` event and `done`. Its related pages are real ones built from the content data: the first two featured projects (`/projects/<slug>`), the first featured role (`/experience#quest-role-<id>`) and the skill map (`/about#skills`). Two phrases anywhere in the latest user message switch it into test modes:
+Without `CHAT_AGENT_URL` (local development, CI, Deploy Previews unless you set it there) the static chatbot answers ordinary messages, as it would in production during an outage. The mock agent, a stand-in that streams a short canned reply word by word, is kept for tests and local development of the chat UI: it answers only messages that contain one of its two triggers, anywhere in the latest user message:
 
-- `[mock:slow]`: the same reply, one word every 400 ms (about 17 seconds in all), for testing "stop".
-- `[mock:fail]`: three words, then an `error` event and no `sources` or `done`, for testing error and retry.
+- `[mock:slow]`: the canned reply, one word every 400 ms (about 17 seconds in all), then a `sources` event and `done`, for testing "stop".
+- `[mock:fail]`: three words, then an `error` event and no `sources` or `done`, for testing error and retry (an error after text, so it is passed on rather than replaced by a static answer).
 
-A real agent ignores these phrases; they are just text to it.
+Its related pages are real ones built from the content data: the first two featured projects (`/projects/<slug>`), the first featured role (`/experience#quest-role-<id>`) and the skill map (`/about#skills`). With `CHAT_AGENT_URL` set the triggers do nothing; a real agent just sees them as text.
 
 ### Chat agent contract
 
@@ -208,7 +242,7 @@ This is the proposed contract for the separate agent project (#48). It is provis
 - **Request:** the site sends `POST <CHAT_AGENT_URL>` with `Content-Type: application/json`, `Accept: text/event-stream`, `Authorization: Bearer <CHAT_AGENT_KEY>` when a key is set, and the body `{ "messages": [{ "role": "user" | "assistant", "content": "..." }] }`: the validated, trimmed conversation, ending with the visitor's message. Nothing about the visitor (IP address, user agent, cookies) is sent.
 - **Response:** `200` with `Content-Type: text/event-stream`, using the same events the site streams to the browser: `event: chunk` with `data: {"text":"..."}`, then `event: done` (`data: {}`), or `event: error` with `data: {"message":"..."}`, a short human-readable message the visitor will see (at most 200 characters are shown; keep URLs and internals out of it). Comment lines (`: ping`) work as heartbeats; unknown event names are ignored; `\n` and `\r\n` line endings both work.
 - **Related pages:** optionally, `event: sources` with `data: {"sources":[{"kind":"project" | "experience" | "source","title":"...","href":"/..."}]}`, ideally after the text and before `done`. The site validates every entry by the rules in "Related pages" above, drops the ones that fail without failing the reply, keeps at most 5, and sends the event to the browser right before `done` whatever its position in the agent's stream. If several arrive, the last one with a valid entry wins. A `sources` event that is not valid JSON is ignored. Links must be paths on this site; the agent should take them from the site's content API (`/api/projects`, `/api/experience`).
-- **Failures:** a non-2xx status, a non-SSE response, a malformed `chunk`, a stream that ends without `done` or `error`, or no complete reply within 60 seconds all reach the visitor as an `error` event with a generic message.
+- **Failures:** before any text, a non-2xx status, a non-SSE response, a malformed `chunk`, an `error` event, a stream that ends without `done`, or no text within 15 seconds make the site answer with the static chatbot instead (see "Static chatbot fallback"). After text, the same failures, or no complete reply within 60 seconds, reach the visitor as an `error` event with a generic message.
 - The agent should enforce its own limits too; the site's request validation is a first line of defence (see "Rate limiting").
 
 ## Content and data layer
@@ -363,7 +397,7 @@ src/
   data/         JSON content (profile, projects, experience)
   lib/
     config/     Validated environment variables (server and public)
-    chat/       Chat request validation, agent adapter, SSE encoding and rate limiter
+    chat/       Chat request validation, agent adapter, static chatbot fallback, SSE and rate limiter
     contact/    Contact form schema, spam checks, rate limiter and Resend sender
     data/       Repository interface and implementations
     http/       API helpers: JSON responses, CORS, error wrapper

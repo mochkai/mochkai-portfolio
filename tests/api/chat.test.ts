@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
-import { CHAT_AGENT_ERRORS, MOCK_REPLY, MOCK_TRIGGERS } from "@/lib/chat/agent";
+import {
+  CHAT_AGENT_ERRORS,
+  MOCK_REPLY,
+  MOCK_TRIGGERS,
+  MOCK_SKILLS_SOURCE_TITLE,
+  buildMockSources,
+} from "@/lib/chat/agent";
 import {
   CHAT_MAX_BODY_BYTES,
   CHAT_MAX_MESSAGE_CHARS,
@@ -146,8 +152,8 @@ function loggedText(): string {
   return JSON.stringify(consoleSpies.flatMap((spy) => spy.mock.calls));
 }
 
-describe("POST /api/chat with the mock agent (no agent URL configured)", () => {
-  it("streams the canned reply as chunk events, then one sources event and one done event", async () => {
+describe("POST /api/chat with no agent URL configured", () => {
+  it("answers with the static chatbot: chunk events, then one sources event and one done event", async () => {
     const { POST } = await loadRoute();
     const res = await POST(chatRequest(ask("Who are you?")));
 
@@ -159,7 +165,15 @@ describe("POST /api/chat with the mock agent (no agent URL configured)", () => {
     expect(events.slice(0, -2).every((e) => e.event === "chunk")).toBe(true);
     expect(events.at(-2)?.event).toBe("sources");
     expect(events.at(-1)).toEqual({ event: "done", data: {} });
-    expect(joinedText(events)).toBe(MOCK_REPLY);
+    expect(joinedText(events)).toMatch(/^I'm mochkai, the assistant on this site\./);
+    expect(joinedText(events)).not.toBe(MOCK_REPLY);
+    expect(loggedText()).toContain("[chat] static fallback: no_agent");
+  });
+
+  it("keeps the mock agent for messages with a mock trigger", async () => {
+    const { POST } = await loadRoute();
+    const { events } = await readSse(await POST(chatRequest(ask(`Hi ${MOCK_TRIGGERS.fail}`))));
+    expect(joinedText(events)).toBe(MOCK_REPLY.split(" ").slice(0, 3).join(" ") + " ");
   });
 
   it("never mentions an email, phone number or location in the canned reply", () => {
@@ -460,7 +474,7 @@ describe("POST /api/chat with the remote agent", () => {
   ];
 
   it.each(failures)(
-    "turns $name into a generic error event, with no URL or key in the response or logs",
+    "answers $name with the static chatbot, with no URL or key in the response or logs",
     async ({ respond }) => {
       useRemoteAgent(respond);
       const { POST } = await loadRoute();
@@ -469,10 +483,11 @@ describe("POST /api/chat with the remote agent", () => {
       const dump = await dumpResponse(res.clone());
       const { events } = await readSse(res);
 
-      expect(events.at(-1)).toEqual({
-        event: "error",
-        data: { message: CHAT_AGENT_ERRORS.unavailable },
-      });
+      expect(events.some((e) => e.event === "error")).toBe(false);
+      expect(events.at(-2)?.event).toBe("sources");
+      expect(events.at(-1)).toEqual({ event: "done", data: {} });
+      expect(joinedText(events)).toMatch(/mochkai/);
+      expect(loggedText()).toContain("[chat] static fallback: agent_error");
       expectNoAgentSecrets(dump);
       expectNoAgentSecrets(loggedText());
     },
@@ -517,6 +532,7 @@ describe("POST /api/chat privacy", () => {
   it("never logs message content or visitor identity, for good, refused and failed requests", async () => {
     const content = "MY-PRIVATE-QUESTION-about-the-site";
     const { POST: mockPost } = await loadRoute();
+    // The static chatbot (no agent URL) and the mock agent's failure mode.
     await (await mockPost(chatRequest(ask(content)))).text();
     await (await mockPost(chatRequest(ask(`${content} ${MOCK_TRIGGERS.fail}`)))).text();
     await (await mockPost(chatRequest({ messages: [{ role: "system", content }] }))).text();
@@ -529,8 +545,9 @@ describe("POST /api/chat privacy", () => {
     expect(logs).not.toContain(content);
     expect(logs).not.toContain(VISITOR_IP);
     expect(logs).not.toContain(VISITOR_AGENT);
-    // The failed remote reply is logged, by kind only.
+    // The failed remote reply and the switch to the static chatbot are logged, by kind only.
     expect(logs).toContain("HTTP 502");
+    expect(logs).toContain("[chat] static fallback: agent_error");
   });
 
   it("never sends the agent URL or key to the browser on success", async () => {
@@ -566,11 +583,12 @@ describe("POST /api/chat related-page sources", () => {
       "event: done\ndata: {}\n\n",
     ]);
 
-  it("mock agent: lists real project, experience and skill map pages that exist on the site", async () => {
-    const { POST } = await loadRoute();
-    const { events } = await readSse(await POST(chatRequest(ask("What have you built?"))));
-    const sourcesEvent = events.find((e) => e.event === "sources");
-    const sources = sourcesEvent?.data.sources as { kind: string; title: string; href: string }[];
+  it("mock agent: lists real project, experience and skill map pages that exist on the site", () => {
+    const sources = buildMockSources(
+      readData<{ slug: string; title: string; featured: boolean }[]>("projects"),
+      readData<{ id: string; role: string; company: string; featured?: boolean }[]>("experience"),
+    );
+    expect(sources.at(-1)?.title).toBe(MOCK_SKILLS_SOURCE_TITLE);
 
     expect(sources.length).toBeGreaterThan(0);
     expect(sources.length).toBeLessThanOrEqual(CHAT_MAX_SOURCES);

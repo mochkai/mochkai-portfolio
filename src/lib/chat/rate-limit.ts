@@ -11,12 +11,16 @@ import type { ChatRateLimitScope } from "./limits";
 
 /** The limits applied to each visitor. See `CHAT_RATE_LIMITS` for the values in use. */
 export interface ChatRateLimitConfig {
-  /** Messages allowed in one short window. */
+  /** Messages in one short window answered by the agent (the soft limit). */
   shortLimit: number;
+  /** Messages in one short window before requests are refused (the hard ceiling). */
+  shortCeiling: number;
   /** Length of the short window in ms. */
   shortWindowMs: number;
-  /** Messages allowed per UTC day. */
+  /** Messages per UTC day answered by the agent (the soft limit). */
   dailyLimit: number;
+  /** Messages per UTC day before requests are refused (the hard ceiling). */
+  dailyCeiling: number;
 }
 
 /** What the store keeps for one visitor on one UTC day. Holds counters only. */
@@ -29,9 +33,17 @@ export interface ChatRateLimitRecord {
   dailyCount: number;
 }
 
-/** The decision for one request. */
+/**
+ * The decision for one request:
+ * - `allowed`: under both soft limits; the agent may answer.
+ * - `limited`: over a soft limit but under the hard ceilings; counted, and answered by the static
+ *   chatbot so the agent is not called (#59).
+ * - `blocked`: at a hard ceiling; not counted, refused with `429`.
+ */
 export type ChatRateLimitDecision =
-  { allowed: true } | { allowed: false; limit: ChatRateLimitScope; retryAfterSeconds: number };
+  | { status: "allowed" }
+  | { status: "limited"; limit: ChatRateLimitScope }
+  | { status: "blocked"; limit: ChatRateLimitScope; retryAfterSeconds: number };
 
 /** The decision plus the record to save (`undefined` when nothing changes). */
 export interface ChatRateLimitOutcome {
@@ -80,15 +92,18 @@ export function isChatRateLimitRecord(value: unknown): value is ChatRateLimitRec
 }
 
 /**
- * Decides whether one more message is allowed and returns the updated counters.
+ * Decides how one more message is handled and returns the updated counters.
  *
- * A refused request is not counted, so retrying while limited does not push the reset later.
- * When both limits are reached, the daily cap wins (it has the later reset).
+ * A message at a hard ceiling is refused (`blocked`) and not counted, so retrying while blocked
+ * does not push the reset later. Any other message is counted; it is `limited` when a soft limit
+ * was already reached, otherwise `allowed`. Counting `limited` messages is what lets the hard
+ * ceilings work, and it never delays a reset because the windows are fixed. When both limits
+ * apply, the daily one wins (it has the later reset).
  *
  * @param current - The visitor's record for today, or `undefined` for their first message.
  * @param now - Time in ms since the epoch.
  * @param config - The limits to apply.
- * @returns The decision, and the record to save when the request is allowed.
+ * @returns The decision, and the record to save unless the request is blocked.
  */
 export function applyChatRateLimit(
   current: ChatRateLimitRecord | undefined,
@@ -98,29 +113,32 @@ export function applyChatRateLimit(
   const windowStart = now - (now % config.shortWindowMs);
   const shortCount = current?.windowStart === windowStart ? current.shortCount : 0;
   const dailyCount = current?.dailyCount ?? 0;
+  const shortResetMs = windowStart + config.shortWindowMs - now;
 
+  if (dailyCount >= config.dailyCeiling) {
+    return { decision: block("daily", msUntilNextUtcDay(now)), next: undefined };
+  }
+  if (shortCount >= config.shortCeiling) {
+    return { decision: block("short", shortResetMs), next: undefined };
+  }
+
+  const next = { windowStart, shortCount: shortCount + 1, dailyCount: dailyCount + 1 };
   if (dailyCount >= config.dailyLimit) {
-    return { decision: refuse("daily", msUntilNextUtcDay(now)), next: undefined };
+    return { decision: { status: "limited", limit: "daily" }, next };
   }
   if (shortCount >= config.shortLimit) {
-    return {
-      decision: refuse("short", windowStart + config.shortWindowMs - now),
-      next: undefined,
-    };
+    return { decision: { status: "limited", limit: "short" }, next };
   }
-  return {
-    decision: { allowed: true },
-    next: { windowStart, shortCount: shortCount + 1, dailyCount: dailyCount + 1 },
-  };
+  return { decision: { status: "allowed" }, next };
 }
 
 /**
  * Builds a refusal with a whole number of seconds to wait (at least 1, as `Retry-After` needs).
  *
- * @param limit - The limit that was reached.
+ * @param limit - The limit whose hard ceiling was reached.
  * @param waitMs - Time until it resets.
- * @returns The refusal decision.
+ * @returns The `blocked` decision.
  */
-function refuse(limit: ChatRateLimitScope, waitMs: number): ChatRateLimitDecision {
-  return { allowed: false, limit, retryAfterSeconds: Math.max(1, Math.ceil(waitMs / 1000)) };
+function block(limit: ChatRateLimitScope, waitMs: number): ChatRateLimitDecision {
+  return { status: "blocked", limit, retryAfterSeconds: Math.max(1, Math.ceil(waitMs / 1000)) };
 }

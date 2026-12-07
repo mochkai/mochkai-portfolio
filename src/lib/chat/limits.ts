@@ -41,22 +41,40 @@ export interface ChatMessage {
 }
 
 /**
- * Per-visitor rate limits on `/api/chat` (#50): a short window and a daily cap. A light first
- * line of defence only; the chatbot agent enforces its own, stricter limits.
+ * Per-visitor rate limits on `/api/chat` (#50, #59): a short window and a daily cap, each with
+ * two levels.
+ *
+ * - **Soft limits** (`shortLimit`, `dailyLimit`) protect the LLM budget: over one, the visitor's
+ *   messages are answered by the built-in static chatbot instead of the chatbot agent (#59), so
+ *   the visitor still gets a reply and the agent is never called.
+ * - **Hard ceilings** (`shortCeiling`, `dailyCeiling`) stop abusive volume: over one, the route
+ *   answers `429`. They sit far above the soft limits (six times the short window, ten times the
+ *   day), at a rate no person typing into a chat box reaches: one message a second for a whole
+ *   minute, or a thousand in a day. They only exist so a script cannot use the static chatbot as a
+ *   free CPU sink.
+ *
+ * The chatbot agent enforces its own, stricter limits too.
  */
 export const CHAT_RATE_LIMITS = {
-  /** Messages allowed per visitor in one short window. */
+  /** Messages per visitor in one short window answered by the agent; more get static answers. */
   shortLimit: 10,
+  /** Messages per visitor in one short window before the route answers `429`. */
+  shortCeiling: 60,
   /** Length of the short window in ms (fixed windows aligned to the clock). */
   shortWindowMs: 60 * 1000,
-  /** Messages allowed per visitor per UTC day. */
+  /** Messages per visitor per UTC day answered by the agent; more get static answers. */
   dailyLimit: 100,
+  /** Messages per visitor per UTC day before the route answers `429`. */
+  dailyCeiling: 1000,
 } as const;
 
-/** Which limit refused a request: the short window or the daily cap. */
+/** Which limit was reached: the short window or the daily cap. */
 export type ChatRateLimitScope = "short" | "daily";
 
-/** Messages for a `429`, by the limit that was reached. They never mention the visitor. */
+/**
+ * Messages for a `429` (a hard ceiling was reached), by the limit. They never mention the
+ * visitor.
+ */
 export const CHAT_RATE_LIMIT_ERRORS: Record<ChatRateLimitScope, string> = {
   short: "You're sending messages quickly. Please wait a moment and try again.",
   daily: "You've reached today's message limit. Please come back tomorrow.",
