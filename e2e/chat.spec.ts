@@ -355,4 +355,153 @@ test.describe("homepage chat panel", () => {
     );
     expect(running).toEqual([]);
   });
+
+  test("Stop halts a streaming reply and the visitor can ask again", async ({ page }) => {
+    await gotoHome(page);
+    const region = chat(page);
+    await ask(page, "Tell me everything [mock:slow]");
+    const reply = lastLine(page);
+    await expect(reply).toContainText(MOCK_REPLY_START);
+    const stop = region.getByRole("button", { name: "Stop" });
+    await expect(stop).toBeVisible();
+    expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    await stop.click();
+    await expect(reply).toHaveAttribute("data-status", "complete");
+    await expect(reply).toContainText("You stopped this reply.");
+    await expect(stop).toHaveCount(0);
+    const field = region.getByRole("textbox", { name: "Your question" });
+    await expect(field).toBeFocused();
+    await expect(region.getByRole("button", { name: "Send" })).not.toHaveAttribute("aria-disabled");
+    // Nothing more arrives after Stop (the slow mock sends a word every 400 ms).
+    const stoppedText = await reply.locator("p").first().textContent();
+    await page.waitForTimeout(1000);
+    expect(await reply.locator("p").first().textContent()).toBe(stoppedText);
+
+    await askAndWait(page, "What have you built?");
+  });
+
+  test("Stop works from the keyboard", async ({ page }) => {
+    await gotoHome(page);
+    const region = chat(page);
+    await ask(page, "Slow one [mock:slow]");
+    await expect(lastLine(page)).toContainText(MOCK_REPLY_START);
+    await page.keyboard.press("Tab");
+    await expect(region.getByRole("button", { name: "Stop" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(lastLine(page)).toHaveAttribute("data-status", "complete");
+    await expect(region.getByRole("textbox", { name: "Your question" })).toBeFocused();
+  });
+
+  test("an agent failure offers Try again, which asks the same question once more", async ({
+    page,
+  }) => {
+    await gotoHome(page);
+    const region = chat(page);
+    await ask(page, "Break please [mock:fail]");
+    const failed = lastLine(page);
+    await expect(failed).toHaveAttribute("data-status", "error");
+    const retry = failed.getByRole("button", { name: "Try again" });
+    await expect(retry).toBeVisible();
+    expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    const request = page.waitForRequest("**/api/chat");
+    await retry.click();
+    const body: unknown = (await request).postDataJSON();
+    expect(body).toEqual({ messages: [{ role: "user", content: "Break please [mock:fail]" }] });
+    // The mock fails again; the question is not repeated in the conversation.
+    await expect(lastLine(page)).toHaveAttribute("data-status", "error");
+    await expect(region.getByText("Break please [mock:fail]")).toHaveCount(1);
+    await expect(region.getByRole("button", { name: "Try again" })).toHaveCount(1);
+  });
+
+  test("a dropped connection shows a friendly message and Try again recovers", async ({ page }) => {
+    let calls = 0;
+    await page.route("**/api/chat", async (route) => {
+      calls += 1;
+      if (calls === 1) await route.abort("connectionreset");
+      else await route.continue();
+    });
+    await gotoHome(page);
+    await ask(page, "What have you built?");
+    const failed = lastLine(page);
+    await expect(failed).toHaveAttribute("data-status", "error");
+    await expect(failed).toContainText("Couldn't reach the assistant");
+
+    await failed.getByRole("button", { name: "Try again" }).click();
+    await expect(chat(page).getByRole("textbox", { name: "Your question" })).toBeFocused();
+    await waitForReply(page);
+    await expect(chat(page).getByText(/Couldn't reach the assistant/)).toHaveCount(0);
+    await expect(chat(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
+  });
+
+  test("a refused request shows the route's reason with Try again", async ({ page }) => {
+    let calls = 0;
+    await page.route("**/api/chat", async (route) => {
+      calls += 1;
+      if (calls === 1) {
+        await route.fulfill({
+          status: 429,
+          json: { error: "You're sending messages quickly. Please wait a moment and try again." },
+        });
+      } else await route.continue();
+    });
+    await gotoHome(page);
+    await ask(page, "Where has he worked?");
+    const failed = lastLine(page);
+    await expect(failed).toContainText("Please wait a moment and try again.");
+    await failed.getByRole("button", { name: "Try again" }).click();
+    await waitForReply(page);
+  });
+
+  test("a counter appears near the length limit and an over-long message is refused", async ({
+    page,
+  }) => {
+    await gotoHome(page);
+    const region = chat(page);
+    const field = region.getByRole("textbox", { name: "Your question" });
+    const counter = region.getByTestId("chat-counter");
+
+    await field.fill("a".repeat(799));
+    await expect(counter).toHaveCount(0);
+    await field.fill("a".repeat(850));
+    await expect(counter).toHaveText("150 characters left");
+
+    await field.fill("a".repeat(1010));
+    await expect(counter).toHaveText(
+      /10 characters too many\. Messages can be up to 1000 characters, so shorten this one to send it\./,
+    );
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(region.getByRole("button", { name: "Send" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await field.press("Enter");
+    await expect(region.getByTestId("chat-line")).toHaveCount(1);
+    await expect(field).toHaveValue("a".repeat(1010));
+
+    // Exactly at the limit the message is sent, and the route accepts it.
+    await field.fill(`  ${"a".repeat(1000)}  `);
+    await expect(counter).toHaveText("0 characters left");
+    await field.press("Enter");
+    await waitForReply(page);
+    await expect(counter).toHaveCount(0);
+  });
+
+  for (const width of [375, 1280]) {
+    test(`the counter and controls fit at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await gotoHome(page);
+      const region = chat(page);
+      await region.getByRole("textbox", { name: "Your question" }).fill("a".repeat(1100));
+      await expect(region.getByTestId("chat-counter")).toBeVisible();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await region.getByRole("textbox", { name: "Your question" }).fill("Slow [mock:slow]");
+      await region.getByRole("textbox", { name: "Your question" }).press("Enter");
+      await expect(region.getByRole("button", { name: "Stop" })).toBeVisible();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await region.scrollIntoViewIfNeeded();
+      await expectInViewport(page, region.getByTestId("chat-composer"));
+    });
+  }
 });

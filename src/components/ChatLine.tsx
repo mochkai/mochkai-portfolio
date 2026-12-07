@@ -1,5 +1,6 @@
 import { ChatAvatar } from "@/components/ChatAvatar";
 import { ChatRelated } from "@/components/ChatRelated";
+import { buttonClasses } from "@/components/ui/buttonStyles";
 import type { ChatEntryStatus } from "@/lib/chat/conversation";
 import type { ChatRole } from "@/lib/chat/limits";
 import type { ChatSource } from "@/lib/chat/sources";
@@ -20,6 +21,13 @@ export interface ChatLineProps {
   error?: string;
   /** Related pages of an assistant reply, shown as a "Related" strip under it. */
   sources?: readonly ChatSource[];
+  /** The visitor stopped this reply: a muted note says so under what arrived. */
+  stopped?: boolean;
+  /**
+   * Asks the question again. When set (only on the newest, failed reply), a "Try again" button
+   * follows the error message.
+   */
+  onRetry?: () => void;
 }
 
 /**
@@ -32,11 +40,21 @@ export interface ChatLineProps {
  * with a thin neon edge and one notched corner, under a small "you" label.
  *
  * While a reply streams it ends with a block cursor, or shows three dots and a visually hidden
- * "mochkai is replying" before the first words arrive. The cursor and dots only pulse under
+ * "mochkai is replying" before the first words arrive. A stopped reply keeps what arrived and
+ * ends with a muted "You stopped this reply." A failed one adds a `danger` message and, when
+ * `onRetry` is set, a 44 px "Try again" button (#52). The cursor and dots only pulse under
  * `motion-safe:`. Text keeps the visitor's line breaks and wraps long words, so a message never
  * widens the page.
  */
-export function ChatLine({ role, parts, status = "complete", error, sources = [] }: ChatLineProps) {
+export function ChatLine({
+  role,
+  parts,
+  status = "complete",
+  error,
+  sources = [],
+  stopped = false,
+  onRetry,
+}: ChatLineProps) {
   const fromAssistant = role === "assistant";
   const streaming = status === "streaming";
   const waiting = streaming && parts.length === 0;
@@ -101,16 +119,23 @@ export function ChatLine({ role, parts, status = "complete", error, sources = []
             <span className="sr-only">mochkai is replying</span>
           </span>
         ) : (
-          <p className="leading-relaxed break-words whitespace-pre-wrap text-foreground">
-            {parts.map((part, index) => (
-              <span key={index}>{part}</span>
-            ))}
-            {streaming && (
-              <span
-                aria-hidden="true"
-                className="ml-0.5 inline-block h-4 w-2 bg-glow/80 align-text-bottom motion-safe:animate-pulse"
-              />
-            )}
+          (streaming || parts.length > 0) && (
+            <p className="leading-relaxed break-words whitespace-pre-wrap text-foreground">
+              {parts.map((part, index) => (
+                <span key={index}>{part}</span>
+              ))}
+              {streaming && (
+                <span
+                  aria-hidden="true"
+                  className="ml-0.5 inline-block h-4 w-2 bg-glow/80 align-text-bottom motion-safe:animate-pulse"
+                />
+              )}
+            </p>
+          )
+        )}
+        {stopped && (
+          <p className={cx("text-sm text-muted", parts.length > 0 ? "mt-2" : "leading-7")}>
+            You stopped this reply.
           </p>
         )}
         {error && (
@@ -120,6 +145,17 @@ export function ChatLine({ role, parts, status = "complete", error, sources = []
             </span>
             {error}
           </p>
+        )}
+        {error && onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            data-testid="chat-retry"
+            className={buttonClasses("secondary", "mt-2", "sm")}
+          >
+            <span aria-hidden="true">↻</span>
+            Try again
+          </button>
         )}
       </div>
       {sources.length > 0 && (

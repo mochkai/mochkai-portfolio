@@ -1,9 +1,12 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useState } from "react";
 import { buttonClasses } from "@/components/ui/buttonStyles";
-import { CHAT_MAX_MESSAGE_CHARS } from "@/lib/chat/limits";
+import { measureChatMessage } from "@/lib/chat/message-length";
 import { cx } from "@/lib/cx";
+
+/** How long typing must pause (ms) before the counter is announced to screen readers. */
+const COUNTER_ANNOUNCE_DELAY_MS = 750;
 
 /** Props for {@link ChatComposer}. */
 export interface ChatComposerProps {
@@ -17,6 +20,10 @@ export interface ChatComposerProps {
    * @param text - What the visitor typed.
    */
   onSend: (text: string) => void;
+  /** Stops the reply that is streaming. The Stop button only shows while `pending`. */
+  onStop: () => void;
+  /** The message field, so the host can focus it (for example after Try again). */
+  fieldRef: RefObject<HTMLTextAreaElement | null>;
 }
 
 /**
@@ -29,22 +36,47 @@ export interface ChatComposerProps {
  * its text up to 8 rem. Send is a 44 px secondary button (Home's one primary CTA stays Press
  * Start). While a reply streams Send is `aria-disabled` rather than `disabled`, so it keeps focus
  * and stays in the tab order; sending is then a no-op. After a send the field is cleared and
- * focused, ready for the next question. The length is capped at the route's per-message limit.
+ * focused, ready for the next question.
+ *
+ * While a reply streams a 44 px "Stop" button sits beside Send (#52). If Stop has focus when it
+ * goes away (it was pressed, or the reply ended), focus moves to the field rather than the page.
+ *
+ * Length (#52): the field has no hard cap, so a long paste is never cut off silently. From 800
+ * characters a small counter under the well says how many are left; past the route's limit it
+ * says by how much the message is too long and why, the field is `aria-invalid` and Send is
+ * `aria-disabled` (sending is refused). It counts as the route does ({@link measureChatMessage}).
+ * The counter is in the field's description, and a visually hidden polite live region repeats
+ * it once typing pauses, so screen readers hear it without an announcement per keystroke.
+ *
  * There are no shortcut buttons and no limit meter (see the #51 design decision).
  */
-export function ChatComposer({ idPrefix, pending, onSend }: ChatComposerProps) {
+export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: ChatComposerProps) {
   const [draft, setDraft] = useState("");
-  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const length = measureChatMessage(draft);
+  const announced = useSettledText(length.message, COUNTER_ANNOUNCE_DELAY_MS);
   const fieldId = `${idPrefix}-message`;
   const hintId = `${idPrefix}-message-hint`;
+  const counterId = `${idPrefix}-message-counter`;
+  const blocked = pending || length.overLimit;
 
-  /** Sends the draft when there is something to send and no reply is streaming. */
+  /** Sends the draft when there is something to send, it fits and no reply is streaming. */
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || draft.trim() === "") return;
+    if (blocked || draft.trim() === "") return;
     onSend(draft);
     setDraft("");
     fieldRef.current?.focus();
+  }
+
+  /**
+   * Ref for the Stop button: when it leaves the page while focused, the field takes focus, so
+   * keyboard users are not dropped to the top of the page.
+   */
+  function stopRef(button: HTMLButtonElement | null) {
+    if (!button) return;
+    return () => {
+      if (button.ownerDocument.activeElement === button) fieldRef.current?.focus();
+    };
   }
 
   /** Enter sends; Shift+Enter (or Enter while composing text) keeps its usual meaning. */
@@ -78,8 +110,8 @@ export function ChatComposer({ idPrefix, pending, onSend }: ChatComposerProps) {
           name="message"
           rows={1}
           value={draft}
-          maxLength={CHAT_MAX_MESSAGE_CHARS}
-          aria-describedby={hintId}
+          aria-describedby={length.message ? `${hintId} ${counterId}` : hintId}
+          aria-invalid={length.overLimit || undefined}
           autoComplete="off"
           placeholder="Ask about the work"
           onChange={(event) => setDraft(event.target.value)}
@@ -91,9 +123,21 @@ export function ChatComposer({ idPrefix, pending, onSend }: ChatComposerProps) {
             "focus-visible:outline-none",
           )}
         />
+        {pending && (
+          <button
+            ref={stopRef}
+            type="button"
+            onClick={onStop}
+            data-testid="chat-stop"
+            className={buttonClasses("secondary", "shrink-0", "sm")}
+          >
+            <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-current" />
+            Stop
+          </button>
+        )}
         <button
           type="submit"
-          aria-disabled={pending || undefined}
+          aria-disabled={blocked || undefined}
           data-testid="chat-send"
           className={cx(
             buttonClasses("secondary", "shrink-0", "sm"),
@@ -106,6 +150,44 @@ export function ChatComposer({ idPrefix, pending, onSend }: ChatComposerProps) {
           </span>
         </button>
       </div>
+      {length.message && (
+        <p
+          id={counterId}
+          data-testid="chat-counter"
+          className={cx(
+            "mt-1.5 flex gap-2 text-xs",
+            // "N characters left" sits under Send; the longer refusal reads from the left.
+            length.overLimit ? "text-danger" : "justify-end text-muted",
+          )}
+        >
+          {length.overLimit && (
+            <span aria-hidden="true" className="font-mono font-bold">
+              !
+            </span>
+          )}
+          {length.message}
+        </p>
+      )}
+      <p data-testid="chat-counter-status" aria-live="polite" className="sr-only">
+        {announced}
+      </p>
     </form>
   );
+}
+
+/**
+ * Returns `text` once it has stopped changing for `delayMs`, for a live region that should not
+ * speak on every keystroke. An empty `text` is returned at once, so the region clears.
+ *
+ * @param text - The latest text.
+ * @param delayMs - How long it must stay the same.
+ * @returns The settled text.
+ */
+function useSettledText(text: string, delayMs: number): string {
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(text), text === "" ? 0 : delayMs);
+    return () => clearTimeout(timer);
+  }, [text, delayMs]);
+  return settled;
 }

@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CHAT_CLIENT_ERRORS,
   createChatStore,
+  retryableReplyId,
   toRequestMessages,
   type ChatEntry,
+  type ChatFetch,
 } from "./conversation";
 import { CHAT_MAX_MESSAGES, CHAT_MAX_TOTAL_CHARS } from "./limits";
 import { encodeSseEvent, type ChatStreamEvent } from "./sse";
@@ -237,9 +239,97 @@ describe("createChatStore", () => {
     await sending;
     expect(transcript(store.getSnapshot().entries)).toEqual([
       { role: "user", text: "hi", status: "complete" },
+      { role: "assistant", text: "", status: "complete" },
     ]);
+    expect(store.getSnapshot().entries[1]?.stopped).toBe(true);
     expect(store.getSnapshot().pending).toBe(false);
     finish(sseResponse([{ type: "done" }]));
+  });
+
+  it("stop keeps the words that arrived, marked as stopped, and allows a new message", async () => {
+    let push: (text: string) => void = () => {};
+    const fetch = vi.fn<ChatFetch>(async (_url, init) => {
+      if (fetch.mock.calls.length > 1) {
+        return sseResponse([{ type: "chunk", text: "Second." }, { type: "done" }]);
+      }
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const encoder = new TextEncoder();
+          push = (text) =>
+            controller.enqueue(encoder.encode(encodeSseEvent({ type: "chunk", text })));
+          init.signal?.addEventListener("abort", () =>
+            controller.error(new DOMException("", "AbortError")),
+          );
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    });
+    const store = createChatStore({ fetch });
+    const sending = store.send("hi");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    push("Half ");
+    await vi.waitFor(() => expect(store.getSnapshot().entries[1]?.parts).toEqual(["Half "]));
+    store.stop();
+    await sending;
+    expect(store.getSnapshot().entries[1]).toMatchObject({ status: "complete", stopped: true });
+    expect(store.getSnapshot().pending).toBe(false);
+
+    await store.send("again");
+    expect(transcript(store.getSnapshot().entries).map((entry) => entry.text)).toEqual([
+      "hi",
+      "Half ",
+      "again",
+      "Second.",
+    ]);
+  });
+
+  it("retry replaces the failed reply and asks the same question again", async () => {
+    const fetch = vi.fn<ChatFetch>(async (): Promise<Response> =>
+      fetch.mock.calls.length === 1
+        ? sseResponse([
+            { type: "chunk", text: "Oops" },
+            { type: "error", message: "Broke." },
+          ])
+        : sseResponse([{ type: "chunk", text: "Answer." }, { type: "done" }]),
+    );
+    const store = createChatStore({ fetch });
+    await store.send("hi");
+    expect(retryableReplyId(store.getSnapshot())).toBe(store.getSnapshot().entries[1]?.id);
+
+    await store.retry();
+    expect(transcript(store.getSnapshot().entries)).toEqual([
+      { role: "user", text: "hi", status: "complete" },
+      { role: "assistant", text: "Answer.", status: "complete" },
+    ]);
+    expect(retryableReplyId(store.getSnapshot())).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [, init] = fetch.mock.calls[1]!;
+    expect(JSON.parse(String(init.body))).toEqual({ messages: [{ role: "user", content: "hi" }] });
+  });
+
+  it("retry does nothing unless the newest reply failed and nothing is pending", async () => {
+    const fetch = vi.fn<ChatFetch>(async () =>
+      sseResponse([{ type: "chunk", text: "Fine." }, { type: "done" }]),
+    );
+    const store = createChatStore({ fetch });
+    await store.retry();
+    await store.send("hi");
+    await store.retry();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(retryableReplyId(store.getSnapshot())).toBeUndefined();
+  });
+
+  it("counts message length like the route: in code points, so emoji are not refused", async () => {
+    const fetch = vi.fn<ChatFetch>(async () => sseResponse([{ type: "done" }]));
+    const store = createChatStore({ fetch });
+    await store.send("🙂".repeat(1001));
+    expect(fetch).not.toHaveBeenCalled();
+    await store.send("🙂".repeat(1000));
+    expect(fetch).toHaveBeenCalledOnce();
+    const [, init] = fetch.mock.calls[0]!;
+    expect(JSON.parse(String(init.body))).toEqual({
+      messages: [{ role: "user", content: "🙂".repeat(1000) }],
+    });
   });
 
   it("persists nothing in browser storage", async () => {

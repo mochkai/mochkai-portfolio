@@ -5,6 +5,7 @@ import {
   type ChatMessage,
 } from "./limits";
 import type { ChatSource } from "./sources";
+import { chatMessageLength } from "./message-length";
 import { parseChatStream } from "./sse";
 
 /**
@@ -12,7 +13,7 @@ import { parseChatStream } from "./sse";
  * the floating widget in #53). It lives in memory only, in one module-level store per tab, so it
  * survives client-side navigation and is gone on reload: nothing is written to `localStorage`,
  * `sessionStorage`, cookies or anywhere else. Read it with `useChatConversation`; act on it with
- * {@link chatStore}'s `send` and `stop`.
+ * {@link chatStore}'s `send`, `stop` and `retry`.
  */
 
 /** Where an entry of the conversation stands. */
@@ -36,6 +37,8 @@ export interface ChatEntry {
    * as a "Related" strip under it. Display only: never sent back to the route.
    */
   sources?: readonly ChatSource[];
+  /** For an assistant reply: the visitor stopped it, so it holds only what arrived (maybe nothing). */
+  stopped?: boolean;
 }
 
 /** A snapshot of the conversation. Every change produces a new object. */
@@ -61,8 +64,18 @@ export interface ChatStore {
    * @returns Resolves when the reply has ended (done, failed or stopped); never rejects.
    */
   send(text: string): Promise<void>;
-  /** Stops the reply that is streaming, keeping what has arrived so far. */
+  /**
+   * Stops the reply that is streaming. It is kept, marked `stopped`, with what has arrived so
+   * far (possibly nothing), and the visitor can send again straight away.
+   */
   stop(): void;
+  /**
+   * Asks the newest question again after its reply failed: the failed reply is replaced by a
+   * new one. Ignored unless {@link retryableReplyId} names a reply.
+   *
+   * @returns Resolves when the new reply has ended; never rejects.
+   */
+  retry(): Promise<void>;
 }
 
 /** Short messages shown when a reply fails before the route could say why. */
@@ -108,10 +121,33 @@ export function toRequestMessages(entries: readonly ChatEntry[]): ChatMessage[] 
     if (content === "") continue;
     if (picked.length >= CHAT_MAX_MESSAGES) break;
     if (total + content.length > CHAT_MAX_TOTAL_CHARS) break;
-    picked.unshift({ role: entry.role, content: content.slice(0, CHAT_MAX_MESSAGE_CHARS) });
+    // Cut by code points, as the route counts them, so no emoji is split in half.
+    const fits = chatMessageLength(content) <= CHAT_MAX_MESSAGE_CHARS;
+    picked.unshift({
+      role: entry.role,
+      content: fits ? content : Array.from(content).slice(0, CHAT_MAX_MESSAGE_CHARS).join(""),
+    });
     total += content.length;
   }
   return picked;
+}
+
+/**
+ * The reply a visitor can retry: the newest entry, when it is a failed assistant reply to a
+ * visitor's message and nothing is pending. Older failures are not retried: the visitor has
+ * moved on.
+ *
+ * @param state - A conversation snapshot.
+ * @returns The failed reply's id, or `undefined` when there is nothing to retry.
+ */
+export function retryableReplyId(state: ChatState): string | undefined {
+  if (state.pending) return undefined;
+  const last = state.entries.at(-1);
+  const question = state.entries.at(-2);
+  if (last?.role !== "assistant" || last.status !== "error" || question?.role !== "user") {
+    return undefined;
+  }
+  return last.id;
 }
 
 /**
@@ -224,6 +260,32 @@ export function createChatStore(options: ChatStoreOptions = {}): ChatStore {
     if (!signal.aborted) fail(replyId, CHAT_CLIENT_ERRORS.interrupted);
   }
 
+  /**
+   * Adds a streaming reply after `entries` (which end with the visitor's question) and streams
+   * the route's answer into it.
+   *
+   * @param entries - The conversation to show, ending with the question to answer.
+   */
+  async function ask(entries: readonly ChatEntry[]) {
+    const replyId = `chat-${(nextId += 1)}`;
+    const replyEntry: ChatEntry = {
+      id: replyId,
+      role: "assistant",
+      parts: [],
+      status: "streaming",
+    };
+    const messages = toRequestMessages(entries);
+    setState({ entries: [...entries, replyEntry], pending: true });
+
+    const current = new AbortController();
+    controller = current;
+    try {
+      await streamReply(replyId, messages, current.signal);
+    } finally {
+      if (controller === current) controller = null;
+    }
+  }
+
   return {
     subscribe(onChange) {
       listeners.add(onChange);
@@ -234,7 +296,9 @@ export function createChatStore(options: ChatStoreOptions = {}): ChatStore {
 
     async send(text) {
       const content = text.trim();
-      if (state.pending || content === "" || content.length > CHAT_MAX_MESSAGE_CHARS) return;
+      if (state.pending || content === "" || chatMessageLength(content) > CHAT_MAX_MESSAGE_CHARS) {
+        return;
+      }
 
       const userEntry: ChatEntry = {
         id: `chat-${(nextId += 1)}`,
@@ -242,23 +306,7 @@ export function createChatStore(options: ChatStoreOptions = {}): ChatStore {
         parts: [content],
         status: "complete",
       };
-      const replyId = `chat-${(nextId += 1)}`;
-      const replyEntry: ChatEntry = {
-        id: replyId,
-        role: "assistant",
-        parts: [],
-        status: "streaming",
-      };
-      const messages = toRequestMessages([...state.entries, userEntry]);
-      setState({ entries: [...state.entries, userEntry, replyEntry], pending: true });
-
-      const current = new AbortController();
-      controller = current;
-      try {
-        await streamReply(replyId, messages, current.signal);
-      } finally {
-        if (controller === current) controller = null;
-      }
+      await ask([...state.entries, userEntry]);
     },
 
     stop() {
@@ -266,14 +314,20 @@ export function createChatStore(options: ChatStoreOptions = {}): ChatStore {
       const pendingReply = state.entries.findLast((entry) => entry.status === "streaming");
       controller.abort();
       controller = null;
-      // Keep what arrived as a complete reply; an empty one is dropped.
-      if (pendingReply && pendingReply.parts.length > 0) complete(pendingReply.id);
-      else if (pendingReply) {
-        setState({
-          entries: state.entries.filter((entry) => entry.id !== pendingReply.id),
-          pending: false,
-        });
+      // Keep the reply, marked as stopped, so the visitor sees that their question was heard.
+      if (pendingReply) {
+        updateEntry(
+          pendingReply.id,
+          (entry) => ({ ...entry, status: "complete", stopped: true }),
+          false,
+        );
       } else setState({ ...state, pending: false });
+    },
+
+    async retry() {
+      const failedId = retryableReplyId(state);
+      if (!failedId) return;
+      await ask(state.entries.filter((entry) => entry.id !== failedId));
     },
   };
 }
