@@ -128,7 +128,7 @@ export function ChatPanel({
   /** Asks the failed question again, follows the new reply and returns focus to the field. */
   function retry() {
     stickToBottom.current = true;
-    fieldRef.current?.focus();
+    fieldRef.current?.focus({ preventScroll: true });
     void chatStore.retry();
   }
 
