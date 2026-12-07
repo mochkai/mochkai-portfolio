@@ -17,9 +17,10 @@ export interface ChatIconButtonProps extends Omit<
   icon: ChatIconProps["name"];
   /**
    * Where the tooltip opens: `top` (above, right-aligned with the button, for the composer's
-   * buttons at the right edge) or `end` (to the right, for a button at the start of a line).
+   * buttons at the right edge), `bottom` (below, right-aligned, for a button at the top edge) or
+   * `end` (to the right, for a button at the start of a line).
    */
-  tooltipSide?: "top" | "end";
+  tooltipSide?: "top" | "bottom" | "end";
 }
 
 /**

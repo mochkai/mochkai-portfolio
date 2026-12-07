@@ -343,11 +343,12 @@ test.describe("floating chat widget", () => {
   }
 
   for (const { width, height } of [
-    { width: 375, height: 667 },
     { width: 768, height: 1024 },
     { width: 1280, height: 800 },
   ]) {
-    test(`at ${width} px the widget clears the header, footer and toasts`, async ({ page }) => {
+    test(`at ${width} px the docked widget clears the header, footer and toasts`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height });
       await page.addInitScript(
         ([key, value]) => window.localStorage.setItem(key, value),
@@ -403,6 +404,163 @@ test.describe("floating chat widget", () => {
       await expectClearOf(page, egg, "Easter egg toast");
       await expectClearOf(page, toast, "achievement toast");
       expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test("at 375 px the open chat is a full sheet; the closed bubble clears the header, footer and toasts", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.addInitScript(
+      ([key, value]) => window.localStorage.setItem(key, value),
+      [SHARDS_KEY, JSON.stringify(["title-screen", "quest-board", "quest-loot", "quest-log-end"])],
+    );
+    await goto(page, "/about");
+    const header = page.getByRole("banner");
+    await expectClearOf(page, header, "header");
+
+    await openPanel(page);
+    await expect(panel(page)).toHaveAttribute("aria-modal", "true");
+    expect(await box(panel(page), "sheet")).toEqual({ x: 0, y: 0, width: 375, height: 667 });
+    await expect(bubble(page)).toBeHidden();
+    const close = panel(page).getByRole("button", { name: "Close chat" });
+    await expectInViewport(page, close, "Close");
+    expect((await box(close, "Close")).height).toBeGreaterThanOrEqual(44);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await close.click();
+    await expect(page.getByRole("button", { name: "Ask mochk.ai" })).toBeFocused();
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    for (const item of await page.getByRole("contentinfo").locator("p, a").all()) {
+      await expectClearOf(page, item, `footer "${await item.textContent()}"`);
+    }
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByRole("button", { name: "Collect rune shard 5 of 5" }).click();
+    const toast = page.getByTestId("achievement-toast");
+    await expect(toast).toBeVisible();
+    await expect
+      .poll(async () => overlaps(await box(bubble(page), "bubble"), await box(toast, "toast")))
+      .toBe(false);
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    for (const key of CHEAT_CODE) await page.keyboard.press(key);
+    const egg = page.getByTestId("easter-egg-toast");
+    await expect(egg).toBeVisible();
+    await expectClearOf(page, egg, "Easter egg toast");
+  });
+
+  test("in the sheet, a related link to the page already shown closes it", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await goto(page, "/projects");
+    await openPanel(page);
+    await ask(page, "What have you built?");
+    await waitForReply(page);
+    const same = lastLine(page).locator('a[href="/projects"]');
+    await expect(same).toHaveCount(1);
+    await same.click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await expect(panel(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Ask mochk.ai" })).toBeFocused();
+  });
+
+  for (const { width, height, keyboard, toast } of [
+    { width: 375, height: 380 },
+    { width: 375, height: 420 },
+    { width: 375, height: 553 },
+    { width: 568, height: 320 },
+    { width: 667, height: 375, toast: true },
+    { width: 375, height: 667, keyboard: 290 },
+    { width: 1280, height: 720, keyboard: 330 },
+  ] as { width: number; height: number; keyboard?: number; toast?: boolean }[]) {
+    const name = `${width}x${height}${keyboard ? ` with a ${keyboard} px keyboard` : ""}${toast ? " with the achievement toast" : ""}`;
+    test(`at ${name} the composer and Close stay inside the panel and the visible area`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      if (keyboard) {
+        // A stand-in visual viewport whose height the test shrinks, as an on-screen keyboard does.
+        await page.addInitScript(() => {
+          class FakeVisualViewport extends EventTarget {
+            offsetTop = 0;
+            offsetLeft = 0;
+            scale = 1;
+            covered = 0;
+            get height() {
+              return window.innerHeight - this.covered;
+            }
+            get width() {
+              return window.innerWidth;
+            }
+          }
+          const fake = new FakeVisualViewport();
+          Object.defineProperty(window, "visualViewport", { configurable: true, get: () => fake });
+          Object.assign(window, {
+            showKeyboard(covered: number) {
+              fake.covered = covered;
+              fake.dispatchEvent(new Event("resize"));
+            },
+          });
+        });
+      }
+      if (toast) {
+        await page.addInitScript(
+          ([key, value]) => window.localStorage.setItem(key, value),
+          [
+            SHARDS_KEY,
+            JSON.stringify(["title-screen", "quest-board", "quest-loot", "quest-log-end"]),
+          ],
+        );
+      }
+      await goto(page, toast ? "/about" : "/projects");
+      if (toast) {
+        await page.getByRole("button", { name: "Collect rune shard 5 of 5" }).click();
+        await expect(page.getByTestId("achievement-toast")).toBeVisible();
+      }
+      await openPanel(page);
+      for (const question of ["What have you built?", "Where has he worked?"]) {
+        await ask(page, question);
+        await waitForReply(page);
+      }
+      if (keyboard) {
+        await page.evaluate(
+          (covered) =>
+            (window as unknown as { showKeyboard(c: number): void }).showKeyboard(covered),
+          keyboard,
+        );
+      }
+      const visibleBottom = height - (keyboard ?? 0);
+      const field = panel(page).getByRole("textbox", { name: "Your question" });
+      const composer = panel(page).getByTestId("chat-composer");
+      const log = panel(page).getByRole("log");
+      const close = panel(page)
+        .getByRole("button", { name: "Close chat" })
+        .or(page.getByRole("button", { name: "Close chat" }));
+
+      for (const draft of ["", "x".repeat(1100)]) {
+        await field.fill(draft);
+        await expect(async () => {
+          const sheet = await box(panel(page), "panel");
+          expect(sheet.y).toBeGreaterThanOrEqual(0);
+          expect(sheet.y + sheet.height).toBeLessThanOrEqual(visibleBottom + 0.5);
+          for (const [part, label] of [
+            [composer, "composer"],
+            [panel(page).getByRole("button", { name: "Send" }), "Send"],
+            [close, "Close chat"],
+          ] as const) {
+            const b = await box(part, label);
+            expect(b.y, `${label} top`).toBeGreaterThanOrEqual(0);
+            expect(b.y + b.height, `${label} bottom`).toBeLessThanOrEqual(visibleBottom + 0.5);
+          }
+          await expectInside(composer, panel(page), "composer");
+        }).toPass({ timeout: 10_000 });
+        // The conversation keeps a readable height (about two lines even with a long draft).
+        expect((await box(log, "conversation")).height).toBeGreaterThanOrEqual(draft ? 40 : 72);
+      }
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      // Close is reachable: a real click lands on it and closes the chat.
+      await close.click();
+      await expect(panel(page)).toBeHidden();
+      await expect(page.getByRole("button", { name: "Ask mochk.ai" })).toBeFocused();
     });
   }
 

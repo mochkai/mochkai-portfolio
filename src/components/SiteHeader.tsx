@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { SITE_HEADER_ATTRIBUTE } from "@/lib/chat/dock-layout";
 import { CollectibleCounter } from "./CollectibleCounter";
 import { CommandPaletteButton } from "./CommandPaletteButton";
 import { NavLinks, type NavItem } from "./NavLinks";
@@ -35,7 +36,7 @@ export interface SiteHeaderProps {
 export function SiteHeader({ name }: SiteHeaderProps) {
   return (
     <header
-      data-site-header
+      {...{ [SITE_HEADER_ATTRIBUTE]: "" }}
       className="relative z-40 border-b border-line bg-surface/95 inset-shadow-rune backdrop-blur-sm sm:sticky sm:top-0"
     >
       <nav

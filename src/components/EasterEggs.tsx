@@ -12,6 +12,7 @@ import {
   registerRapidClick,
 } from "@/lib/konami";
 import { overdriveStore } from "@/lib/overdrive";
+import { CHAT_DOCK_AVOID_ATTRIBUTE } from "@/lib/chat/dock-layout";
 import { closeToast, isEscapeClaimed } from "@/lib/toast-focus";
 
 /** How long an Easter egg toast stays up (ms) while it is neither hovered nor focused. */
@@ -196,7 +197,7 @@ export function EasterEggs() {
           ref={toastRef}
           aria-labelledby={headingId}
           data-testid="easter-egg-toast"
-          data-chat-dock-avoid
+          {...{ [CHAT_DOCK_AVOID_ATTRIBUTE]: "" }}
           data-egg={toast.kind}
           data-overdrive={overdrive}
           onMouseEnter={() => setHovered(true)}

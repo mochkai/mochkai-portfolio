@@ -1,7 +1,7 @@
 import { cx } from "@/lib/cx";
 
 /** Where a {@link ChatTooltip} opens, relative to its trigger. */
-export type ChatTooltipSide = "top" | "end" | "start";
+export type ChatTooltipSide = "top" | "bottom" | "end" | "start";
 
 /** Props for {@link ChatTooltip}. */
 export interface ChatTooltipProps {
@@ -9,6 +9,7 @@ export interface ChatTooltipProps {
   label: string;
   /**
    * `top`: above, right-aligned with the trigger (the composer's buttons at the right edge).
+   * `bottom`: below, right-aligned (the sheet's Close button at the top edge).
    * `end`: to the right (a button at the start of a line). `start`: to the left (the floating
    * bubble in the bottom-right corner).
    */
@@ -20,6 +21,7 @@ export interface ChatTooltipProps {
 /** Placement classes, with the invisible `before:` bridge spanning the gap to the trigger. */
 const SIDE_CLASSES: Record<ChatTooltipSide, string> = {
   top: "right-0 bottom-full mb-1.5 before:inset-x-0 before:top-full before:h-2",
+  bottom: "top-full right-0 mt-1.5 before:inset-x-0 before:bottom-full before:h-2",
   end: "top-1/2 left-full ml-1.5 -translate-y-1/2 before:inset-y-0 before:right-full before:w-2",
   start: "top-1/2 right-full mr-2 -translate-y-1/2 before:inset-y-0 before:left-full before:w-2.5",
 };

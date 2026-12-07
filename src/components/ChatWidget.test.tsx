@@ -37,6 +37,16 @@ async function renderWidget(path = "/projects") {
   };
 }
 
+/** Makes `matchMedia` report a screen from the `sm` breakpoint up. */
+function stubWideScreen() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("min-width"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+}
+
 /** The bubble, by its accessible name. */
 function bubble(name: string | RegExp = /Ask mochk\.ai|Close chat/) {
   return screen.getByRole("button", { name });
@@ -70,18 +80,78 @@ describe("ChatWidget", () => {
     expect(within(button).getByTestId("chat-avatar")).toBeInTheDocument();
   });
 
-  it("opens the panel with focus in the message field, and the bubble closes it", async () => {
+  it("on phones opens a full sheet with focus in the field, a Close button and no bubble", async () => {
+    // jsdom has no matchMedia: the widget treats the screen as narrow.
     const user = userEvent.setup();
+    const outside = document.createElement("main");
+    document.body.append(outside);
     await renderWidget();
     await user.click(bubble("Ask mochk.ai"));
 
     const dialog = screen.getByRole("dialog", { name: "Ask mochk.ai" });
     expect(dialog).toBeVisible();
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByTestId("chat-widget")).toHaveAttribute("data-layout", "sheet");
     expect(within(dialog).getByRole("textbox", { name: "Your question" })).toHaveFocus();
-    expect(bubble("Close chat")).toHaveAttribute("aria-expanded", "true");
     expect(within(dialog).getByText("AI assistant")).toBeInTheDocument();
+    // The rest of the page is inert while the sheet covers it.
+    expect(outside.inert).toBe(true);
+    expect(screen.getByTestId("chat-widget-bubble")).not.toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: "Close chat" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bubble("Ask mochk.ai")).toHaveFocus();
+    expect(outside.inert).toBe(false);
+    outside.remove();
+  });
+
+  it("from sm up docks the panel above the bubble, which closes it", async () => {
+    stubWideScreen();
+    const user = userEvent.setup();
+    await renderWidget();
+    await user.click(bubble("Ask mochk.ai"));
+
+    const dialog = screen.getByRole("dialog", { name: "Ask mochk.ai" });
+    expect(dialog).not.toHaveAttribute("aria-modal");
+    expect(screen.getByTestId("chat-widget")).toHaveAttribute("data-layout", "dock");
+    expect(within(dialog).getByRole("textbox", { name: "Your question" })).toHaveFocus();
+    expect(within(dialog).queryByRole("button", { name: "Close chat" })).not.toBeInTheDocument();
+    expect(bubble("Close chat")).toHaveAttribute("aria-expanded", "true");
 
     await user.click(bubble("Close chat"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bubble("Ask mochk.ai")).toHaveFocus();
+  });
+
+  it("in the sheet, a link to the same page closes it and focuses the bubble", async () => {
+    const user = userEvent.setup();
+    fetch.mockResolvedValue(
+      sseResponse([
+        { type: "chunk", text: "See the list." },
+        {
+          type: "sources",
+          sources: [{ kind: "source", title: "All projects", href: "/projects" }],
+        },
+        { type: "done" },
+      ]),
+    );
+    await renderWidget("/projects");
+    await user.click(bubble("Ask mochk.ai"));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox"), "Projects?{Enter}");
+    const link = await within(dialog).findByRole("link", { name: /All projects/ });
+    link.addEventListener("click", (event) => event.preventDefault());
+    await user.click(link);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bubble("Ask mochk.ai")).toHaveFocus();
+  });
+
+  it("when a navigation hides the focused sheet, focus goes to the bubble, not the body", async () => {
+    const user = userEvent.setup();
+    const view = await renderWidget();
+    await user.click(bubble("Ask mochk.ai"));
+    expect(screen.getByRole("textbox", { name: "Your question" })).toHaveFocus();
+    view.navigate("/about");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(bubble("Ask mochk.ai")).toHaveFocus();
   });
@@ -164,12 +234,7 @@ describe("ChatWidget", () => {
   });
 
   it("stays open on navigation from the sm breakpoint up", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("min-width"),
-      media: query,
-      addEventListener() {},
-      removeEventListener() {},
-    }));
+    stubWideScreen();
     const user = userEvent.setup();
     const view = await renderWidget();
     await user.click(bubble("Ask mochk.ai"));

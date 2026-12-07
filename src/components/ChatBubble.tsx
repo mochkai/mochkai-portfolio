@@ -14,6 +14,8 @@ export interface ChatBubbleProps {
   open: boolean;
   /** The id of the panel it opens and closes. */
   controls: string;
+  /** Hidden while the chat is a full sheet, which has its own Close button. */
+  hidden?: boolean;
   /** Opens the panel when closed, closes it when open. */
   onToggle: () => void;
   /** The button, so focus can return to it when the panel closes. */
@@ -31,7 +33,7 @@ export interface ChatBubbleProps {
  * with Escape). Hover brightens the avatar (or lights the X's edge); it presses down 1 px, and
  * every change is instant under reduced motion.
  */
-export function ChatBubble({ open, controls, onToggle, ref }: ChatBubbleProps) {
+export function ChatBubble({ open, hidden, controls, onToggle, ref }: ChatBubbleProps) {
   const tooltip = useDismissibleTooltip<HTMLButtonElement>();
   const label = open ? "Close chat" : `Ask ${CHAT_ASSISTANT_NAME}`;
 
@@ -42,6 +44,7 @@ export function ChatBubble({ open, controls, onToggle, ref }: ChatBubbleProps) {
       aria-label={label}
       aria-expanded={open}
       aria-controls={controls}
+      hidden={hidden}
       data-testid="chat-widget-bubble"
       onClick={onToggle}
       {...tooltip.triggerProps}

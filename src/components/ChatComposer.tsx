@@ -31,6 +31,11 @@ export interface ChatComposerProps {
   onStop: () => void;
   /** The message field, so the host can focus it (for example after Try again). */
   fieldRef: RefObject<HTMLTextAreaElement | null>;
+  /**
+   * Little height to spare (the floating widget on a short screen, #53): the field grows to at
+   * most 4 rem and the hint is visually hidden (still the field's description). Defaults to false.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -60,7 +65,14 @@ export interface ChatComposerProps {
  *
  * There are no shortcut buttons and no limit meter (see the #51 design decision).
  */
-export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: ChatComposerProps) {
+export function ChatComposer({
+  idPrefix,
+  pending,
+  onSend,
+  onStop,
+  fieldRef,
+  compact = false,
+}: ChatComposerProps) {
   const [draft, setDraft] = useState("");
   const length = measureChatMessage(draft);
   const announced = useSettledText(length.message, COUNTER_ANNOUNCE_DELAY_MS);
@@ -108,7 +120,7 @@ export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: Ch
         <label htmlFor={fieldId} className="font-display text-sm font-medium text-foreground">
           Your question
         </label>
-        <p id={hintId} className="text-xs text-muted">
+        <p id={hintId} className={compact ? "sr-only" : "text-xs text-muted"}>
           Enter to send, Shift+Enter for a new line.
         </p>
       </div>
@@ -140,7 +152,8 @@ export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: Ch
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           className={cx(
-            "block field-sizing-content max-h-24 min-h-11 w-full min-w-0 resize-none bg-transparent sm:max-h-32 sm:flex-1",
+            "block field-sizing-content min-h-11 w-full min-w-0 resize-none bg-transparent sm:flex-1",
+            compact ? "max-h-16" : "max-h-24 sm:max-h-32",
             "px-2.5 py-2.5 text-base text-foreground placeholder:text-muted",
             // The well around the field draws the focus ring instead.
             "focus-visible:outline-none",
