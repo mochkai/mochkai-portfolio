@@ -5,7 +5,7 @@ import {
   type ChatMessage,
 } from "./limits";
 import type { ChatSource } from "./sources";
-import { chatMessageLength } from "./message-length";
+import { chatMessageLength, truncateChatMessage } from "./message-length";
 import { parseChatStream } from "./sse";
 
 /**
@@ -121,12 +121,7 @@ export function toRequestMessages(entries: readonly ChatEntry[]): ChatMessage[] 
     if (content === "") continue;
     if (picked.length >= CHAT_MAX_MESSAGES) break;
     if (total + content.length > CHAT_MAX_TOTAL_CHARS) break;
-    // Cut by code points, as the route counts them, so no emoji is split in half.
-    const fits = chatMessageLength(content) <= CHAT_MAX_MESSAGE_CHARS;
-    picked.unshift({
-      role: entry.role,
-      content: fits ? content : Array.from(content).slice(0, CHAT_MAX_MESSAGE_CHARS).join(""),
-    });
+    picked.unshift({ role: entry.role, content: truncateChatMessage(content) });
     total += content.length;
   }
   return picked;

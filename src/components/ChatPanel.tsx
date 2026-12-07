@@ -1,6 +1,6 @@
 "use client";
 
-import { type UIEvent, useLayoutEffect, useRef } from "react";
+import { type UIEvent, useEffect, useLayoutEffect, useRef } from "react";
 import { ChatAvatar } from "@/components/ChatAvatar";
 import { ChatComposer } from "@/components/ChatComposer";
 import { ChatLine } from "@/components/ChatLine";
@@ -18,6 +18,14 @@ const STICK_TO_BOTTOM_PX = 48;
  * the composer always sits right under the newest message, in view with the panel.
  */
 const LOG_HEIGHT = "max-h-[clamp(12rem,calc(100svh-21rem),30rem)]";
+
+/**
+ * With the default bound, the whole panel is also kept within what the viewport leaves after
+ * Home's card padding and its scroll margin (under the sticky header from `sm` up). The
+ * conversation shrinks to make room when the composer grows (a tall draft and the length
+ * counter), so the composer stays in view.
+ */
+const PANEL_HEIGHT = "max-h-[calc(100svh-4rem)] sm:max-h-[calc(100svh-9rem)]";
 
 /** Props for {@link ChatPanel}. */
 export interface ChatPanelProps {
@@ -85,6 +93,18 @@ export function ChatPanel({
     if (log && stickToBottom.current) log.scrollTop = log.scrollHeight;
   }, [entries]);
 
+  // When the conversation itself gets shorter (the composer grows with a long draft), keep the
+  // newest message in view if the visitor was reading it.
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (stickToBottom.current) log.scrollTop = log.scrollHeight;
+    });
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, []);
+
   /** Remembers whether the visitor is at the bottom of the conversation. */
   function onScroll(event: UIEvent<HTMLDivElement>) {
     const log = event.currentTarget;
@@ -106,7 +126,10 @@ export function ChatPanel({
   }
 
   return (
-    <div data-testid="chat-panel" className={cx("flex min-w-0 flex-col", className)}>
+    <div
+      data-testid="chat-panel"
+      className={cx("flex min-w-0 flex-col", logClassName ? undefined : PANEL_HEIGHT, className)}
+    >
       <div className="border-b border-line pb-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <ChatAvatar size="md" />

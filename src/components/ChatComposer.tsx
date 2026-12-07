@@ -1,6 +1,13 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import { buttonClasses } from "@/components/ui/buttonStyles";
 import { measureChatMessage } from "@/lib/chat/message-length";
 import { cx } from "@/lib/cx";
@@ -70,14 +77,19 @@ export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: Ch
 
   /**
    * Ref for the Stop button: when it leaves the page while focused, the field takes focus, so
-   * keyboard users are not dropped to the top of the page.
+   * keyboard users are not dropped to the top of the page. It must stay the same function across
+   * renders: a new one would make React detach and reattach it on every streamed chunk, running
+   * the cleanup (and stealing focus) each time.
    */
-  function stopRef(button: HTMLButtonElement | null) {
-    if (!button) return;
-    return () => {
-      if (button.ownerDocument.activeElement === button) fieldRef.current?.focus();
-    };
-  }
+  const stopRef = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button) return;
+      return () => {
+        if (button.ownerDocument.activeElement === button) fieldRef.current?.focus();
+      };
+    },
+    [fieldRef],
+  );
 
   /** Enter sends; Shift+Enter (or Enter while composing text) keeps its usual meaning. */
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -97,9 +109,14 @@ export function ChatComposer({ idPrefix, pending, onSend, onStop, fieldRef }: Ch
         </p>
       </div>
       <div
+        data-testid="chat-composer-well"
         className={cx(
-          "mt-2 flex items-end gap-2 rounded-xl border border-neon/55 bg-background p-1 pl-1",
-          "has-[textarea:focus-visible]:border-neon has-[textarea:focus-visible]:shadow-glow-sm",
+          "mt-2 flex items-end gap-2 rounded-xl border bg-background p-1 pl-1",
+          // An over-long draft makes the field invalid: the well takes the `danger` border.
+          length.overLimit
+            ? "border-danger"
+            : "border-neon/55 has-[textarea:focus-visible]:border-neon",
+          "has-[textarea:focus-visible]:shadow-glow-sm",
           "has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-neon",
           "motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150 motion-safe:ease-out",
         )}

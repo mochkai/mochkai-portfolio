@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CHAT_MAX_MESSAGE_CHARS } from "./limits";
-import { CHAT_COUNTER_FROM_CHARS, measureChatMessage } from "./message-length";
+import {
+  CHAT_COUNTER_FROM_CHARS,
+  chatMessageLength,
+  measureChatMessage,
+  truncateChatMessage,
+} from "./message-length";
 import { CHAT_REQUEST_ERRORS, parseChatRequest } from "./schema";
 
 /** Whether the route accepts `content` as a single visitor message. */
@@ -10,19 +15,13 @@ function routeAccepts(content: string) {
 
 describe("measureChatMessage", () => {
   it("stays hidden well below the limit", () => {
-    expect(measureChatMessage("Hello")).toEqual({
-      count: 5,
-      nearLimit: false,
-      overLimit: false,
-      message: "",
-    });
-    expect(measureChatMessage("a".repeat(CHAT_COUNTER_FROM_CHARS - 1)).nearLimit).toBe(false);
+    expect(measureChatMessage("Hello")).toEqual({ overLimit: false, message: "" });
+    expect(measureChatMessage("a".repeat(CHAT_COUNTER_FROM_CHARS - 1)).message).toBe("");
   });
 
   it("shows how many characters are left near the limit", () => {
     expect(CHAT_COUNTER_FROM_CHARS).toBe(800);
-    expect(measureChatMessage("a".repeat(800))).toMatchObject({
-      nearLimit: true,
+    expect(measureChatMessage("a".repeat(800))).toEqual({
       overLimit: false,
       message: "200 characters left",
     });
@@ -40,10 +39,18 @@ describe("measureChatMessage", () => {
   });
 
   it("counts like the route: surrounding whitespace is not counted", () => {
-    expect(measureChatMessage(`  \n${"a".repeat(1000)}\n  `)).toMatchObject({
-      count: 1000,
+    expect(chatMessageLength(`  \n${"a".repeat(1000)}\n  `)).toBe(1000);
+    expect(measureChatMessage(`  \n${"a".repeat(1000)}\n  `)).toEqual({
       overLimit: false,
+      message: "0 characters left",
     });
+  });
+
+  it("truncates to the limit by code points, never splitting an emoji", () => {
+    expect(truncateChatMessage("short")).toBe("short");
+    const cut = truncateChatMessage("🙂".repeat(CHAT_MAX_MESSAGE_CHARS + 5));
+    expect(cut).toBe("🙂".repeat(CHAT_MAX_MESSAGE_CHARS));
+    expect(routeAccepts(cut).ok).toBe(true);
   });
 
   it("agrees with the route's validation at the limit", () => {

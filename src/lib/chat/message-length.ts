@@ -13,10 +13,6 @@ export const CHAT_COUNTER_FROM_CHARS = Math.floor(CHAT_MAX_MESSAGE_CHARS * 0.8);
 
 /** Where a draft stands against the per-message limit. */
 export interface ChatMessageLength {
-  /** Characters the route counts: the trimmed draft's length. */
-  count: number;
-  /** Whether the counter should show: at or past {@link CHAT_COUNTER_FROM_CHARS}. */
-  nearLimit: boolean;
   /** Whether the draft is too long to send. */
   overLimit: boolean;
   /** What the counter says, or `""` while it is hidden. Plain text, also announced. */
@@ -47,7 +43,7 @@ export function chatMessageLength(text: string): number {
  * Measures a draft against the per-message limit, the same way the route does.
  *
  * @param draft - What the visitor has typed, untrimmed.
- * @returns The count, whether to show the counter or refuse the draft, and the counter's text.
+ * @returns Whether to refuse the draft, and the counter's text (empty while it is hidden).
  */
 export function measureChatMessage(draft: string): ChatMessageLength {
   const count = chatMessageLength(draft);
@@ -59,5 +55,17 @@ export function measureChatMessage(draft: string): ChatMessageLength {
   } else if (nearLimit) {
     message = `${characters(CHAT_MAX_MESSAGE_CHARS - count)} left`;
   }
-  return { count, nearLimit, overLimit, message };
+  return { overLimit, message };
+}
+
+/**
+ * Cuts a message to the per-message limit, counting code points as the route does, so no emoji
+ * is split in half. A message that fits is returned as is.
+ *
+ * @param text - A trimmed message.
+ * @returns The message, at most {@link CHAT_MAX_MESSAGE_CHARS} code points long.
+ */
+export function truncateChatMessage(text: string): string {
+  if (chatMessageLength(text) <= CHAT_MAX_MESSAGE_CHARS) return text;
+  return Array.from(text).slice(0, CHAT_MAX_MESSAGE_CHARS).join("");
 }

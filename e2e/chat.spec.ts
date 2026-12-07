@@ -393,6 +393,36 @@ test.describe("homepage chat panel", () => {
     await expect(region.getByRole("textbox", { name: "Your question" })).toBeFocused();
   });
 
+  test("Stop keeps focus and the page stays put while chunks stream in", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoHome(page);
+    const region = chat(page);
+    await ask(page, "Slow [mock:slow]");
+    const reply = lastLine(page);
+    await expect(reply).toContainText(MOCK_REPLY_START);
+    await page.keyboard.press("Tab");
+    const stop = region.getByRole("button", { name: "Stop" });
+    await expect(stop).toBeFocused();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const log: string[] = [];
+      (window as unknown as { focusLog: string[] }).focusLog = log;
+      document.addEventListener("focusin", (event) => {
+        log.push((event.target as HTMLElement).tagName);
+      });
+    });
+    const textBefore = (await reply.textContent()) ?? "";
+    // Several 400 ms chunks arrive while Stop has focus.
+    await expect
+      .poll(async () => ((await reply.textContent()) ?? "").length, { timeout: 5000 })
+      .toBeGreaterThan(textBefore.length + 10);
+    await expect(stop).toBeFocused();
+    expect(
+      await page.evaluate(() => (window as unknown as { focusLog: string[] }).focusLog),
+    ).toEqual([]);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test("an agent failure offers Try again, which asks the same question once more", async ({
     page,
   }) => {
@@ -488,7 +518,49 @@ test.describe("homepage chat panel", () => {
     await expect(counter).toHaveCount(0);
   });
 
-  for (const width of [375, 1280]) {
+  for (const [width, height] of [
+    [375, 667],
+    [1280, 800],
+  ] as const) {
+    test(`an over-long draft keeps the composer in view at ${width}x${height}, with a danger border`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await gotoHome(page);
+      const region = chat(page);
+      // A few exchanges first, so the conversation is at its full height.
+      for (const question of ["What have you built?", "Where has he worked?"]) {
+        await askAndWait(page, question);
+      }
+      const field = region.getByRole("textbox", { name: "Your question" });
+      await field.fill("Long question ".repeat(80));
+      await expect(region.getByTestId("chat-counter")).toContainText("too many");
+      await region.scrollIntoViewIfNeeded();
+      await expectInViewport(page, region.getByTestId("chat-composer"));
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      // The conversation shrank to make room and still shows the newest message.
+      await expect
+        .poll(() =>
+          region
+            .getByRole("log")
+            .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 2),
+        )
+        .toBe(true);
+
+      // The well around the field turns `danger` (#ff8f8f), like any invalid field.
+      const well = region.getByTestId("chat-composer-well");
+      await expect
+        .poll(() => well.evaluate((el) => getComputedStyle(el).borderTopColor))
+        .toBe("rgb(255, 143, 143)");
+      await field.fill("Short again");
+      // The border colour eases back over 150 ms.
+      await expect
+        .poll(() => well.evaluate((el) => getComputedStyle(el).borderTopColor))
+        .not.toBe("rgb(255, 143, 143)");
+    });
+  }
+
+  for (const width of [375, 768, 1280]) {
     test(`the counter and controls fit at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await gotoHome(page);
