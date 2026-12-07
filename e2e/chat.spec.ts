@@ -431,6 +431,31 @@ test.describe("homepage chat panel", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(before);
   });
 
+  test("a tooltip shown only by keyboard focus lets clicks through", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoHome(page);
+    const region = chat(page);
+    const send = region.getByRole("button", { name: "Send" });
+    const tip = send.getByTestId("chat-tooltip");
+    const pointerEvents = () => tip.evaluate((el) => getComputedStyle(el).pointerEvents);
+    await region.scrollIntoViewIfNeeded();
+    await region.getByRole("textbox", { name: "Your question" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(send).toBeFocused();
+    await expect(tip).toBeVisible();
+    expect(await pointerEvents()).toBe("none");
+    // A click where the tooltip sits reaches what is under it, not Send.
+    const box = (await tip.boundingBox())!;
+    const hit = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-testid='chat-send']") !== null,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    expect(hit).toBe(false);
+    // Hovered, it takes the pointer, so it can be moved onto.
+    await send.hover();
+    await expect.poll(pointerEvents).toBe("auto");
+  });
+
   test("a hovered tooltip closes with Escape while focus is elsewhere, and stays under the pointer", async ({
     page,
   }) => {
