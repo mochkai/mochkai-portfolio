@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
 import { CHAT_AGENT_ERRORS, MOCK_REPLY, MOCK_TRIGGERS } from "@/lib/chat/agent";
 import {
   CHAT_MAX_BODY_BYTES,
@@ -8,6 +9,10 @@ import {
   CHAT_MAX_TOTAL_CHARS,
 } from "@/lib/chat/limits";
 import { CHAT_REQUEST_ERRORS } from "@/lib/chat/schema";
+import { CHAT_MAX_SOURCE_TITLE_CHARS, CHAT_MAX_SOURCES } from "@/lib/chat/sources";
+import { parseChatStream, type ChatStreamEvent } from "@/lib/chat/sse";
+import { QUEST_ANCHOR_PREFIX } from "@/lib/experience";
+import { SKILLS_ANCHOR } from "@/lib/skill-preview";
 
 /** Route-level tests for `POST /api/chat` (#49, seam 1 of #48). */
 
@@ -142,7 +147,7 @@ function loggedText(): string {
 }
 
 describe("POST /api/chat with the mock agent (no agent URL configured)", () => {
-  it("streams the canned reply as chunk events, then one done event", async () => {
+  it("streams the canned reply as chunk events, then one sources event and one done event", async () => {
     const { POST } = await loadRoute();
     const res = await POST(chatRequest(ask("Who are you?")));
 
@@ -150,8 +155,9 @@ describe("POST /api/chat with the mock agent (no agent URL configured)", () => {
     expect(res.headers.get("content-type")).toMatch(/^text\/event-stream/);
     expect(res.headers.get("cache-control")).toMatch(/no-cache/);
     const { events } = await readSse(res);
-    expect(events.length).toBeGreaterThan(2);
-    expect(events.slice(0, -1).every((e) => e.event === "chunk")).toBe(true);
+    expect(events.length).toBeGreaterThan(3);
+    expect(events.slice(0, -2).every((e) => e.event === "chunk")).toBe(true);
+    expect(events.at(-2)?.event).toBe("sources");
     expect(events.at(-1)).toEqual({ event: "done", data: {} });
     expect(joinedText(events)).toBe(MOCK_REPLY);
   });
@@ -534,5 +540,247 @@ describe("POST /api/chat privacy", () => {
     const { POST } = await loadRoute();
     expectNoAgentSecrets(await dumpResponse(await POST(chatRequest(ask("hi")))));
     expectNoAgentSecrets(await dumpResponse(await POST(chatRequest({ messages: [] }))));
+  });
+});
+
+/** Route-level tests for the optional `sources` event (#58). */
+describe("POST /api/chat related-page sources", () => {
+  /** Reads `src/data/<name>.json`. */
+  const readData = <T>(name: string): T =>
+    JSON.parse(readFileSync(new URL(`../../src/data/${name}.json`, import.meta.url), "utf8")) as T;
+  /** Whether a source file of the app exists. */
+  const appFile = (path: string) => existsSync(new URL(`../../src/app/${path}`, import.meta.url));
+
+  const validSources = [
+    { kind: "project", title: "code-factory", href: "/projects/code-factory" },
+    { kind: "experience", title: "BigPanda", href: "/experience#quest-role-bigpanda" },
+    { kind: "source", title: "Skill map", href: "/about?skill=react#skills" },
+  ];
+
+  /** An agent reply: chunks, then the given `sources` payload (raw JSON text), then done. */
+  const replyWithSources = (sourcesData: string) =>
+    agentResponse([
+      'event: chunk\ndata: {"text":"See "}\n\n',
+      `event: sources\ndata: ${sourcesData}\n\n`,
+      'event: chunk\ndata: {"text":"these pages."}\n\n',
+      "event: done\ndata: {}\n\n",
+    ]);
+
+  it("mock agent: lists real project, experience and skill map pages that exist on the site", async () => {
+    const { POST } = await loadRoute();
+    const { events } = await readSse(await POST(chatRequest(ask("What have you built?"))));
+    const sourcesEvent = events.find((e) => e.event === "sources");
+    const sources = sourcesEvent?.data.sources as { kind: string; title: string; href: string }[];
+
+    expect(sources.length).toBeGreaterThan(0);
+    expect(sources.length).toBeLessThanOrEqual(CHAT_MAX_SOURCES);
+    expect(sources.some((s) => s.kind === "project")).toBe(true);
+    expect(sources.some((s) => s.kind === "experience")).toBe(true);
+
+    const projects = readData<{ slug: string; title: string }[]>("projects");
+    const experience = readData<{ id: string; role: string; company: string }[]>("experience");
+    const aboutPage = readFileSync(
+      new URL("../../src/app/about/page.tsx", import.meta.url),
+      "utf8",
+    );
+
+    for (const source of sources) {
+      expect(Object.keys(source).sort()).toEqual(["href", "kind", "title"]);
+      expect(source.title).not.toMatch(/@|\+?\d[\d\s().-]{6,}\d|located|based in/i);
+      if (source.kind === "project") {
+        const slug = /^\/projects\/([a-z0-9-]+)$/.exec(source.href)?.[1];
+        const project = projects.find((p) => p.slug === slug);
+        expect(project, source.href).toBeDefined();
+        expect(source.title).toBe(project!.title);
+        expect(appFile("projects/[slug]/page.tsx")).toBe(true);
+      } else if (source.kind === "experience") {
+        const id = new RegExp(`^/experience#${QUEST_ANCHOR_PREFIX}([a-z0-9-]+)$`).exec(
+          source.href,
+        )?.[1];
+        const role = experience.find((r) => r.id === id);
+        expect(role, source.href).toBeDefined();
+        expect(source.title).toBe(`${role!.role}, ${role!.company}`);
+        expect(appFile("experience/page.tsx")).toBe(true);
+      } else {
+        expect(source.href).toBe(`/about#${SKILLS_ANCHOR}`);
+        // The About page renders its skills section with this anchor id.
+        expect(aboutPage).toContain("id={SKILLS_ANCHOR}");
+      }
+    }
+  });
+
+  it("mock agent: sends no sources in failure mode", async () => {
+    const { POST } = await loadRoute();
+    const { events } = await readSse(await POST(chatRequest(ask(`hi ${MOCK_TRIGGERS.fail}`))));
+    expect(events.some((e) => e.event === "sources")).toBe(false);
+    expect(events.at(-1)?.event).toBe("error");
+  });
+
+  it("relays valid sources from the agent after the text and right before done", async () => {
+    useRemoteAgent(() => replyWithSources(JSON.stringify({ sources: validSources })));
+    const { POST } = await loadRoute();
+    const { events } = await readSse(await POST(chatRequest(ask("hi"))));
+
+    expect(events).toEqual([
+      { event: "chunk", data: { text: "See " } },
+      { event: "chunk", data: { text: "these pages." } },
+      { event: "sources", data: { sources: validSources } },
+      { event: "done", data: {} },
+    ]);
+  });
+
+  it("drops malformed entries and non-site links, keeping only valid site paths", async () => {
+    const long = "t".repeat(CHAT_MAX_SOURCE_TITLE_CHARS + 1);
+    const entries: unknown[] = [
+      { kind: "project", title: "  Kept,\n  cleaned  ", href: "/projects/code-factory", x: 1 },
+      { kind: "project", title: "External", href: "https://evil.example/projects/x" },
+      { kind: "project", title: "Plain http", href: "http://evil.example" },
+      { kind: "project", title: "Protocol-relative", href: "//evil.example/path" },
+      { kind: "project", title: "Backslash", href: "/\\evil.example" },
+      { kind: "project", title: "Script", href: "javascript:alert(1)" },
+      { kind: "project", title: "Script, spaced", href: " javascript:alert(1)" },
+      { kind: "project", title: "Data", href: "data:text/html,<b>x</b>" },
+      { kind: "project", title: "Relative", href: "projects/code-factory" },
+      { kind: "project", title: "Spaces", href: "/projects/ code" },
+      { kind: "project", title: "Tab", href: "/\t/evil.example" },
+      { kind: "project", title: "Empty href", href: "" },
+      { kind: "project", title: "Too long href", href: `/${"a".repeat(300)}` },
+      { kind: "project", title: long, href: "/projects/long" },
+      { kind: "project", title: "   ", href: "/projects/blank" },
+      { kind: "project", title: 42, href: "/projects/number" },
+      { kind: "project", href: "/projects/untitled" },
+      { kind: "project", title: "No href" },
+      { kind: "project", title: "Object href", href: { path: "/x" } },
+      { kind: "blog", title: "Unknown kind", href: "/blog" },
+      { title: "No kind", href: "/about" },
+      "/projects/a-string",
+      null,
+      42,
+      ["/x"],
+      { kind: "project", title: "Duplicate", href: "/projects/code-factory" },
+      { kind: "experience", title: "Kept too", href: "/experience#quest-role-bigpanda" },
+    ];
+    useRemoteAgent(() => replyWithSources(JSON.stringify({ sources: entries })));
+    const { POST } = await loadRoute();
+    const { events, text } = await readSse(await POST(chatRequest(ask("hi"))));
+
+    expect(events.find((e) => e.event === "sources")).toEqual({
+      event: "sources",
+      data: {
+        sources: [
+          { kind: "project", title: "Kept, cleaned", href: "/projects/code-factory" },
+          { kind: "experience", title: "Kept too", href: "/experience#quest-role-bigpanda" },
+        ],
+      },
+    });
+    expect(events.at(-1)).toEqual({ event: "done", data: {} });
+    for (const bad of ["evil.example", "javascript:", "data:text", "Unknown kind", long]) {
+      expect(text).not.toContain(bad);
+    }
+  });
+
+  it(`keeps at most ${CHAT_MAX_SOURCES} sources`, async () => {
+    const many = Array.from({ length: CHAT_MAX_SOURCES + 3 }, (_, i) => ({
+      kind: "source",
+      title: `Page ${i}`,
+      href: `/page-${i}`,
+    }));
+    useRemoteAgent(() => replyWithSources(JSON.stringify({ sources: many })));
+    const { POST } = await loadRoute();
+    const { events } = await readSse(await POST(chatRequest(ask("hi"))));
+    expect(events.find((e) => e.event === "sources")?.data.sources).toEqual(
+      many.slice(0, CHAT_MAX_SOURCES),
+    );
+  });
+
+  it.each([
+    { name: "only invalid entries", data: JSON.stringify({ sources: [{ href: "//x.example" }] }) },
+    { name: "an empty list", data: JSON.stringify({ sources: [] }) },
+    { name: "a non-list", data: JSON.stringify({ sources: "/projects/code-factory" }) },
+    { name: "no sources key", data: "{}" },
+    { name: "invalid JSON", data: "{ not json" },
+  ])("drops a sources event with $name without failing the reply", async ({ data }) => {
+    useRemoteAgent(() => replyWithSources(data));
+    const { POST } = await loadRoute();
+    const { events } = await readSse(await POST(chatRequest(ask("hi"))));
+    expect(events).toEqual([
+      { event: "chunk", data: { text: "See " } },
+      { event: "chunk", data: { text: "these pages." } },
+      { event: "done", data: {} },
+    ]);
+  });
+
+  it("sends no sources when the agent's reply ends in an error", async () => {
+    useRemoteAgent(() =>
+      agentResponse([
+        'event: chunk\ndata: {"text":"Half"}\n\n',
+        `event: sources\ndata: ${JSON.stringify({ sources: validSources })}\n\n`,
+        'event: error\ndata: {"message":"The agent is busy, please retry."}\n\n',
+      ]),
+    );
+    const { POST } = await loadRoute();
+    const { events } = await readSse(await POST(chatRequest(ask("hi"))));
+    expect(events).toEqual([
+      { event: "chunk", data: { text: "Half" } },
+      { event: "error", data: { message: "The agent is busy, please retry." } },
+    ]);
+  });
+
+  it("leaves a stream without sources unchanged", async () => {
+    useRemoteAgent(() =>
+      agentResponse(['event: chunk\ndata: {"text":"Just text"}\n\n', "event: done\ndata: {}\n\n"]),
+    );
+    const { POST } = await loadRoute();
+    const res = await POST(chatRequest(ask("hi")));
+    expect(await res.text()).toBe(
+      'event: chunk\ndata: {"text":"Just text"}\n\nevent: done\ndata: {}\n\n',
+    );
+  });
+
+  it("the browser stream parser exposes the sources as typed events", async () => {
+    useRemoteAgent(() => replyWithSources(JSON.stringify({ sources: validSources })));
+    const { POST } = await loadRoute();
+    const res = await POST(chatRequest(ask("hi")));
+
+    const events: ChatStreamEvent[] = [];
+    for await (const event of parseChatStream(res.body!)) events.push(event);
+    expect(events).toEqual([
+      { type: "chunk", text: "See " },
+      { type: "chunk", text: "these pages." },
+      { type: "sources", sources: validSources },
+      { type: "done" },
+    ]);
+  });
+
+  it("logs nothing about the conversation or the sources", async () => {
+    const question = "MY-PRIVATE-QUESTION-about-sources";
+    const { POST: mockPost } = await loadRoute();
+    await (await mockPost(chatRequest(ask(question)))).text();
+
+    const marker = "SOURCE-TITLE-MARKER";
+    useRemoteAgent(() =>
+      replyWithSources(
+        JSON.stringify({
+          sources: [
+            { kind: "project", title: marker, href: "/projects/code-factory" },
+            { kind: "project", title: `${marker}-bad`, href: "https://evil.example" },
+          ],
+        }),
+      ),
+    );
+    const { POST: remotePost } = await loadRoute();
+    await (await remotePost(chatRequest(ask(question)))).text();
+
+    const logs = loggedText();
+    for (const value of [
+      question,
+      marker,
+      "evil.example",
+      "/projects/",
+      VISITOR_IP,
+      VISITOR_AGENT,
+    ]) {
+      expect(logs).not.toContain(value);
+    }
   });
 });

@@ -1,5 +1,10 @@
 import "server-only";
+import { getRepository } from "@/lib/data";
+import { questAnchorId } from "@/lib/experience";
+import type { Experience, Project } from "@/lib/schemas";
+import { SKILLS_HREF } from "@/lib/skill-preview";
 import type { ChatMessage } from "./limits";
+import { sanitizeChatSources, type ChatSource } from "./sources";
 import { parseSseStream, type ChatStreamEvent } from "./sse";
 
 /**
@@ -73,6 +78,12 @@ export const MOCK_REPLY =
 /** How many mock words are sent before the failure mode raises its error. */
 const MOCK_WORDS_BEFORE_FAILURE = 3;
 
+/** How many featured projects the mock agent lists as related pages. */
+export const MOCK_SOURCE_PROJECTS = 2;
+
+/** The title of the mock agent's related link to the About page's skill map. */
+export const MOCK_SKILLS_SOURCE_TITLE = "Skill map";
+
 /**
  * Returns the chat agent for the given settings: the remote agent when a URL is configured,
  * otherwise the mock agent.
@@ -90,11 +101,66 @@ export function getChatAgent(settings: ChatAgentSettings): ChatAgent {
 }
 
 /**
- * The mock agent: streams {@link MOCK_REPLY} word by word, honouring {@link MOCK_TRIGGERS}.
+ * Builds the mock agent's related pages from real site content: the first
+ * {@link MOCK_SOURCE_PROJECTS} featured projects (`/projects/<slug>`), the first featured role
+ * (`/experience#quest-role-<id>`, the anchor that opens that role) and the About page's skill
+ * map (`/about#skills`). Every link is one the site serves.
+ *
+ * @param projects - Projects in display order.
+ * @param experience - Roles in display order.
+ * @returns The sources, already passed through {@link sanitizeChatSources}.
+ */
+export function buildMockSources(
+  projects: readonly Pick<Project, "slug" | "title" | "featured">[],
+  experience: readonly Pick<Experience, "id" | "role" | "company" | "featured">[],
+): ChatSource[] {
+  const sources: ChatSource[] = projects
+    .filter((project) => project.featured)
+    .slice(0, MOCK_SOURCE_PROJECTS)
+    .map((project) => ({
+      kind: "project",
+      title: project.title,
+      href: `/projects/${project.slug}`,
+    }));
+  const role = experience.find((entry) => entry.featured) ?? experience[0];
+  if (role) {
+    sources.push({
+      kind: "experience",
+      title: `${role.role}, ${role.company}`,
+      href: `/experience#${questAnchorId(role.id)}`,
+    });
+  }
+  sources.push({ kind: "source", title: MOCK_SKILLS_SOURCE_TITLE, href: SKILLS_HREF });
+  return sanitizeChatSources(sources);
+}
+
+/**
+ * Loads the mock agent's related pages from the content repository.
+ *
+ * @returns The sources, or an empty list when the content cannot be read (logged by error kind
+ * only; the reply itself still completes).
+ */
+async function loadMockSources(): Promise<ChatSource[]> {
+  try {
+    const repository = getRepository();
+    const [projects, experience] = await Promise.all([
+      repository.getProjects(),
+      repository.getExperience(),
+    ]);
+    return buildMockSources(projects, experience);
+  } catch (error) {
+    console.warn(`[chat] mock sources unavailable (${errorName(error)})`);
+    return [];
+  }
+}
+
+/**
+ * The mock agent: streams {@link MOCK_REPLY} word by word, honouring {@link MOCK_TRIGGERS},
+ * then a `sources` event with real related pages (see {@link buildMockSources}).
  *
  * @param messages - The conversation; only the latest user message is read, for triggers.
  * @param signal - Stops the reply early.
- * @yields Chunks, then `done` (or `error` in failure mode).
+ * @yields Chunks, then `sources` and `done` (or `error`, without sources, in failure mode).
  */
 async function* streamMockReply(
   messages: ChatMessage[],
@@ -115,6 +181,9 @@ async function* streamMockReply(
     if (!(await sleep(delay, signal))) return;
     yield { type: "chunk", text: word };
   }
+  const sources = await loadMockSources();
+  if (signal.aborted) return;
+  if (sources.length > 0) yield { type: "sources", sources };
   yield { type: "done" };
 }
 
@@ -125,10 +194,15 @@ async function* streamMockReply(
  * a stream that ends without `done`) becomes one `error` event with a generic message and a
  * server log line that names only the kind of failure, never the URL, key or message content.
  *
+ * A `sources` event from the agent is validated ({@link sanitizeChatSources}) and held back
+ * until `done`, so the browser always gets it after the text and right before `done`. If the
+ * agent sends several, the last one with valid entries wins; an invalid one is dropped
+ * silently and never fails the reply. A reply that ends in `error` carries no sources.
+ *
  * @param settings - The agent's URL, optional key and time limit.
  * @param messages - The validated conversation.
  * @param signal - Aborts the call when the visitor goes away.
- * @yields Chunks, then `done` or `error`.
+ * @yields Chunks, then optionally `sources`, then `done`; or `error`.
  */
 async function* streamRemoteReply(
   settings: Required<Pick<ChatAgentSettings, "url" | "timeoutMs">> & Pick<ChatAgentSettings, "key">,
@@ -181,6 +255,7 @@ async function* streamRemoteReply(
     return;
   }
 
+  let sources: ChatSource[] = [];
   try {
     for await (const raw of parseSseStream(response.body)) {
       const event = toChatEvent(raw.event, raw.data, settings);
@@ -190,6 +265,12 @@ async function* streamRemoteReply(
         if (failed) yield failed;
         return;
       }
+      if (event.type === "sources") {
+        // Held back until `done`; an empty (all-invalid) list keeps any earlier valid one.
+        if (event.sources.length > 0) sources = event.sources;
+        continue;
+      }
+      if (event.type === "done" && sources.length > 0) yield { type: "sources", sources };
       yield event;
       if (event.type !== "chunk") return;
     }
@@ -211,22 +292,31 @@ async function* streamRemoteReply(
  * @param data - The SSE `data:` payload (JSON).
  * @param settings - Used to keep the URL and key out of agent-supplied error messages.
  * @returns The chat event, `undefined` for events the contract does not define (ignored for
- * forward compatibility), or `"malformed"` for a known event with an invalid payload.
+ * forward compatibility) and for a `sources` event that is not valid JSON, or `"malformed"` for
+ * another known event with an invalid payload. A `sources` event comes back with only its valid
+ * entries (possibly none).
  */
 function toChatEvent(
   name: string,
   data: string,
   settings: Pick<ChatAgentSettings, "url" | "key">,
 ): ChatStreamEvent | "malformed" | undefined {
-  if (name !== "chunk" && name !== "done" && name !== "error") return undefined;
+  if (name !== "chunk" && name !== "sources" && name !== "done" && name !== "error") {
+    return undefined;
+  }
   let payload: unknown;
   try {
     payload = data === "" ? {} : JSON.parse(data);
   } catch {
-    return "malformed";
+    // Sources are optional extras: a broken one is dropped without failing the reply.
+    return name === "sources" ? undefined : "malformed";
   }
   if (name === "done") return { type: "done" };
   const record = typeof payload === "object" && payload !== null ? payload : {};
+  if (name === "sources") {
+    const sources = "sources" in record ? record.sources : undefined;
+    return { type: "sources", sources: sanitizeChatSources(sources) };
+  }
   if (name === "chunk") {
     const text = "text" in record ? record.text : undefined;
     return typeof text === "string" ? { type: "chunk", text } : "malformed";

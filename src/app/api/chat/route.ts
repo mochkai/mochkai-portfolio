@@ -28,7 +28,8 @@ const SSE_HEADERS = {
  * the visitor's message. Invalid requests get a JSON `{ error }` with 400, 413 or 415 and the
  * agent is not called. Valid ones count towards the visitor's rate limit (#50); over it they get
  * `429` with `Retry-After` and a JSON `{ error, limit, retryAfterSeconds }`. Otherwise
- * `200 text/event-stream`: `chunk` events, then one `done` or `error` event (see README "Chat").
+ * `200 text/event-stream`: `chunk` events, then optionally one `sources` event listing related
+ * site pages (#58), then one `done`; or an `error` event instead (see README "Chat").
  * Same-origin only: no CORS headers are sent.
  *
  * Nothing about the messages or the visitor is logged.
@@ -125,8 +126,8 @@ async function readBodyCapped(request: Request, maxBytes: number): Promise<strin
 /**
  * Turns the agent's events into an SSE byte stream for the response.
  *
- * Pulls one event at a time, so the agent runs only as fast as the visitor reads. The stream
- * closes after the first `done` or `error`; if the agent stops without either, or throws, an
+ * Pulls one event at a time, so the agent runs only as fast as the visitor reads. `chunk` and
+ * `sources` events pass through; the stream closes after the first `done` or `error`; if the agent stops without either, or throws, an
  * `error` event is added so the browser always learns how the reply ended. When the visitor
  * disconnects, `stop` aborts the agent call.
  *
@@ -164,7 +165,7 @@ function toSseStream(
         return;
       }
       controller.enqueue(encoder.encode(encodeSseEvent(next.value)));
-      if (next.value.type !== "chunk") {
+      if (next.value.type === "done" || next.value.type === "error") {
         controller.close();
         stop.abort();
         await events.return(undefined).catch(() => undefined);
