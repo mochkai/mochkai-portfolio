@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { ArcaneBackground } from "@/components/ArcaneBackground";
 import { BoostMeter } from "@/components/BoostMeter";
+import { ChatWidget } from "@/components/ChatWidget";
 import { CollectibleToast } from "@/components/CollectibleToast";
 import { CommandPalette } from "@/components/CommandPalette";
 import { EasterEggs } from "@/components/EasterEggs";
@@ -47,7 +48,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * meter, HUD header, main landmark, footer and the hidden-collectible live region and achievement
  * toast ({@link CollectibleToast}), and the Easter eggs ({@link EasterEggs}: secret-input overdrive,
  * rapid logo clicks and a console greeting), and the one Ctrl+K / Cmd+K "Fast travel"
- * {@link CommandPalette}, whose commands are built here from the profile and projects.
+ * {@link CommandPalette}, whose commands are built here from the profile and projects, and the
+ * floating chat ({@link ChatWidget}: a bottom-right bubble on every page but Home).
  * The header is sticky from `sm` up, so `main` gets a matching scroll margin for the skip link.
  */
 export default async function RootLayout({ children }: LayoutProps<"/">) {
@@ -84,6 +86,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <SiteFooter name={profile.name} socials={profile.socials} />
+        <ChatWidget ownerName={profile.name} />
         <CollectibleToast />
         <EasterEggs />
         <CommandPalette commands={commands} />

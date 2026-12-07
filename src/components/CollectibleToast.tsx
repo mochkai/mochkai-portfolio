@@ -55,6 +55,7 @@ export function CollectibleToast() {
           ref={toastRef}
           aria-labelledby={headingId}
           data-testid="achievement-toast"
+          data-chat-dock-avoid
           className={`${CARD_PANEL} fixed inset-x-4 bottom-4 z-50 px-5 py-4 shadow-glow motion-safe:animate-achievement-in sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-80`}
         >
           <div className="relative flex items-start gap-3">

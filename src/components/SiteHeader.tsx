@@ -34,7 +34,10 @@ export interface SiteHeaderProps {
  */
 export function SiteHeader({ name }: SiteHeaderProps) {
   return (
-    <header className="relative z-40 border-b border-line bg-surface/95 inset-shadow-rune backdrop-blur-sm sm:sticky sm:top-0">
+    <header
+      data-site-header
+      className="relative z-40 border-b border-line bg-surface/95 inset-shadow-rune backdrop-blur-sm sm:sticky sm:top-0"
+    >
       <nav
         aria-label="Main"
         className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 pt-4 pb-2 sm:flex-nowrap sm:px-6 sm:py-3"
