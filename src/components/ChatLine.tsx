@@ -4,14 +4,18 @@ import { ChatIconButton } from "@/components/ChatIconButton";
 import type { ChatEntryStatus } from "@/lib/chat/conversation";
 import type { ChatRole } from "@/lib/chat/limits";
 import type { ChatSource } from "@/lib/chat/sources";
+import { CHAT_ASSISTANT_NAME } from "@/lib/chat/assistant";
 import { cx } from "@/lib/cx";
 
 /** The name shown above each speaker's messages. */
-export const CHAT_SPEAKERS: Record<ChatRole, string> = { assistant: "mochkai", user: "you" };
+export const CHAT_SPEAKERS: Record<ChatRole, string> = {
+  assistant: CHAT_ASSISTANT_NAME,
+  user: "you",
+};
 
 /** Props for {@link ChatLine}. */
 export interface ChatLineProps {
-  /** Who is speaking: mochkai's replies sit on the left, the visitor's messages on the right. */
+  /** Who is speaking: mochk.ai's replies sit on the left, the visitor's messages on the right. */
   role: ChatRole;
   /** The text, in the order it arrived (one `<span>` each, so a live region hears additions). */
   parts: readonly string[];
@@ -33,14 +37,14 @@ export interface ChatLineProps {
 /**
  * One message of the chat, in a left/right layout.
  *
- * mochkai's replies sit on the left as open text (no box): the round logo avatar, a small mono
- * "mochkai" name and the reply, then a {@link ChatRelated} strip when the reply has related
+ * mochk.ai's replies sit on the left as open text (no box): the assistant's logo avatar, a small
+ * mono "mochk.ai" name and the reply, then a {@link ChatRelated} strip when the reply has related
  * pages (full width on phones, aligned with the reply text from `sm` up). The visitor's
  * messages sit on the right, at most 75 % wide (85 % on phones), in a softly filled navy panel
  * with a thin neon edge and one notched corner, under a small "you" label.
  *
  * While a reply streams it ends with a block cursor, or shows three dots and a visually hidden
- * "mochkai is replying" before the first words arrive. A stopped reply keeps what arrived and
+ * "mochk.ai is replying" before the first words arrive. A stopped reply keeps what arrived and
  * ends with a muted "You stopped this reply." A failed one adds a `danger` message and, when
  * `onRetry` is set, a borderless 44 px "Try again" icon button (circular arrows, #52). The cursor and dots only pulse under
  * `motion-safe:`. Text keeps the visitor's line breaks and wraps long words, so a message never
@@ -116,7 +120,7 @@ export function ChatLine({
                 className="size-1.5 rounded-full bg-neon/70 motion-safe:animate-pulse"
               />
             ))}
-            <span className="sr-only">mochkai is replying</span>
+            <span className="sr-only">{CHAT_ASSISTANT_NAME} is replying</span>
           </span>
         ) : (
           (streaming || parts.length > 0) && (

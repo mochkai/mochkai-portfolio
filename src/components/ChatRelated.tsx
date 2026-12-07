@@ -14,7 +14,7 @@ export interface ChatRelatedProps {
 }
 
 /**
- * The compact "Related" strip under one of mochkai's replies (#51, #58): one 44 px link row
+ * The compact "Related" strip under one of mochk.ai's replies (#51, #58): one 44 px link row
  * per related page, with a small mono kind label (`project`, `experience` or `source`), the
  * page title (wrapping, never cut off) and an arrow. Rows are `next/link`s, so they navigate
  * client-side and the conversation stays. The list is named by its visible "Related" caption;

@@ -30,7 +30,7 @@ const LOGO_SRC = "/images/logo.svg";
  * 1. The hero: the logo powers on, a `Player 1` HUD label, the owner's name, title and bio, a
  *    glowing "Press Start" CTA to the projects and secondary CTAs, then "Achievements unlocked"
  *    (`profile.achievements`, key resume metrics).
- * 2. "Ask mochkai": the inline AI chat panel ({@link ChatPanel}), a left/right chat with the
+ * 2. "Ask mochk.ai": the inline AI chat panel ({@link ChatPanel}), a left/right chat with the
  *    site's AI assistant, which only knows what is on the site. Its conversation is in memory
  *    only and shared with other chat surfaces.
  * 3. The "world map": one portal per section. Skills shows a live miniature of the real About
@@ -121,7 +121,7 @@ export default async function HomePage() {
         />
       </Card>
 
-      {/* mochkai: an AI chat about what is on this site, composer always in view. */}
+      {/* mochk.ai: the owner's AI assistant, chatting about this site; composer always in view. */}
       <Card
         as="section"
         aria-labelledby="home-chat-heading"

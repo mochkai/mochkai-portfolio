@@ -82,9 +82,9 @@ export const MOCK_DELAYS_MS = { normal: 30, slow: 400 } as const;
 
 /** The mock agent's canned, on-brand reply. No contact details or location, ever. */
 export const MOCK_REPLY =
-  "Greetings, traveller! I'm the stand-in guide for this portfolio. The real assistant hasn't " +
-  "joined the party yet, so I can't answer questions about Thiago's work, skills or projects " +
-  "just yet. Until then, the Projects, Experience and About pages hold the full quest log.";
+  "This is a test stand-in for mochk.ai, Thiago's AI assistant. The real assistant isn't " +
+  "connected here, so I can't answer questions about his work, skills or projects right now. " +
+  "Until then, the Projects, Experience and About pages have the details.";
 
 /** How many mock words are sent before the failure mode raises its error. */
 const MOCK_WORDS_BEFORE_FAILURE = 3;

@@ -165,7 +165,7 @@ describe("POST /api/chat with no agent URL configured", () => {
     expect(events.slice(0, -2).every((e) => e.event === "chunk")).toBe(true);
     expect(events.at(-2)?.event).toBe("sources");
     expect(events.at(-1)).toEqual({ event: "done", data: {} });
-    expect(joinedText(events)).toMatch(/^I'm mochkai, the assistant on this site\./);
+    expect(joinedText(events)).toMatch(/^I'm mochk\.ai, \w+'s AI assistant on this site\./);
     expect(joinedText(events)).not.toBe(MOCK_REPLY);
     expect(loggedText()).toContain("[chat] static fallback: no_agent");
   });
@@ -486,7 +486,7 @@ describe("POST /api/chat with the remote agent", () => {
       expect(events.some((e) => e.event === "error")).toBe(false);
       expect(events.at(-2)?.event).toBe("sources");
       expect(events.at(-1)).toEqual({ event: "done", data: {} });
-      expect(joinedText(events)).toMatch(/mochkai/);
+      expect(joinedText(events)).toMatch(/mochk\.ai/);
       expect(loggedText()).toContain("[chat] static fallback: agent_error");
       expectNoAgentSecrets(dump);
       expectNoAgentSecrets(loggedText());

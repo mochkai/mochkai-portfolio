@@ -86,7 +86,7 @@ describe("answerStatically", () => {
     expect(answerStatically(question, content).intent).toBe(intent);
   });
 
-  it.each(QUESTIONS)("answers %j as mochkai, from the site, without PII or dates", (question) => {
+  it.each(QUESTIONS)("answers %j as mochk.ai, from the site, without PII or dates", (question) => {
     const { text } = answerStatically(question, content);
     expect(text.length).toBeGreaterThan(20);
     expect(text.length).toBeLessThan(900);
@@ -137,9 +137,16 @@ describe("answerStatically", () => {
     expect(answer.text).toContain("Contact page");
   });
 
-  it("introduces itself as mochkai, not as the owner", () => {
-    expect(answerStatically("Who are you?", content).text).toMatch(/^I'm mochkai, the assistant/);
-    expect(answerStatically("hey", content).text).toMatch(/I'm mochkai/);
+  it("introduces itself as mochk.ai, the owner's own AI assistant, not as the owner", () => {
+    expect(answerStatically("Who are you?", content).text).toMatch(
+      /^I'm mochk\.ai, \w+'s AI assistant on this site\./,
+    );
+    expect(answerStatically("hey", content).text).toMatch(
+      /^Hi! I'm mochk\.ai, \w+'s AI assistant\./,
+    );
+    // Asked by its name, with or without the dot, it explains itself.
+    expect(answerStatically("What is mochk.ai?", content).intent).toBe("identity");
+    expect(answerStatically("what is mochk ai", content).intent).toBe("identity");
   });
 
   it("names the matched project and its page", () => {

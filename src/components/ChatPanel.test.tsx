@@ -30,20 +30,24 @@ describe("ChatPanel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("names itself mochkai, an AI assistant that only knows what is on the site", async () => {
+  it("names itself mochk.ai, the owner's AI assistant that only knows what is on the site", async () => {
     await renderPanel();
     expect(screen.getByText("AI assistant")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Ask mochkai" })).toHaveAttribute(
+    expect(screen.getByRole("heading", { level: 2, name: "Ask mochk.ai" })).toHaveAttribute(
       "id",
       "test-chat-heading",
     );
-    expect(screen.getByText(/only knows what is on this site/)).toBeInTheDocument();
-    const log = screen.getByRole("log", { name: "Conversation with mochkai" });
+    expect(
+      screen.getByText("Ada's AI assistant. It only knows what is on this site and can be wrong."),
+    ).toBeInTheDocument();
+    const log = screen.getByRole("log", { name: "Conversation with mochk.ai" });
     expect(log).toHaveAttribute("aria-live", "polite");
     expect(log).toHaveAccessibleDescription(/only knows what is on this site/);
     const greeting = within(log).getByTestId("chat-line");
     expect(greeting).toHaveAttribute("data-role", "assistant");
-    expect(greeting).toHaveTextContent(/mochkai.*AI assistant for Ada's portfolio/);
+    expect(greeting).toHaveTextContent(
+      "Hi, I'm mochk.ai, Ada's AI assistant. Ask me about his work, skills and projects on this site.",
+    );
   });
 
   it("has no shortcut buttons and no messages-left meter", async () => {
@@ -122,7 +126,7 @@ describe("ChatPanel", () => {
       "assistant",
     ]);
     expect(within(lines[1]!).getByText("you")).toBeInTheDocument();
-    expect(within(lines[2]!).getByText("mochkai")).toBeInTheDocument();
+    expect(within(lines[2]!).getByText("mochk.ai")).toBeInTheDocument();
     expect(within(lines[2]!).getByTestId("chat-avatar")).toHaveAttribute("aria-hidden", "true");
   });
 

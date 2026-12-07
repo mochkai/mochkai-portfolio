@@ -1,8 +1,11 @@
 import Image from "next/image";
 import { cx } from "@/lib/cx";
 
-/** The mochkai logo, used as the assistant's avatar. */
-const AVATAR_SRC = "/images/logo.svg";
+/**
+ * mochk.ai's own avatar (`public/images/chat-avatar.svg`): derived from the main logo in black
+ * and the site's blues only, so the assistant is never mistaken for the owner's logo.
+ */
+const AVATAR_SRC = "/images/chat-avatar.svg";
 
 /** Props for {@link ChatAvatar}. */
 export interface ChatAvatarProps {
@@ -13,30 +16,22 @@ export interface ChatAvatarProps {
 }
 
 /**
- * mochkai's avatar: the logo in a small round neon badge with a soft glow. Decorative, so it is
- * hidden from assistive technology; the name next to it carries the meaning.
+ * mochk.ai's avatar: just its logo, with no badge, border, background or glow, filling the
+ * avatar's space. Decorative, so it is hidden from assistive technology; the name next to it
+ * carries the meaning.
  */
 export function ChatAvatar({ size = "sm", className }: ChatAvatarProps) {
   const md = size === "md";
   return (
-    <span
+    <Image
+      src={AVATAR_SRC}
+      alt=""
       aria-hidden="true"
       data-testid="chat-avatar"
-      className={cx(
-        "grid shrink-0 place-items-center rounded-full border border-neon/55 shadow-glow-sm",
-        "bg-radial-[at_50%_40%] from-brand/40 to-surface to-70%",
-        md ? "size-9" : "size-7",
-        className,
-      )}
-    >
-      <Image
-        src={AVATAR_SRC}
-        alt=""
-        width={20}
-        height={20}
-        unoptimized
-        className={md ? "size-5" : "size-4"}
-      />
-    </span>
+      width={md ? 36 : 28}
+      height={md ? 36 : 28}
+      unoptimized
+      className={cx("shrink-0", md ? "size-9" : "size-7", className)}
+    />
   );
 }
