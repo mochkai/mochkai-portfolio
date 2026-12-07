@@ -5,7 +5,7 @@ import { ChatAvatar } from "@/components/ChatAvatar";
 import { ChatComposer } from "@/components/ChatComposer";
 import { ChatLine } from "@/components/ChatLine";
 import { Label } from "@/components/ui/Label";
-import { chatStore } from "@/lib/chat/conversation";
+import { chatStore, retryableReplyId } from "@/lib/chat/conversation";
 import { cx } from "@/lib/cx";
 import { useChatConversation } from "@/lib/hooks/use-chat-conversation";
 
@@ -57,6 +57,10 @@ export interface ChatPanelProps {
  * named "Conversation with mochkai"); it follows the newest message while the visitor is at the
  * bottom and stays put when they scroll up. The scroll is instant, so nothing moves under
  * reduced motion.
+ *
+ * Conversation controls (#52) live here, so every host gets them: Stop while a reply streams
+ * (in the composer), "Try again" on the newest reply when it failed (agent failure, refused
+ * request or dropped connection), and the composer's length counter.
  */
 export function ChatPanel({
   idPrefix,
@@ -65,8 +69,11 @@ export function ChatPanel({
   className,
   logClassName,
 }: ChatPanelProps) {
-  const { entries, pending } = useChatConversation();
+  const conversation = useChatConversation();
+  const { entries, pending } = conversation;
+  const retryId = retryableReplyId(conversation);
   const logRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
   // Whether the visitor is reading the newest message (so new text should scroll into view).
   const stickToBottom = useRef(true);
   const Heading = headingLevel === 2 ? "h2" : "h3";
@@ -89,6 +96,13 @@ export function ChatPanel({
   function send(text: string) {
     stickToBottom.current = true;
     void chatStore.send(text);
+  }
+
+  /** Asks the failed question again, follows the new reply and returns focus to the field. */
+  function retry() {
+    stickToBottom.current = true;
+    fieldRef.current?.focus();
+    void chatStore.retry();
   }
 
   return (
@@ -143,13 +157,21 @@ export function ChatPanel({
               status={entry.status}
               error={entry.error}
               sources={entry.sources}
+              stopped={entry.stopped}
+              onRetry={entry.id === retryId ? retry : undefined}
             />
           ))}
         </ol>
       </div>
 
       <div className="border-t border-line pt-3">
-        <ChatComposer idPrefix={idPrefix} pending={pending} onSend={send} />
+        <ChatComposer
+          idPrefix={idPrefix}
+          pending={pending}
+          onSend={send}
+          onStop={chatStore.stop}
+          fieldRef={fieldRef}
+        />
       </div>
     </div>
   );

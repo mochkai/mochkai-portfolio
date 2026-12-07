@@ -61,7 +61,8 @@ describe("ChatPanel", () => {
     await renderPanel();
     const field = screen.getByRole("textbox", { name: "Your question" });
     expect(field).toHaveAccessibleDescription("Enter to send, Shift+Enter for a new line.");
-    expect(field).toHaveAttribute("maxLength", "1000");
+    // No hard cap: an over-long message is refused with a reason instead of cut off silently.
+    expect(field).not.toHaveAttribute("maxLength");
     expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("type", "submit");
   });
 
@@ -158,5 +159,126 @@ describe("ChatPanel", () => {
     await renderPanel();
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("stops a streaming reply, keeps its words and lets the visitor ask again", async () => {
+    let push: (event: ChatStreamEvent) => void = () => {};
+    fetch.mockImplementation(async (_url, init) => {
+      if (fetch.mock.calls.length > 1) {
+        return sseResponse([{ type: "chunk", text: "Next answer." }, { type: "done" }]);
+      }
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          push = (event) => controller.enqueue(new TextEncoder().encode(encodeSseEvent(event)));
+          init.signal?.addEventListener("abort", () =>
+            controller.error(new DOMException("", "AbortError")),
+          );
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    });
+    const user = userEvent.setup();
+    await renderPanel();
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+
+    await user.type(field, "Tell me{Enter}");
+    push({ type: "chunk", text: "Half a " });
+    expect(await screen.findByText("Half a")).toBeInTheDocument();
+    const stop = screen.getByRole("button", { name: "Stop" });
+    expect(stop).toHaveAttribute("type", "button");
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(stop);
+    const reply = screen.getAllByTestId("chat-line").at(-1)!;
+    expect(reply).toHaveAttribute("data-status", "complete");
+    expect(reply).toHaveTextContent("Half a");
+    expect(within(reply).getByText("You stopped this reply.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).not.toHaveAttribute("aria-disabled");
+    // Stop was focused and is gone: focus moves to the field, ready for the next question.
+    expect(field).toHaveFocus();
+
+    await user.type(field, "Another{Enter}");
+    expect(await screen.findByText("Next answer.")).toBeInTheDocument();
+  });
+
+  it("offers Try again after a failure and replaces the failed reply", async () => {
+    fetch
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(
+        sseResponse([{ type: "chunk", text: "Here it is." }, { type: "done" }]),
+      );
+    const user = userEvent.setup();
+    await renderPanel();
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    await user.type(field, "Hello{Enter}");
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText(/Couldn't reach the assistant/)).toBeInTheDocument();
+    await user.click(retry);
+
+    expect(await screen.findByText("Here it is.")).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't reach the assistant/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Hello")).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(field).toHaveFocus();
+  });
+
+  it("offers Try again only on the newest reply", async () => {
+    fetch.mockImplementation(async () => Response.json({ error: "Nope." }, { status: 429 }));
+    const user = userEvent.setup();
+    await renderPanel();
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    await user.type(field, "One{Enter}");
+    await screen.findByRole("button", { name: "Try again" });
+    await user.type(field, "Two{Enter}");
+    await vi.waitFor(() => expect(screen.getAllByText("Nope.")).toHaveLength(2));
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    const last = screen.getAllByTestId("chat-line").at(-1)!;
+    expect(within(last).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("shows a counter near the length limit and refuses an over-long message", async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    const send = screen.getByRole("button", { name: "Send" });
+
+    await user.click(field);
+    await user.paste("a".repeat(799));
+    expect(screen.queryByTestId("chat-counter")).not.toBeInTheDocument();
+
+    await user.type(field, "a");
+    expect(screen.getByTestId("chat-counter")).toHaveTextContent("200 characters left");
+    expect(field).toHaveAccessibleDescription(/200 characters left/);
+    expect(field).not.toHaveAttribute("aria-invalid");
+
+    await user.paste("b".repeat(212));
+    const counter = screen.getByTestId("chat-counter");
+    expect(counter).toHaveTextContent(
+      "12 characters too many. Messages can be up to 1000 characters, so shorten this one to send it.",
+    );
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(send).toHaveAttribute("aria-disabled", "true");
+
+    await user.type(field, "{Enter}");
+    await user.click(send);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(field).toHaveValue("a".repeat(800) + "b".repeat(212));
+  });
+
+  it("announces the counter politely once typing pauses", async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+    const field = screen.getByRole("textbox", { name: "Your question" });
+    await user.click(field);
+    await user.paste("a".repeat(1005));
+    const status = screen.getByTestId("chat-counter-status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    await vi.waitFor(() => expect(status).toHaveTextContent(/^5 characters too many\./), {
+      timeout: 2000,
+    });
   });
 });
