@@ -52,20 +52,32 @@ test("Shift+Tab cycles inside the viewer and focus returns after Close via keybo
   await expect(page.getByRole("button", { name: "View full size" }).first()).toBeFocused();
 });
 
+/**
+ * Reads the inline `overflow` of `<html>` and `<body>`, which the scroll lock sets.
+ *
+ * @param page - The page under test.
+ */
+function pageOverflow(page: Page): Promise<string[]> {
+  return page.evaluate(() => [
+    document.documentElement.style.overflow,
+    document.body.style.overflow,
+  ]);
+}
+
 test("scroll lock restored after close, reopen works twice", async ({ page }) => {
   await open(page);
-  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe("hidden");
-  await page.keyboard.press("Escape");
-  expect(
-    await page.evaluate(() => [
-      document.documentElement.style.overflow,
-      document.body.style.overflow,
-    ]),
-  ).toEqual(["", ""]);
-  await page.getByRole("button", { name: "View full size" }).first().click();
-  await expect(viewer(page)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(viewer(page)).toHaveCount(0);
+  for (let round = 0; round < 2; round++) {
+    if (round > 0) {
+      await page.getByRole("button", { name: "View full size" }).first().click();
+      await expect(viewer(page)).toBeVisible();
+    }
+    expect(await pageOverflow(page)).toEqual(["hidden", "hidden"]);
+    await page.keyboard.press("Escape");
+    await expect(viewer(page)).toHaveCount(0);
+    // The native dialog closes at once, but its `close` event (which closes the viewer and
+    // releases the lock) is queued as a task by the HTML spec, so it lands a moment later.
+    await expect.poll(() => pageOverflow(page)).toEqual(["", ""]);
+  }
 });
 
 test("viewer shows no console errors and description paragraphs exist", async ({ page }) => {
