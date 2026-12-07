@@ -3,6 +3,7 @@
  * later, the chat UI (the composer's length counter), so both agree on the same numbers.
  * Safe to import in the browser: it holds no secrets.
  */
+import type { ChatSource } from "./sources";
 
 /** Most characters allowed in one message (after trimming surrounding whitespace). */
 export const CHAT_MAX_MESSAGE_CHARS = 1000;
@@ -25,10 +26,18 @@ export const CHAT_ROLES = ["user", "assistant"] as const;
 /** Who wrote a chat message. */
 export type ChatRole = (typeof CHAT_ROLES)[number];
 
-/** One message of a conversation, as sent by the browser and forwarded to the agent. */
+/**
+ * One message of a conversation, as sent by the browser and forwarded to the agent.
+ *
+ * `sources` holds the related pages of an assistant reply (#58), for the chat UI to show under
+ * it. It is display-only: the route strips it from requests, so it never reaches the agent and
+ * the browser need not send it back.
+ */
 export interface ChatMessage {
   role: ChatRole;
   content: string;
+  /** Related pages of an assistant reply, from the stream's `sources` event. */
+  sources?: ChatSource[];
 }
 
 /**

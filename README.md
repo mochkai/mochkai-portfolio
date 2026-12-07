@@ -141,11 +141,22 @@ data: {"text":"Greetings, "}
 event: chunk
 data: {"text":"traveller!"}
 
+event: sources
+data: {"sources":[{"kind":"project","title":"AI-assisted integration builder","href":"/projects/ai-integration-builder"},{"kind":"experience","title":"Senior Custom Solutions Engineer, BigPanda","href":"/experience#quest-role-bigpanda"}]}
+
 event: done
 data: {}
 ```
 
-Zero or more `chunk` events, then exactly one `done` or `error` event, after which the stream closes. An `error` event carries a short message for the visitor, for example `{"message":"The assistant is unavailable right now. Please try again in a moment."}`. It may follow some chunks. If the visitor disconnects, the call to the agent is aborted.
+Zero or more `chunk` events, then optionally one `sources` event, then exactly one `done` or `error` event, after which the stream closes. An `error` event carries a short message for the visitor, for example `{"message":"The assistant is unavailable right now. Please try again in a moment."}`. It may follow some chunks. If the visitor disconnects, the call to the agent is aborted.
+
+**Related pages (`sources`).** A reply may list pages of this site related to it, which the chat UI shows as a "Related" strip under the reply. The event comes after the last `chunk` and right before `done`, at most once, and never in a reply that ends in `error`; a reply without related pages simply has no `sources` event. Each entry is `{ "kind", "title", "href" }` (`src/lib/chat/sources.ts`):
+
+- `kind`: `project` (a project page), `experience` (a role on the Experience page) or `source` (any other page, for example the skill map).
+- `title`: the link text, whitespace collapsed, 1 to 120 characters.
+- `href`: a site-relative path starting with a single `/` (for example `/projects/<slug>`, `/experience#quest-role-<id>`, `/about#skills`), at most 200 characters. Absolute and protocol-relative URLs (`https://…`, `//…`), schemes (`javascript:`, `data:`), backslashes, whitespace and control characters are refused.
+
+At most 5 entries are sent, with duplicate paths removed. Entries that break any rule are dropped silently; the rest of the reply is unaffected. The browser reads the stream with `parseChatStream` (`src/lib/chat/sse.ts`), which yields typed events (`chunk`, `sources`, `done`, `error`) and checks the sources again, so UI code only ever sees safe links; assistant messages keep them in `ChatMessage.sources` (display only: the route strips the field from requests).
 
 Over a rate limit the route answers `429` instead (see "Rate limiting").
 
@@ -183,10 +194,10 @@ The first chat request logs which store is in use (`[chat] rate limit store: blo
 
 ### Mock agent
 
-Without `CHAT_AGENT_URL` (local development, CI, Deploy Previews unless you set it there) a built-in mock agent streams a short canned reply word by word, then `done`. Two phrases anywhere in the latest user message switch it into test modes:
+Without `CHAT_AGENT_URL` (local development, CI, Deploy Previews unless you set it there) a built-in mock agent streams a short canned reply word by word, then a `sources` event and `done`. Its related pages are real ones built from the content data: the first two featured projects (`/projects/<slug>`), the first featured role (`/experience#quest-role-<id>`) and the skill map (`/about#skills`). Two phrases anywhere in the latest user message switch it into test modes:
 
 - `[mock:slow]`: the same reply, one word every 400 ms (about 17 seconds in all), for testing "stop".
-- `[mock:fail]`: three words, then an `error` event and no `done`, for testing error and retry.
+- `[mock:fail]`: three words, then an `error` event and no `sources` or `done`, for testing error and retry.
 
 A real agent ignores these phrases; they are just text to it.
 
@@ -196,6 +207,7 @@ This is the proposed contract for the separate agent project (#48). It is provis
 
 - **Request:** the site sends `POST <CHAT_AGENT_URL>` with `Content-Type: application/json`, `Accept: text/event-stream`, `Authorization: Bearer <CHAT_AGENT_KEY>` when a key is set, and the body `{ "messages": [{ "role": "user" | "assistant", "content": "..." }] }`: the validated, trimmed conversation, ending with the visitor's message. Nothing about the visitor (IP address, user agent, cookies) is sent.
 - **Response:** `200` with `Content-Type: text/event-stream`, using the same events the site streams to the browser: `event: chunk` with `data: {"text":"..."}`, then `event: done` (`data: {}`), or `event: error` with `data: {"message":"..."}`, a short human-readable message the visitor will see (at most 200 characters are shown; keep URLs and internals out of it). Comment lines (`: ping`) work as heartbeats; unknown event names are ignored; `\n` and `\r\n` line endings both work.
+- **Related pages:** optionally, `event: sources` with `data: {"sources":[{"kind":"project" | "experience" | "source","title":"...","href":"/..."}]}`, ideally after the text and before `done`. The site validates every entry by the rules in "Related pages" above, drops the ones that fail without failing the reply, keeps at most 5, and sends the event to the browser right before `done` whatever its position in the agent's stream. If several arrive, the last one with a valid entry wins. A `sources` event that is not valid JSON is ignored. Links must be paths on this site; the agent should take them from the site's content API (`/api/projects`, `/api/experience`).
 - **Failures:** a non-2xx status, a non-SSE response, a malformed `chunk`, a stream that ends without `done` or `error`, or no complete reply within 60 seconds all reach the visitor as an `error` event with a generic message.
 - The agent should enforce its own limits too; the site's request validation is a first line of defence (see "Rate limiting").
 
