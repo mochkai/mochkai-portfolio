@@ -9,8 +9,8 @@ import { chatMessageLength, truncateChatMessage } from "./message-length";
 import { parseChatStream } from "./sse";
 
 /**
- * The visitor's chat conversation (#51), shared by every chat surface (the homepage panel now,
- * the floating widget in #53). It lives in memory only, in one module-level store per tab, so it
+ * The visitor's chat conversation (#51), shared by every chat surface (the homepage panel and
+ * the floating widget, #53). It lives in memory only, in one module-level store per tab, so it
  * survives client-side navigation and is gone on reload: nothing is written to `localStorage`,
  * `sessionStorage`, cookies or anywhere else. Read it with `useChatConversation`; act on it with
  * {@link chatStore}'s `send`, `stop` and `retry`.

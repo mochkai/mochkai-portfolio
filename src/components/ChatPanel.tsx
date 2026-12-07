@@ -35,6 +35,21 @@ const PANEL_HEIGHT =
   "max-sm:[@media(min-height:41rem)]:max-h-[calc(100svh-4rem)] " +
   "sm:[@media(min-height:44rem)]:max-h-[calc(100svh-9rem)]";
 
+/**
+ * Tighter spacing on short screens (at most 32 rem tall, such as a phone in landscape), for a
+ * host that cannot let the page scroll (the floating widget): a smaller avatar and title, the
+ * disclosure in small text, less padding, and a message field of at most 4 rem. Applied with
+ * the `compact` prop; Home's panel keeps its spacing and scrolls the page instead.
+ */
+const COMPACT = {
+  header: "[@media(max-height:32rem)]:pb-2",
+  avatar: "[@media(max-height:32rem)]:size-7",
+  heading: "[@media(max-height:32rem)]:text-base",
+  disclosure: "[@media(max-height:32rem)]:mt-1 [@media(max-height:32rem)]:text-xs",
+  log: "[@media(max-height:32rem)]:py-3",
+  composer: "[@media(max-height:32rem)]:pt-2 [@media(max-height:32rem)]:[&_textarea]:max-h-16",
+} as const;
+
 /** Props for {@link ChatPanel}. */
 export interface ChatPanelProps {
   /**
@@ -54,6 +69,11 @@ export interface ChatPanelProps {
    * fixed-height floating widget). Keep it bounded: only the conversation should scroll.
    */
   logClassName?: string;
+  /**
+   * Tighter spacing on short screens (see `COMPACT`), for a host with a fixed height such as the
+   * floating widget (#53). Defaults to false.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -84,6 +104,7 @@ export function ChatPanel({
   headingLevel = 2,
   className,
   logClassName,
+  compact = false,
 }: ChatPanelProps) {
   const conversation = useChatConversation();
   const { entries, pending } = conversation;
@@ -139,12 +160,15 @@ export function ChatPanel({
       data-testid="chat-panel"
       className={cx("flex min-w-0 flex-col", logClassName ? undefined : PANEL_HEIGHT, className)}
     >
-      <div className="border-b border-line pb-3">
+      <div className={cx("border-b border-line pb-3", compact && COMPACT.header)}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <ChatAvatar size="md" />
+          <ChatAvatar size="md" className={compact ? COMPACT.avatar : undefined} />
           <Heading
             id={headingId}
-            className="font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl"
+            className={cx(
+              "font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl",
+              compact && COMPACT.heading,
+            )}
           >
             Ask {CHAT_ASSISTANT_NAME}
           </Heading>
@@ -155,7 +179,10 @@ export function ChatPanel({
             AI assistant
           </Label>
         </div>
-        <p id={disclosureId} className="mt-2 text-sm leading-snug text-muted">
+        <p
+          id={disclosureId}
+          className={cx("mt-2 text-sm leading-snug text-muted", compact && COMPACT.disclosure)}
+        >
           {`${ownerFirstName}'s AI assistant. It only knows what is on this site and can be wrong.`}
         </p>
       </div>
@@ -171,6 +198,7 @@ export function ChatPanel({
         data-testid="chat-log"
         className={cx(
           "min-w-0 overflow-y-auto overscroll-contain py-4 pr-1 focus-visible:-outline-offset-2",
+          compact && COMPACT.log,
           logClassName ?? LOG_HEIGHT,
         )}
       >
@@ -196,7 +224,7 @@ export function ChatPanel({
         </ol>
       </div>
 
-      <div className="border-t border-line pt-3">
+      <div className={cx("border-t border-line pt-3", compact && COMPACT.composer)}>
         <ChatComposer
           idPrefix={idPrefix}
           pending={pending}

@@ -196,6 +196,7 @@ export function EasterEggs() {
           ref={toastRef}
           aria-labelledby={headingId}
           data-testid="easter-egg-toast"
+          data-chat-dock-avoid
           data-egg={toast.kind}
           data-overdrive={overdrive}
           onMouseEnter={() => setHovered(true)}
