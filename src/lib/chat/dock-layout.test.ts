@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeChatDockLayout, type ChatDockLayoutInput } from "./dock-layout";
+import {
+  chooseChatLayout,
+  computeChatDockLayout,
+  visibleArea,
+  type ChatDockLayoutInput,
+} from "./dock-layout";
 
 /** A 375x667 phone at the top of a page, header 104 px tall, dock in the bottom-right corner. */
 function phone(overrides: Partial<ChatDockLayoutInput> = {}): ChatDockLayoutInput {
@@ -67,5 +72,51 @@ describe("computeChatDockLayout", () => {
   it("never reports a negative height", () => {
     const layout = computeChatDockLayout(phone({ headerBottom: 660 }));
     expect(layout.maxHeight).toBe(0);
+  });
+});
+
+describe("visibleArea", () => {
+  it("uses the visual viewport, which shrinks under an on-screen keyboard", () => {
+    expect(
+      visibleArea({ viewportHeight: 667, visual: { offsetTop: 40, height: 377, scale: 1 } }),
+    ).toEqual({
+      top: 40,
+      height: 377,
+    });
+  });
+
+  it("uses the layout viewport while the page is pinch-zoomed or without the API", () => {
+    const zoomed = { offsetTop: 120, height: 300, scale: 2 };
+    expect(visibleArea({ viewportHeight: 667, visual: zoomed })).toEqual({ top: 0, height: 667 });
+    expect(visibleArea({ viewportHeight: 667, visual: null })).toEqual({ top: 0, height: 667 });
+  });
+});
+
+describe("chooseChatLayout", () => {
+  it("docks from sm up when the panel has room, compact when the room is short", () => {
+    expect(chooseChatLayout({ wide: true, dockMaxHeight: 707, sheetHeight: 800 })).toEqual({
+      mode: "dock",
+      compact: false,
+    });
+    expect(chooseChatLayout({ wide: true, dockMaxHeight: 480, sheetHeight: 600 })).toEqual({
+      mode: "dock",
+      compact: true,
+    });
+  });
+
+  it("becomes a full sheet on phones and whenever the docked panel would be too short", () => {
+    expect(chooseChatLayout({ wide: false, dockMaxHeight: 535, sheetHeight: 667 })).toEqual({
+      mode: "sheet",
+      compact: false,
+    });
+    // 667x375 with the achievement toast, or any short landscape screen.
+    expect(chooseChatLayout({ wide: true, dockMaxHeight: 120, sheetHeight: 375 })).toEqual({
+      mode: "sheet",
+      compact: true,
+    });
+    // A phone with the keyboard up.
+    expect(chooseChatLayout({ wide: false, dockMaxHeight: 300, sheetHeight: 377 }).compact).toBe(
+      true,
+    );
   });
 });

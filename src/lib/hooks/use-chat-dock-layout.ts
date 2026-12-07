@@ -1,19 +1,26 @@
 "use client";
 
-import { type RefObject, useEffect } from "react";
-import { computeChatDockLayout, type DockRect } from "@/lib/chat/dock-layout";
-
-/** Marks floating UI the chat dock keeps clear of (the achievement and Easter egg toasts). */
-export const CHAT_DOCK_AVOID_ATTRIBUTE = "data-chat-dock-avoid";
-
-/** Marks the site header (the HUD), which the chat dock never covers. */
-export const SITE_HEADER_ATTRIBUTE = "data-site-header";
-
-/** Tailwind's `sm` breakpoint, from which the dock sits 24 px from the edges instead of 16. */
-const WIDE_QUERY = "(min-width: 40rem)";
+import { type RefObject, useLayoutEffect, useState } from "react";
+import {
+  CHAT_DOCK_AVOID_ATTRIBUTE,
+  CHAT_WIDE_QUERY,
+  SITE_HEADER_ATTRIBUTE,
+  chooseChatLayout,
+  computeChatDockLayout,
+  visibleArea,
+  type ChatLayoutChoice,
+  type DockRect,
+} from "@/lib/chat/dock-layout";
 
 /** Space between the dock and the header or a toast (px). */
 const DOCK_GAP_PX = 12;
+
+/** The docked panel's width from `sm` up (24 rem), and the bubble's (px). */
+const PANEL_WIDTH_PX = 384;
+const BUBBLE_WIDTH_PX = 56;
+
+/** Before the first measurement (and on the server): docked, full spacing. */
+const INITIAL_CHOICE: ChatLayoutChoice = { mode: "dock", compact: false };
 
 /** A plain copy of an element's box. */
 function rectOf(element: Element): DockRect {
@@ -22,49 +29,71 @@ function rectOf(element: Element): DockRect {
 }
 
 /**
- * Keeps the floating chat dock (#53) inside the visible screen, clear of the site header, the
- * on-screen keyboard and the toasts. It measures the page (layout and visual viewport, the
- * header's bottom edge, every `[data-chat-dock-avoid]` element) with
- * {@link computeChatDockLayout} and writes the result to the dock as two CSS custom properties,
- * `--chat-dock-bottom` and `--chat-dock-max-h`, so React does not re-render on scroll.
+ * Lays out the floating chat (#53). It measures the page (layout and visual viewport, the
+ * header's bottom edge, every `[data-chat-dock-avoid]` toast) and:
  *
- * It re-measures (at most once a frame) on scroll, resize, visual viewport changes (the keyboard
- * opening or closing, pinch zoom), DOM changes (a toast appearing or going) and when `open`
- * changes the dock's width. Without the Visual Viewport API the layout viewport is used.
+ * - writes the docked placement ({@link computeChatDockLayout}) to the dock element as
+ *   `--chat-dock-bottom` and `--chat-dock-max-h`, and the visible area (where a full sheet goes:
+ *   above the on-screen keyboard, ignoring pinch zoom, {@link visibleArea}) as `--chat-sheet-top`
+ *   and `--chat-sheet-h`, so React does not re-render on scroll;
+ * - returns how the open chat is shown ({@link chooseChatLayout}): docked or a full sheet, and
+ *   whether compact. Only a change of these re-renders.
+ *
+ * The dock's column is taken from the viewport width and whether the panel is open, never from
+ * the dock's current box, so switching between dock and sheet cannot flip the choice back. It
+ * re-measures (at most once a frame) on scroll, resize, visual viewport changes, DOM changes (a
+ * toast appearing or going) and when `open` changes; the first measurement runs before paint.
  *
  * @param dockRef - The dock element.
  * @param active - Whether the dock is shown (it is hidden on Home); nothing runs while false.
- * @param open - Whether the panel is open; the dock is re-measured when it changes.
+ * @param open - Whether the panel is open.
+ * @returns How the open chat is shown.
  */
 export function useChatDockLayout(
   dockRef: RefObject<HTMLElement | null>,
   active: boolean,
   open: boolean,
-): void {
-  useEffect(() => {
+): ChatLayoutChoice {
+  const [choice, setChoice] = useState(INITIAL_CHOICE);
+
+  useLayoutEffect(() => {
     const dock = dockRef.current;
     if (!active || !dock) return;
     let frame = 0;
 
-    /** Measures the page and moves the dock. */
+    /** Measures the page, places the dock and the sheet, and updates the choice. */
     function measure() {
       frame = 0;
       if (!dock) return;
-      const visual = window.visualViewport;
+      const viewportHeight = window.innerHeight;
+      const visible = visibleArea({ viewportHeight, visual: window.visualViewport ?? null });
       const header = document.querySelector(`[${SITE_HEADER_ATTRIBUTE}]`);
-      const wide = typeof window.matchMedia === "function" && window.matchMedia(WIDE_QUERY).matches;
+      const wide =
+        typeof window.matchMedia === "function" && window.matchMedia(CHAT_WIDE_QUERY).matches;
+      const edge = wide ? 24 : 16;
+      const right = document.documentElement.clientWidth - edge;
       const layout = computeChatDockLayout({
-        viewportHeight: window.innerHeight,
-        visualTop: visual?.offsetTop ?? 0,
-        visualHeight: visual?.height ?? window.innerHeight,
+        viewportHeight,
+        visualTop: visible.top,
+        visualHeight: visible.height,
         headerBottom: header ? header.getBoundingClientRect().bottom : 0,
-        edge: wide ? 24 : 16,
+        edge,
         gap: DOCK_GAP_PX,
-        dock: rectOf(dock),
+        dock: { left: right - (open && wide ? PANEL_WIDTH_PX : BUBBLE_WIDTH_PX), right },
         obstacles: Array.from(document.querySelectorAll(`[${CHAT_DOCK_AVOID_ATTRIBUTE}]`), rectOf),
       });
       dock.style.setProperty("--chat-dock-bottom", `${layout.bottom}px`);
       dock.style.setProperty("--chat-dock-max-h", `${layout.maxHeight}px`);
+      dock.style.setProperty("--chat-sheet-top", `${visible.top}px`);
+      dock.style.setProperty("--chat-sheet-h", `${visible.height}px`);
+      const next = chooseChatLayout({
+        wide,
+        dockMaxHeight: layout.maxHeight,
+        sheetHeight: visible.height,
+      });
+      setChoice((current) =>
+        current.mode === next.mode && current.compact === next.compact ? current : next,
+      );
     }
 
     /** Measures on the next frame, once however many events arrive. */
@@ -91,4 +120,6 @@ export function useChatDockLayout(
       observer.disconnect();
     };
   }, [dockRef, active, open]);
+
+  return choice;
 }

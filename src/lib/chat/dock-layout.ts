@@ -73,3 +73,77 @@ export function computeChatDockLayout(input: ChatDockLayoutInput): ChatDockLayou
 
   return { bottom: viewportHeight - lowest, maxHeight: Math.max(0, lowest - highest) };
 }
+
+/** Marks floating UI the chat dock keeps clear of (the achievement and Easter egg toasts). */
+export const CHAT_DOCK_AVOID_ATTRIBUTE = "data-chat-dock-avoid";
+
+/** Marks the site header (the HUD), which the docked chat never covers. */
+export const SITE_HEADER_ATTRIBUTE = "data-site-header";
+
+/** Tailwind's `sm` breakpoint: below it the open chat is always a full sheet. */
+export const CHAT_WIDE_QUERY = "(min-width: 40rem)";
+
+/** The bubble's size plus the gap above it, which the docked panel shares the dock with (px). */
+const BUBBLE_ROOM_PX = 56 + 12;
+
+/**
+ * The least height (px) the docked panel needs: the compact header, a 4 rem conversation and a
+ * composer with a tall draft and the length counter. With less, the chat becomes a sheet.
+ */
+export const DOCK_MIN_PANEL_PX = 352;
+
+/** Below this height (px) for the panel, it uses its compact spacing (`ChatPanel`'s `compact`). */
+export const COMPACT_BELOW_PX = 544;
+
+/** The visual viewport's useful fields (`window.visualViewport`). */
+export interface VisualViewportLike {
+  offsetTop: number;
+  height: number;
+  scale: number;
+}
+
+/**
+ * The visible part of the layout viewport: the visual viewport, which shrinks while an on-screen
+ * keyboard is up. While the page is pinch-zoomed (`scale` above 1), or without the API, the
+ * layout viewport is used instead, so zooming in never shrinks or moves the chat.
+ *
+ * @param input - The layout viewport's height and the visual viewport, if any.
+ * @returns The visible area's top and height, in layout-viewport px.
+ */
+export function visibleArea(input: { viewportHeight: number; visual: VisualViewportLike | null }): {
+  top: number;
+  height: number;
+} {
+  const { viewportHeight, visual } = input;
+  if (!visual || visual.scale > 1.01) return { top: 0, height: viewportHeight };
+  return { top: visual.offsetTop, height: visual.height };
+}
+
+/** How the open chat is shown. */
+export interface ChatLayoutChoice {
+  /** `dock`: a card above the bubble. `sheet`: a full sheet filling the visible area. */
+  mode: "dock" | "sheet";
+  /** Whether the panel uses its compact spacing. */
+  compact: boolean;
+}
+
+/**
+ * Picks how the open chat is shown. Below `sm`, and whenever the docked panel would get less
+ * than {@link DOCK_MIN_PANEL_PX} (a short screen, the keyboard, a toast in the corner), it is a
+ * full sheet; otherwise a card docked above the bubble. Either way it is compact when its height
+ * is under {@link COMPACT_BELOW_PX}.
+ *
+ * @param input - Whether the screen is `sm` or wider, the dock's maximum height and the sheet's
+ * height (the visible area), in px.
+ * @returns The mode and whether to be compact.
+ */
+export function chooseChatLayout(input: {
+  wide: boolean;
+  dockMaxHeight: number;
+  sheetHeight: number;
+}): ChatLayoutChoice {
+  const panelRoom = input.dockMaxHeight - BUBBLE_ROOM_PX;
+  const mode = input.wide && panelRoom >= DOCK_MIN_PANEL_PX ? "dock" : "sheet";
+  const room = mode === "dock" ? panelRoom : input.sheetHeight;
+  return { mode, compact: room < COMPACT_BELOW_PX };
+}
