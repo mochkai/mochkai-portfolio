@@ -110,13 +110,14 @@ export function hashVisitor(salt: string, day: string, identifier: string): stri
 }
 
 /**
- * Counts one chat message for the visitor making `request`, unless they are over a limit.
+ * Counts one chat message for the visitor making `request`, unless they are at a hard ceiling.
  *
  * Fails open: a store failure allows the request and logs only the store and error kind.
  *
  * @param headers - The request headers (for the visitor's address).
  * @param now - Current time in ms since the epoch.
- * @returns Allowed, or refused with the limit reached and the seconds until it resets.
+ * @returns `allowed`; `limited` (over a soft limit: answer statically) with the limit reached;
+ * or `blocked` (at a hard ceiling: refuse) with the limit and the seconds until it resets.
  */
 export async function checkChatRateLimit(
   headers: HeaderReader,
@@ -141,7 +142,7 @@ export async function checkChatRateLimit(
     console.error(
       `[chat] rate limit check failed (${kind}, ${error instanceof Error ? error.name : "unknown"}); allowing the request`,
     );
-    return { allowed: true };
+    return { status: "allowed" };
   }
 }
 

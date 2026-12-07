@@ -12,7 +12,7 @@
 # previews can never send email.
 #
 # Chat agent (optional): CHAT_AGENT_URL and CHAT_AGENT_KEY. Without CHAT_AGENT_URL, /api/chat
-# answers from the built-in mock agent, so previews work (and cost nothing) without them.
+# answers from the built-in static chatbot, so previews work (and cost nothing) without them.
 #
 # Chat rate limit: set CHAT_RATE_LIMIT_SALT (a long random secret) for all contexts. The limiter
 # picks Netlify Blobs (store "chat-rate-limit") automatically when running on Netlify.
