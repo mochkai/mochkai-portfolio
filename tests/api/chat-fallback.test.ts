@@ -246,7 +246,7 @@ describe("POST /api/chat static fallback: switch-over paths", () => {
 
     const { text } = await expectStaticAnswer(new Response(await body, { headers: res.headers }));
     expect(agentSignal?.aborted).toBe(true);
-    expect(text).toMatch(/I'm mochkai/);
+    expect(text).toMatch(/I'm mochk\.ai/);
     expect(loggedText()).toContain("[chat] static fallback: agent_timeout");
   });
 
@@ -335,8 +335,8 @@ describe("POST /api/chat static fallback: what does not switch", () => {
 
 describe("POST /api/chat static answers", () => {
   const questions: [string, RegExp][] = [
-    ["Hello!", /I'm mochkai/],
-    ["Who are you and what can you do?", /I'm mochkai, the assistant on this site/],
+    ["Hello!", /I'm mochk\.ai, \w+'s AI assistant/],
+    ["Who are you and what can you do?", /I'm mochk\.ai, \w+'s AI assistant on this site/],
     ["What projects has he built?", /projects from this site/],
     ["What skills does he have?", /skill map/],
     ["Tell me about his experience", /Experience page/],

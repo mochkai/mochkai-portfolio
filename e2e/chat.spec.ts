@@ -13,11 +13,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
  */
 
 /** The first word of the mock agent's canned reply (`MOCK_REPLY` in `src/lib/chat/agent.ts`). */
-const MOCK_REPLY_START = "Greetings,";
+const MOCK_REPLY_START = "This is a test stand-in";
 
 /** The chat section on Home. */
 function chat(page: Page) {
-  return page.getByRole("region", { name: "Ask mochkai" });
+  return page.getByRole("region", { name: "Ask mochk.ai" });
 }
 
 /** The newest message in the conversation. */
@@ -45,7 +45,7 @@ function overflow(page: Page) {
   );
 }
 
-/** Waits until the newest message is a complete, non-empty reply from mochkai. */
+/** Waits until the newest message is a complete, non-empty reply from mochk.ai. */
 async function waitForReply(page: Page) {
   const reply = lastLine(page);
   await expect(reply).toHaveAttribute("data-role", "assistant");
@@ -82,20 +82,22 @@ test.describe("homepage chat panel", () => {
     });
   });
 
-  test("shows mochkai's header, the AI assistant label, the disclosure and a greeting", async ({
+  test("shows mochk.ai's header, the AI assistant label, the disclosure and a greeting", async ({
     page,
   }) => {
     await gotoHome(page);
     const region = chat(page);
     await expect(region).toBeVisible();
-    await expect(region.getByRole("heading", { name: "Ask mochkai" })).toBeVisible();
+    await expect(region.getByRole("heading", { name: "Ask mochk.ai" })).toBeVisible();
     await expect(region.getByText("AI assistant", { exact: true })).toBeVisible();
     await expect(
-      region.getByText(/only knows what is on this site and can be wrong/),
+      region.getByText(
+        /^\S+'s AI assistant\. It only knows what is on this site and can be wrong\.$/,
+      ),
     ).toBeVisible();
-    const log = region.getByRole("log", { name: "Conversation with mochkai" });
+    const log = region.getByRole("log", { name: "Conversation with mochk.ai" });
     await expect(log).toHaveAttribute("aria-live", "polite");
-    await expect(log.getByText(/I'm mochkai, the AI assistant for .+'s portfolio/)).toBeVisible();
+    await expect(log.getByText(/^Hi, I'm mochk\.ai, \S+'s AI assistant\./)).toBeVisible();
   });
 
   test("has no shortcut buttons and no messages-left meter", async ({ page }) => {
@@ -111,7 +113,7 @@ test.describe("homepage chat panel", () => {
     await expect(region.getByText(/messages? left|remaining/i)).toHaveCount(0);
   });
 
-  test("mochkai answers on the left and the visitor's message sits on the right", async ({
+  test("mochk.ai answers on the left and the visitor's message sits on the right", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -124,7 +126,7 @@ test.describe("homepage chat panel", () => {
     await expect(visitor.getByText(/^you:?$/)).toBeVisible();
     const reply = lines.last();
     await expect(reply).toHaveAttribute("data-role", "assistant");
-    await expect(reply.getByText(/^mochkai:?$/)).toBeVisible();
+    await expect(reply.getByText(/^mochk\.ai:?$/)).toBeVisible();
     await expect(reply.getByTestId("chat-avatar")).toBeVisible();
 
     const visitorBox = (await visitor.boundingBox())!;
@@ -133,7 +135,7 @@ test.describe("homepage chat panel", () => {
     expect(log.x + log.width - (visitorBox.x + visitorBox.width)).toBeLessThanOrEqual(12);
     expect(visitorBox.width).toBeLessThanOrEqual(log.width * 0.75 + 1);
     expect(visitorBox.x).toBeGreaterThan(log.x + log.width / 2);
-    // ...while mochkai's reply starts at the left edge.
+    // ...while mochk.ai's reply starts at the left edge.
     expect(replyBox.x - log.x).toBeLessThanOrEqual(4);
   });
 
@@ -213,7 +215,7 @@ test.describe("homepage chat panel", () => {
       el.scrollTop = 0;
     });
     // The mock's canned reply, streamed slowly so the visitor can scroll up mid-reply.
-    await expect(lastLine(page)).toContainText("stand-in guide");
+    await expect(lastLine(page)).toContainText("stand-in for mochk.ai");
     expect(await log.evaluate((el) => el.scrollTop)).toBe(0);
   });
 
@@ -299,7 +301,7 @@ test.describe("homepage chat panel", () => {
       return [...dump(localStorage), ...dump(sessionStorage), document.cookie].join("\n");
     });
     expect(stored).not.toContain(secret);
-    expect(stored).not.toContain("Greetings");
+    expect(stored).not.toContain("test stand-in");
     const cookies = await context.cookies();
     expect(JSON.stringify(cookies)).not.toContain(secret);
   });
@@ -401,7 +403,8 @@ test.describe("homepage chat panel", () => {
     const region = chat(page);
     // Slow words, then a failure after three: the reply ends on its own a second or so later.
     await ask(page, "Slow then broken [mock:slow] [mock:fail]");
-    await expect(lastLine(page)).toContainText(MOCK_REPLY_START);
+    // Only the first three words arrive before the failure.
+    await expect(lastLine(page)).toContainText("This");
     await page.keyboard.press("Tab");
     await expect(region.getByRole("button", { name: "Stop" })).toBeFocused();
     await page.evaluate(() => window.scrollTo(0, 0));

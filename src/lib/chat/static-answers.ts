@@ -4,7 +4,8 @@
  *
  * When the LLM agent cannot answer (no agent configured, an outage, an error or timeout before
  * any text, or the visitor is over the soft rate limit), `/api/chat` answers with this instead.
- * Answers are written in the first person as the assistant, mochkai (not the owner), in plain,
+ * Answers are written in the first person as mochk.ai, the owner's own AI assistant (it speaks
+ * for the site and about the owner, never as the owner or as a character of its own), in plain,
  * short wording, and always say they come from the site. They never include an email address,
  * phone number or location (the content schemas have no such fields, and the contact answer only
  * points to the contact page) and never mention dates, tenure or age. Every answer lists related
@@ -17,6 +18,7 @@ import { questAnchorId } from "@/lib/experience";
 import { toNameKey } from "@/lib/names";
 import { skillMapHref } from "@/lib/skill-links";
 import { SKILLS_HREF } from "@/lib/skill-preview";
+import { CHAT_ASSISTANT_NAME } from "./assistant";
 import { sanitizeChatSources, type ChatSource } from "./sources";
 
 /** The site content the static chatbot answers from. Never includes contact details. */
@@ -52,7 +54,7 @@ export interface StaticAnswer {
 }
 
 /** The assistant's name, as it introduces itself. */
-export const STATIC_BOT_NAME = "mochkai";
+export const STATIC_BOT_NAME = CHAT_ASSISTANT_NAME;
 
 /** Related links to the site's main pages, used when an answer has no more specific page. */
 export const STATIC_NAV_SOURCES = {
@@ -152,7 +154,9 @@ const INTENT_PHRASES = {
     "are you human",
     "what can i ask",
     "how do you work",
-    STATIC_BOT_NAME,
+    // "mochk.ai", as visitors type it with or without the dot. Not plain "mochkai": that is the
+    // owner's own alias, so a question about it is about him.
+    normalize(STATIC_BOT_NAME),
   ],
   projects: [
     "project",
@@ -522,8 +526,8 @@ function answerIdentity(owner: string): StaticAnswer {
   return {
     intent: "identity",
     text:
-      `I'm ${STATIC_BOT_NAME}, the assistant on this site. I answer questions about ` +
-      `${owner}'s projects, skills and experience from what the site's pages say, and I link ` +
+      `I'm ${STATIC_BOT_NAME}, ${owner}'s AI assistant on this site. I answer questions about ` +
+      `his projects, skills and experience from what the site's pages say, and I link ` +
       `the pages I used so you can read more. To reach ${owner} directly, use the Contact page.`,
     sources: [
       STATIC_NAV_SOURCES.projects,
@@ -744,7 +748,7 @@ function matchAnswer(q: string, content: StaticBotContent): StaticAnswer {
     return {
       intent: "greeting",
       text:
-        `Hi! I'm ${STATIC_BOT_NAME}, the assistant on ${owner}'s site. I can tell you about his ` +
+        `Hi! I'm ${STATIC_BOT_NAME}, ${owner}'s AI assistant. I can tell you about his ` +
         "projects, skills and experience, using what's on these pages. What would you like to know?",
       sources: [
         STATIC_NAV_SOURCES.projects,

@@ -5,6 +5,7 @@ import { ChatAvatar } from "@/components/ChatAvatar";
 import { ChatComposer } from "@/components/ChatComposer";
 import { ChatLine } from "@/components/ChatLine";
 import { Label } from "@/components/ui/Label";
+import { CHAT_ASSISTANT_NAME } from "@/lib/chat/assistant";
 import { chatStore, retryableReplyId } from "@/lib/chat/conversation";
 import { cx } from "@/lib/cx";
 import { useChatConversation } from "@/lib/hooks/use-chat-conversation";
@@ -42,7 +43,7 @@ export interface ChatPanelProps {
    * floating widget (#53) renders its own panel.
    */
   idPrefix: string;
-  /** The portfolio owner's name, used in mochkai's greeting. */
+  /** The portfolio owner's name; its first word names whose assistant mochk.ai is. */
   ownerName: string;
   /** The heading level for the panel's title. Defaults to 2. */
   headingLevel?: 2 | 3;
@@ -56,8 +57,8 @@ export interface ChatPanelProps {
 }
 
 /**
- * The chat with mochkai, the site's AI assistant (#51), as a left/right chat: a header with the
- * round logo avatar, the title ("Ask mochkai"), an "AI assistant" label and a one-line
+ * The chat with mochk.ai, the owner's own AI assistant (#51), as a left/right chat: a header
+ * with the assistant's logo avatar, the title ("Ask mochk.ai"), an "AI assistant" label and a one-line
  * disclosure that it only knows what is on this site and can be wrong; then the conversation and
  * the {@link ChatComposer} docked right under it. There are no shortcut buttons and no limit
  * meter: when the LLM is unavailable the backend switches to a static chatbot on its own.
@@ -69,7 +70,7 @@ export interface ChatPanelProps {
  * The conversation is a `role="log"` live region (polite): each streamed chunk is its own
  * `<span>`, so screen readers hear new words as they arrive. It opens with a fixed greeting that
  * is never sent to the agent. Its height is bounded, so only it scrolls (keyboard focusable,
- * named "Conversation with mochkai"); it follows the newest message while the visitor is at the
+ * named "Conversation with mochk.ai"); it follows the newest message while the visitor is at the
  * bottom and stays put when they scroll up. The scroll is instant, so nothing moves under
  * reduced motion.
  *
@@ -91,6 +92,7 @@ export function ChatPanel({
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   // Whether the visitor is reading the newest message (so new text should scroll into view).
   const stickToBottom = useRef(true);
+  const ownerFirstName = ownerName.trim().split(/\s+/)[0] ?? ownerName;
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const headingId = `${idPrefix}-heading`;
   const disclosureId = `${idPrefix}-disclosure`;
@@ -144,7 +146,7 @@ export function ChatPanel({
             id={headingId}
             className="font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl"
           >
-            Ask mochkai
+            Ask {CHAT_ASSISTANT_NAME}
           </Heading>
           <Label
             as="p"
@@ -154,7 +156,7 @@ export function ChatPanel({
           </Label>
         </div>
         <p id={disclosureId} className="mt-2 text-sm leading-snug text-muted">
-          An AI assistant that only knows what is on this site and can be wrong.
+          {`${ownerFirstName}'s AI assistant. It only knows what is on this site and can be wrong.`}
         </p>
       </div>
 
@@ -162,7 +164,7 @@ export function ChatPanel({
         ref={logRef}
         role="log"
         aria-live="polite"
-        aria-label="Conversation with mochkai"
+        aria-label={`Conversation with ${CHAT_ASSISTANT_NAME}`}
         aria-describedby={disclosureId}
         tabIndex={0}
         onScroll={onScroll}
@@ -176,7 +178,7 @@ export function ChatPanel({
           <ChatLine
             role="assistant"
             parts={[
-              `Hi, I'm mochkai, the AI assistant for ${ownerName}'s portfolio. Ask me about the work, skills and projects on this site.`,
+              `Hi, I'm ${CHAT_ASSISTANT_NAME}, ${ownerFirstName}'s AI assistant. Ask me about his work, skills and projects on this site.`,
             ]}
           />
           {entries.map((entry) => (
