@@ -560,6 +560,41 @@ test.describe("homepage chat panel", () => {
     });
   }
 
+  for (const [width, height] of [
+    [667, 375],
+    [844, 390],
+    [640, 360],
+  ] as const) {
+    test(`on a short ${width}x${height} screen the conversation stays readable and the composer stays in the card`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await gotoHome(page);
+      const region = chat(page);
+      const card = page.getByTestId("home-chat");
+      const composer = region.getByTestId("chat-composer");
+      const log = region.getByRole("log");
+
+      /** The log is at least its 12 rem floor and the composer lies inside the card. */
+      async function expectReadableLayout() {
+        expect((await log.boundingBox())!.height).toBeGreaterThanOrEqual(192 - 1);
+        const cardBox = (await card.boundingBox())!;
+        const composerBox = (await composer.boundingBox())!;
+        expect(composerBox.y).toBeGreaterThanOrEqual(cardBox.y);
+        expect(composerBox.y + composerBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height);
+      }
+
+      await askAndWait(page, "What have you built?");
+      await expectReadableLayout();
+      await region
+        .getByRole("textbox", { name: "Your question" })
+        .fill("Long question ".repeat(80));
+      await expect(region.getByTestId("chat-counter")).toContainText("too many");
+      await expectReadableLayout();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+
   for (const width of [375, 768, 1280]) {
     test(`the counter and controls fit at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
