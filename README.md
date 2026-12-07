@@ -138,10 +138,10 @@ Invalid requests get JSON `{ "error": "<message>" }` and the agent is not called
 
 ```text
 event: chunk
-data: {"text":"Greetings, "}
+data: {"text":"This is a test "}
 
 event: chunk
-data: {"text":"traveller!"}
+data: {"text":"stand-in for mochk.ai."}
 
 event: sources
 data: {"sources":[{"kind":"project","title":"AI-assisted integration builder","href":"/projects/ai-integration-builder"},{"kind":"experience","title":"Senior Custom Solutions Engineer, BigPanda","href":"/experience#quest-role-bigpanda"}]}

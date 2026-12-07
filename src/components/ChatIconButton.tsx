@@ -96,12 +96,14 @@ export function ChatIconButton({
         data-dismissed={tooltipHidden || undefined}
         className={cx(
           // Part of the button, so hovering the tooltip keeps it open; it only takes the pointer
-          // while shown, and its `before:` bridge spans the gap to the button.
+          // while hovered, and its `before:` bridge spans the gap to the button.
           "pointer-events-none absolute z-10 rounded-md border border-line bg-surface-raised px-2 py-1",
           "font-display text-xs font-medium whitespace-nowrap text-foreground shadow-glow-sm",
           "invisible opacity-0 group-hover:visible group-hover:opacity-100",
           "group-focus-visible:visible group-focus-visible:opacity-100",
-          "group-hover:pointer-events-auto group-focus-visible:pointer-events-auto",
+          // Only a hovered tooltip takes the pointer: one shown by keyboard focus alone must not
+          // catch a click meant for what lies under it (such as the text field).
+          "group-hover:pointer-events-auto",
           "before:absolute before:content-['']",
           "data-dismissed:pointer-events-none data-dismissed:invisible data-dismissed:opacity-0",
           "motion-safe:transition-opacity motion-safe:duration-150",
