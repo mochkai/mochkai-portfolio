@@ -1,6 +1,6 @@
 import { ChatAvatar } from "@/components/ChatAvatar";
 import { ChatRelated } from "@/components/ChatRelated";
-import { buttonClasses } from "@/components/ui/buttonStyles";
+import { ChatIconButton } from "@/components/ChatIconButton";
 import type { ChatEntryStatus } from "@/lib/chat/conversation";
 import type { ChatRole } from "@/lib/chat/limits";
 import type { ChatSource } from "@/lib/chat/sources";
@@ -42,7 +42,7 @@ export interface ChatLineProps {
  * While a reply streams it ends with a block cursor, or shows three dots and a visually hidden
  * "mochkai is replying" before the first words arrive. A stopped reply keeps what arrived and
  * ends with a muted "You stopped this reply." A failed one adds a `danger` message and, when
- * `onRetry` is set, a 44 px "Try again" button (#52). The cursor and dots only pulse under
+ * `onRetry` is set, a borderless 44 px "Try again" icon button (circular arrows, #52). The cursor and dots only pulse under
  * `motion-safe:`. Text keeps the visitor's line breaks and wraps long words, so a message never
  * widens the page.
  */
@@ -147,15 +147,15 @@ export function ChatLine({
           </p>
         )}
         {error && onRetry && (
-          <button
+          <ChatIconButton
             type="button"
+            label="Try again"
+            icon="retry"
+            tooltipSide="end"
             onClick={onRetry}
             data-testid="chat-retry"
-            className={buttonClasses("secondary", "mt-2", "sm")}
-          >
-            <span aria-hidden="true">↻</span>
-            Try again
-          </button>
+            className="mt-1 -ml-2.5"
+          />
         )}
       </div>
       {sources.length > 0 && (
