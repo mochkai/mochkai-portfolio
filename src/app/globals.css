@@ -73,6 +73,13 @@
  * inset-shadow-rune: faint inner light for panels. text-shadow-glow: glowing headline or value.
  */
 @theme {
+  /*
+   * 3xl (1760 px): the first width where the page margin beside the 80 rem content (max-w-7xl)
+   * fits the Experience page's 13 rem Class progression plus its 2 rem gap, with room left for a
+   * classic scrollbar. Below it the track stays inside the content width.
+   */
+  --breakpoint-3xl: 110rem;
+
   --shadow-glow-sm: 0 0 10px rgb(57 168 255 / 0.3);
   --shadow-glow: 0 0 16px rgb(57 168 255 / 0.45);
   --shadow-glow-lg: 0 0 28px rgb(57 168 255 / 0.55);

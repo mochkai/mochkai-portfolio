@@ -343,14 +343,16 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   const controls = (
     <>
       <div data-map-toolbar className="pointer-events-none absolute inset-x-0 top-0 z-40">
-        <div className="mx-auto flex max-w-5xl px-4 pt-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl px-4 pt-3 sm:px-6">
           <div className="pointer-events-auto">
             <SkillMapLayoutToggle layout={layoutKind} onChange={layoutStore.set} />
           </div>
         </div>
       </div>
       <div data-map-toolbar className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
-        <div className="mx-auto flex max-w-5xl justify-end px-4 pb-3 sm:px-6">
+        {/* Where the content's right edge reaches the floating chat bubble's column (below
+            88 rem, #67), the buttons step left of it, so the bubble never covers Centre. */}
+        <div className="mx-auto flex max-w-7xl justify-end px-4 pb-3 sm:px-6 max-[88rem]:[body:has([data-chat-dock]:not([hidden]))_&]:pr-24">
           <div
             ref={viewGroupRef}
             role="group"
@@ -421,7 +423,7 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
         onNodeKeyDown={onNodeKeyDown}
         registerNode={registerNode}
       />
-      <p className="mx-auto w-full max-w-5xl px-4 font-mono text-xs text-muted sm:px-6">
+      <p className="mx-auto w-full max-w-7xl px-4 font-mono text-xs text-muted sm:px-6">
         <span className="pointer-coarse:hidden">
           Click a skill for details. Drag to pan, Ctrl or ⌘ + scroll to zoom, double-click empty
           space to recentre.

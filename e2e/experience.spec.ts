@@ -207,9 +207,11 @@ test.describe("experience page (#41)", () => {
   });
 
   for (const [width, outside] of [
+    // The page is 80 rem wide (#67): the margin fits the track from 1760 px (3xl).
     [1280, false],
     [1440, false],
-    [1536, true],
+    [1536, false],
+    [1760, true],
     [1920, true],
   ] as const) {
     test(`Class progression at ${width} px sits ${outside ? "in the page margin" : "inside the content"}`, async ({
@@ -284,7 +286,7 @@ test.describe("experience page (#41)", () => {
     await expect(page.locator("#skills").getByRole("dialog", { name: "Python" })).toBeVisible();
   });
 
-  for (const width of [375, 768, 1024, 1280, 1440, 1536, 1920]) {
+  for (const width of [375, 768, 1024, 1280, 1440, 1536, 1760, 1920]) {
     test(`no horizontal overflow at ${width} px with everything open`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/experience");

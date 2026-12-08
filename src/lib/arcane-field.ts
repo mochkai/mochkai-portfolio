@@ -17,10 +17,11 @@ export const FIELD_INK = "#39a8ff";
 export const FIELD_OPACITY = 0.26;
 
 /**
- * Opacity of the decorative {@link RuneCircuit} behind the Home hero text. It is applied to the
- * whole SVG (one compositing group, strokes drawn in solid neon), so where traces and nodes
- * overlap the tint never stacks above this value. Checked against `muted` on `accent-soft` in
- * `arcane-field.test.ts`.
+ * Opacity of the decorative {@link RuneCircuit} halo around the Home intro's logo (lg+; #67 moved
+ * it off the old hero panel, so no text sits on it today). It is applied to the whole SVG (one
+ * compositing group, strokes drawn in solid neon), so where traces and nodes overlap the tint
+ * never stacks above this value. Still checked against `muted` on `accent-soft` and `surface` in
+ * `arcane-field.test.ts`, so text could sit on it.
  */
 export const HERO_CIRCUIT_OPACITY = 0.12;
 

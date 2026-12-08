@@ -19,7 +19,7 @@ export default function GlobalError({ error, retry }: ErrorPageProps) {
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col font-sans">
         <title>Something went wrong</title>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6 sm:py-16">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-12 sm:px-6 sm:py-16">
           <div className="max-w-xl" role="alert">
             <h1 className="font-display text-4xl font-semibold tracking-tight">
               Something went wrong

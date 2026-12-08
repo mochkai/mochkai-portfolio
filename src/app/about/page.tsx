@@ -4,7 +4,6 @@ import { Collectible } from "@/components/Collectible";
 import { PageHeader } from "@/components/PageHeader";
 import { SkillTree } from "@/components/SkillTree";
 import { Card } from "@/components/ui/Card";
-import { Label } from "@/components/ui/Label";
 import { StatGrid } from "@/components/ui/StatGrid";
 import { StatTile } from "@/components/ui/StatTile";
 import { cx } from "@/lib/cx";
@@ -25,9 +24,9 @@ const SECTION_HEADING = "mb-5 font-display text-2xl font-semibold tracking-tight
 /**
  * The About page as a character sheet. Two columns from 1024 px, stacked below:
  *
- * - Sidebar: the identity panel (portrait, name, title, `Class` and `Region` HUD labels and the
- *   character stats from `getAboutStats`, the same tiles as the home scoreboard plus Guilds
- *   joined).
+ * - Sidebar: the identity panel (portrait, name, title and the character stats from
+ *   `getAboutStats`: Quests completed, Skills unlocked, Guilds joined, Class and Currently
+ *   learning). The class appears once, as its large tile.
  * - Main column: the bio as "Backstory".
  * - Full width below, the last section on the page (`id="skills"`, the anchor the Home Skills
  *   portal and the command palette link to): the RPG skill map (`profile.skillTree`, both
@@ -70,7 +69,7 @@ export default async function AboutPage() {
                 unoptimized={isSvgImage(profile.avatar)}
                 className="size-20 shrink-0 rounded-lg border border-neon/40 bg-background object-cover shadow-glow-sm"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h2
                   id="identity-heading"
                   className="font-display text-2xl leading-tight font-semibold tracking-tight break-words"
@@ -79,15 +78,8 @@ export default async function AboutPage() {
                 </h2>
                 <p className="mt-1 text-muted">{profile.title}</p>
               </div>
-            </div>
-            <div className="relative mt-5 flex items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-col items-start gap-2">
-                <Label as="p" rune>
-                  Class · {getCharacterClass(profile)}
-                </Label>
-              </div>
               {/* Hidden rune shard 5 (src/lib/collectibles.ts). */}
-              <Collectible id="character-sheet" className="-mt-3 -mr-2" />
+              <Collectible id="character-sheet" className="-mt-3 -mr-2 self-start" />
             </div>
             <StatGrid
               label="Character stats"

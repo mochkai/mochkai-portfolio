@@ -577,6 +577,11 @@ test.describe("skill map", () => {
       const open = async () => {
         await view.getByRole("button", { name: "Centre" }).click();
         await waitForStill(page);
+        // Centre the frame on screen, so Python (above the start node) is not under the sticky
+        // header wherever clicking Centre left the page scrolled.
+        await page
+          .getByTestId("skill-map-frame")
+          .evaluate((el) => el.scrollIntoView({ block: "center" }));
         await skillNode(page, "Python").click();
         await expectCardUnderNode(page, skillNode(page, "Python"));
         await waitForStill(page);
