@@ -394,6 +394,47 @@ test.describe("pages", () => {
     await expect(cta).toHaveCSS("animation-name", "none");
   });
 
+  for (const width of [1024, 1280, 1920]) {
+    test(`about character sheet and Backstory share the width equally at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/about");
+      const panel = (await page.getByTestId("identity-panel").boundingBox())!;
+      const backstory = page.getByRole("region", { name: "Backstory" });
+      const story = (await backstory.boundingBox())!;
+      // Two equal columns, side by side (#67).
+      expect(Math.abs(panel.width - story.width)).toBeLessThan(2);
+      expect(story.x).toBeGreaterThan(panel.x + panel.width);
+      // The paragraph keeps a readable measure (max-w-prose, 65ch).
+      const text = (await backstory.locator("p").boundingBox())!;
+      expect(text.width).toBeLessThanOrEqual(65 * 11 + 1);
+      // Every stat tile stays inside the panel; the three counts share one row.
+      const tiles = await page
+        .getByLabel("Character stats")
+        .locator(":scope > div")
+        .evaluateAll((elements) =>
+          elements.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top };
+          }),
+        );
+      for (const tile of tiles) {
+        expect(tile.left).toBeGreaterThanOrEqual(panel.x);
+        expect(tile.right).toBeLessThanOrEqual(panel.x + panel.width);
+      }
+      expect(new Set(tiles.slice(0, 3).map((tile) => Math.round(tile.top))).size).toBe(1);
+    });
+  }
+
+  test("about stacks the character sheet above Backstory on tablets", async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("/about");
+    const panel = (await page.getByTestId("identity-panel").boundingBox())!;
+    const story = (await page.getByRole("region", { name: "Backstory" }).boundingBox())!;
+    expect(story.y).toBeGreaterThan(panel.y + panel.height);
+  });
+
   for (const width of [375, 768, 1280]) {
     test(`about character sheet fits at ${width} px without horizontal scrolling`, async ({
       page,

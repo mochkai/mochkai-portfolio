@@ -34,7 +34,7 @@ const KEEP_IN_VIEW_MARGIN_PX = 16;
  * header, `main`'s top padding, the intro and the gap above the card (about 49 rem together), so
  * the whole panel, composer included, stays on the first screen without scrolling, even after
  * a long conversation (1920x1080: about 18.5 rem). Shorter screens keep the bound above; there
- * the page follows the composer as a reply grows instead (`keepInView`), so the composer and the
+ * the page follows the composer as a reply grows instead (`inPage`), so the composer and the
  * newest text stay in view.
  */
 const LOG_HEIGHT =
@@ -88,13 +88,21 @@ export interface ChatPanelProps {
    */
   headerAction?: ReactNode;
   /**
-   * For a panel in the page flow (Home, #67): when the visitor sends or retries while the
-   * composer is on screen, the page scrolls (instantly) just enough to keep the composer, and so
-   * the newest message right above it, in view as the reply grows. It stops following as soon
-   * as the page is scrolled by anything else (the visitor), and never scrolls for a send made
-   * while the composer was off screen. Defaults to false (a fixed host, such as the widget).
+   * For a panel in the page flow (Home, #67), rather than a fixed host such as the widget:
+   *
+   * - Scrolling hands on to the page: the conversation scrolls first while it can, and wheel or
+   *   touch scrolling past its top or bottom (or over a conversation too short to scroll) moves
+   *   the page, by native scroll chaining. A fixed host keeps `overscroll-contain`, so the page
+   *   behind it stays put.
+   * - When the visitor sends or retries while the composer is on screen, the page scrolls
+   *   (instantly) just enough to keep the composer, and so the newest message right above it,
+   *   in view as the reply grows. It stops following as soon as the page is scrolled by
+   *   anything else (the visitor), and never scrolls for a send made while the composer was off
+   *   screen.
+   *
+   * Defaults to false.
    */
-  keepInView?: boolean;
+  inPage?: boolean;
 }
 
 /**
@@ -127,7 +135,7 @@ export function ChatPanel({
   logClassName,
   compact = false,
   headerAction,
-  keepInView = false,
+  inPage = false,
 }: ChatPanelProps) {
   const conversation = useChatConversation();
   const { entries, pending } = conversation;
@@ -147,7 +155,7 @@ export function ChatPanel({
   const disclosureId = `${idPrefix}-disclosure`;
 
   /**
-   * While following (see `keepInView`), scrolls the page just enough to bring the composer back
+   * While following (see `inPage`), scrolls the page just enough to bring the composer back
    * above the bottom of the visible area. Stops following if the page was scrolled elsewhere.
    */
   const followComposer = useEffectEvent(() => {
@@ -202,12 +210,12 @@ export function ChatPanel({
   }
 
   /**
-   * With `keepInView`, starts following the composer when it is (at least partly) on screen, so
+   * With `inPage`, starts following the composer when it is (at least partly) on screen, so
    * the page keeps it in view as the reply grows; otherwise leaves the page alone.
    */
   function startFollowing() {
     const composer = composerRef.current;
-    if (!keepInView || !composer) return;
+    if (!inPage || !composer) return;
     const rect = composer.getBoundingClientRect();
     const area = visibleArea({
       viewportHeight: window.innerHeight,
@@ -279,7 +287,9 @@ export function ChatPanel({
         onScroll={onScroll}
         data-testid="chat-log"
         className={cx(
-          "min-w-0 overflow-y-auto overscroll-contain pr-1 focus-visible:-outline-offset-2",
+          "min-w-0 overflow-y-auto pr-1 focus-visible:-outline-offset-2",
+          // In the page, scrolling past either end moves the page; a fixed host keeps it.
+          !inPage && "overscroll-contain",
           compact ? "py-3" : "py-4",
           logClassName ?? LOG_HEIGHT,
         )}
