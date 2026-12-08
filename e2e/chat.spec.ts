@@ -318,6 +318,111 @@ test.describe("homepage chat panel", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
+  /** Moves the pointer to the middle of `locator` and turns the wheel by `deltaY` once. */
+  async function wheelOver(page: Page, locator: Locator, deltaY: number) {
+    const box = (await locator.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, deltaY);
+  }
+
+  /** The page's scroll position, once it has settled after a wheel turn. */
+  async function settledScrollY(page: Page) {
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const y = await page.evaluate(() => window.scrollY);
+        const settled = y === last;
+        last = y;
+        return settled;
+      })
+      .toBe(true);
+    return last;
+  }
+
+  test("the wheel over any part of the chat scrolls the page when the chat has nothing to scroll", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gotoHome(page);
+    const region = chat(page);
+    const parts = [
+      ["header", region.getByRole("heading", { name: "Ask mochk.ai" })],
+      ["short conversation", region.getByRole("log")],
+      ["message field", region.getByRole("textbox", { name: "Your question" })],
+    ] as const;
+    for (const [name, part] of parts) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await wheelOver(page, part, 300);
+      expect(await settledScrollY(page), `down over the ${name}`).toBeGreaterThan(100);
+      const down = await settledScrollY(page);
+      await wheelOver(page, part, -200);
+      expect(await settledScrollY(page), `up over the ${name}`).toBeLessThan(down);
+    }
+  });
+
+  test("the wheel scrolls the conversation first, then the page past either end", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gotoHome(page);
+    const region = chat(page);
+    const log = region.getByRole("log");
+    for (const question of ["What have you built?", "Where has he worked?", "And skills?"]) {
+      await askAndWait(page, question);
+    }
+    await log.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const logTop = () => log.evaluate((el) => el.scrollTop);
+    const atBottom = () =>
+      log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 2);
+    expect(await atBottom()).toBe(true);
+    const start = await settledScrollY(page);
+
+    // Up: the conversation scrolls, the page stays put.
+    await wheelOver(page, log, -150);
+    await expect
+      .poll(logTop)
+      .toBeLessThan(await log.evaluate((el) => el.scrollHeight - el.clientHeight - 50));
+    expect(await settledScrollY(page)).toBe(start);
+
+    // Up past its top: the page scrolls.
+    await log.evaluate((el) => (el.scrollTop = 0));
+    await wheelOver(page, log, -150);
+    expect(await settledScrollY(page)).toBeLessThan(start);
+
+    // Down: the conversation scrolls back first; past its bottom, the page scrolls.
+    const before = await settledScrollY(page);
+    await wheelOver(page, log, 150);
+    await expect.poll(logTop).toBeGreaterThan(0);
+    expect(await settledScrollY(page)).toBe(before);
+    await log.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await wheelOver(page, log, 150);
+    expect(await settledScrollY(page)).toBeGreaterThan(before);
+  });
+
+  test("with the pointer over the conversation, a streaming reply stays followed", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gotoHome(page);
+    const region = chat(page);
+    const log = region.getByRole("log");
+    await askAndWait(page, "What have you built?");
+    await askAndWait(page, "Where has he worked?");
+    await ask(page, "hello [mock:slow]");
+    const reply = lastLine(page);
+    await expect(reply).toContainText(MOCK_REPLY_START);
+    const box = (await log.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const textBefore = (await reply.textContent()) ?? "";
+    await expect
+      .poll(async () => ((await reply.textContent()) ?? "").length, { timeout: 5000 })
+      .toBeGreaterThan(textBefore.length + 10);
+    expect(await log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 2)).toBe(
+      true,
+    );
+    await expectInViewport(page, region.getByTestId("chat-composer"));
+  });
+
   test("the conversation stays put when the visitor scrolls up during a reply", async ({
     page,
   }) => {

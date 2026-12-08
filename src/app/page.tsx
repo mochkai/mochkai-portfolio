@@ -34,7 +34,7 @@ const LOGO_SRC = "/images/logo.svg";
  *    site's AI assistant, which only knows what is on the site. It is the first boxed thing on
  *    the page and glows more than any other panel; the whole panel, composer included, is on
  *    the first screen at 1920x1080. When the visitor sends from an on-screen composer, the page
- *    follows it as the reply grows (`keepInView`), so it and the newest text stay in view on
+ *    follows it as the reply grows (`inPage`), so it and the newest text stay in view on
  *    shorter screens too. Its conversation is in memory only and shared with other chat
  *    surfaces.
  * 3. "Achievements unlocked" (`profile.achievements`, key resume metrics): unboxed large values
@@ -127,7 +127,7 @@ export default async function HomePage() {
         data-testid="home-chat"
         className="mt-10 scroll-mt-4 p-4 shadow-glow-lg ring-1 ring-neon/40 sm:mt-12 sm:scroll-mt-20 sm:p-6"
       >
-        <ChatPanel idPrefix="home-chat" ownerName={profile.name} keepInView />
+        <ChatPanel idPrefix="home-chat" ownerName={profile.name} inPage />
       </Card>
 
       <AchievementList

@@ -58,6 +58,17 @@ async function waitForStill(page: Page) {
     .toBe(true);
 }
 
+/**
+ * Scrolls the map frame to the middle of the screen, so a click on a node never lands under the
+ * sticky header or below the fold and the open card is on screen, whatever the content above the
+ * map (#67 changed the About layout's height).
+ */
+async function showMap(page: Page) {
+  await page
+    .getByTestId("skill-map-frame")
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+}
+
 /** How many connectors are lit right now. */
 function litEdgeCount(page: Page) {
   return skills(page).locator('[data-testid="skill-edge"][data-lit="true"]').count();
@@ -475,6 +486,7 @@ test.describe("skill map", () => {
     }) => {
       await page.goto("/about");
       await waitForLiveView(page);
+      await showMap(page);
       await skillNode(page, "Next.js").hover();
       for (const name of ["Next.js", "React", "TypeScript", "JavaScript", "HTML & CSS"]) {
         await expect(skillNode(page, name)).toHaveAttribute("data-on-path", "true");
@@ -538,6 +550,7 @@ test.describe("skill map", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/about");
       await waitForLiveView(page);
+      await showMap(page);
       await skillNode(page, "Python").click();
       await expect(card(page)).toHaveAccessibleName("Python");
       const before = await viewState(page);
@@ -577,11 +590,8 @@ test.describe("skill map", () => {
       const open = async () => {
         await view.getByRole("button", { name: "Centre" }).click();
         await waitForStill(page);
-        // Centre the frame on screen, so Python (above the start node) is not under the sticky
-        // header wherever clicking Centre left the page scrolled.
-        await page
-          .getByTestId("skill-map-frame")
-          .evaluate((el) => el.scrollIntoView({ block: "center" }));
+        // Wherever clicking Centre left the page scrolled, Python is not under the header.
+        await showMap(page);
         await skillNode(page, "Python").click();
         await expectCardUnderNode(page, skillNode(page, "Python"));
         await waitForStill(page);
@@ -842,6 +852,7 @@ test.describe("skill map", () => {
     test("the open node's label hides while it is the emblem", async ({ page }) => {
       await page.goto("/about");
       await waitForLiveView(page);
+      await showMap(page);
       await skillNode(page, "Python").click();
       await expectCardUnderNode(page, skillNode(page, "Python"));
       // The card names it; its accessible name stays.

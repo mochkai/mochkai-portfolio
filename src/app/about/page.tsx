@@ -6,7 +6,6 @@ import { SkillTree } from "@/components/SkillTree";
 import { Card } from "@/components/ui/Card";
 import { StatGrid } from "@/components/ui/StatGrid";
 import { StatTile } from "@/components/ui/StatTile";
-import { cx } from "@/lib/cx";
 import { getRepository } from "@/lib/data";
 import { isSvgImage } from "@/lib/images";
 import { SKILLS_ANCHOR } from "@/lib/skill-preview";
@@ -18,16 +17,28 @@ export const metadata: Metadata = {
   description: "Background and skills.",
 };
 
+/** `sm`+ column spans in the 6-column stat grid, by how many count tiles share the row. */
+const COUNT_SPANS: Readonly<Record<number, string>> = {
+  1: "sm:col-span-6",
+  2: "sm:col-span-3",
+  3: "sm:col-span-2",
+};
+
+/** Two text tiles: side by side where the panel is wide, full width in the narrow lg column. */
+const TEXT_PAIR_SPAN = "col-span-full sm:col-span-3 lg:col-span-full xl:col-span-3";
+
 /** Shared style for the section headings in the main column. */
 const SECTION_HEADING = "mb-5 font-display text-2xl font-semibold tracking-tight";
 
 /**
- * The About page as a character sheet. Two columns from 1024 px, stacked below:
+ * The About page as a character sheet. Two equal columns from 1024 px (#67), stacked below:
  *
- * - Sidebar: the identity panel (portrait, name, title and the character stats from
- *   `getAboutStats`: Quests completed, Skills unlocked, Guilds joined, Class and Currently
- *   learning). The class appears once, as its large tile.
- * - Main column: the bio as "Backstory".
+ * - The identity panel (portrait, name, title and the character stats from `getAboutStats`:
+ *   Quests completed, Skills unlocked, Guilds joined, Class and Currently learning). The count
+ *   tiles share one row from 640 px; the two text tiles (Class, Currently learning) sit side by
+ *   side where the panel is wide (640 to 1023 px, and from 1280 px), full width otherwise. The
+ *   class appears once, as its large tile.
+ * - Beside it: the bio as "Backstory", at a readable line length.
  * - Full width below, the last section on the page (`id="skills"`, the anchor the Home Skills
  *   portal and the command palette link to): the RPG skill map (`profile.skillTree`, both
  *   layouts computed on the server by `buildSkillMap`), a frameless, pannable map of round skill
@@ -47,12 +58,18 @@ export default async function AboutPage() {
   ]);
   const stats = getAboutStats({ profile, projects, experience });
   const skillMap = buildSkillMap(profile.skillTree, projects);
+  // Count tiles share one row of the 6-column grid from `sm`; two text tiles share the next row
+  // where the panel is wide enough, otherwise each takes the full width.
+  const countSpan =
+    COUNT_SPANS[stats.filter((stat) => stat.kind === "count").length] ?? "sm:col-span-2";
+  const textSpan =
+    stats.filter((stat) => stat.kind === "text").length === 2 ? TEXT_PAIR_SPAN : "col-span-full";
 
   return (
     <>
       <PageHeader title="About" label="Character sheet" />
 
-      <div className="grid gap-10 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-10 lg:grid-cols-2 lg:items-start lg:gap-12">
         <div className="flex min-w-0 flex-col gap-6">
           <Card
             as="section"
@@ -67,12 +84,12 @@ export default async function AboutPage() {
                 width={96}
                 height={96}
                 unoptimized={isSvgImage(profile.avatar)}
-                className="size-20 shrink-0 rounded-lg border border-neon/40 bg-background object-cover shadow-glow-sm"
+                className="size-20 shrink-0 rounded-lg border border-neon/40 bg-background object-cover shadow-glow-sm sm:size-24"
               />
               <div className="min-w-0 flex-1">
                 <h2
                   id="identity-heading"
-                  className="font-display text-2xl leading-tight font-semibold tracking-tight break-words"
+                  className="font-display text-2xl leading-tight font-semibold tracking-tight break-words sm:text-3xl"
                 >
                   {profile.name}
                 </h2>
@@ -83,13 +100,13 @@ export default async function AboutPage() {
             </div>
             <StatGrid
               label="Character stats"
-              className="relative mt-6 max-sm:grid-cols-2 sm:grid-cols-3"
+              className="relative mt-6 max-sm:grid-cols-2 sm:grid-cols-6"
             >
               {stats.map((stat) => (
                 <StatTile
                   key={stat.id}
                   label={stat.label}
-                  className={cx(stat.kind === "text" && "col-span-full")}
+                  className={stat.kind === "text" ? textSpan : countSpan}
                   value={
                     stat.kind === "text" ? (
                       <span className="block text-xl leading-snug">{stat.value}</span>
