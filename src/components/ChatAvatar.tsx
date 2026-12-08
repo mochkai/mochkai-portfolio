@@ -3,9 +3,10 @@ import { cx } from "@/lib/cx";
 
 /**
  * mochk.ai's own avatar (`public/images/chat-avatar.svg`): derived from the main logo in black
- * and the site's blues only, so the assistant is never mistaken for the owner's logo.
+ * and the site's blues only, so the assistant is never mistaken for the owner's logo. Exported
+ * so the skill map's start node (`SkillMapLogo`) draws the same file: one source.
  */
-const AVATAR_SRC = "/images/chat-avatar.svg";
+export const CHAT_AVATAR_SRC = "/images/chat-avatar.svg";
 
 /** The avatar's rendered size in CSS px, by size name. */
 const AVATAR_PIXELS = { sm: 28, md: 36, lg: 56 } as const;
@@ -33,7 +34,7 @@ export function ChatAvatar({ size = "sm", className }: ChatAvatarProps) {
   const pixels = AVATAR_PIXELS[size];
   return (
     <Image
-      src={AVATAR_SRC}
+      src={CHAT_AVATAR_SRC}
       alt=""
       aria-hidden="true"
       data-testid="chat-avatar"

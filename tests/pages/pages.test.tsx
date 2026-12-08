@@ -5,6 +5,7 @@ import ExperiencePage from "@/app/experience/page";
 import HomePage from "@/app/page";
 import ProjectPage, { generateMetadata, generateStaticParams } from "@/app/projects/[slug]/page";
 import ProjectsPage from "@/app/projects/page";
+import { CHAT_AVATAR_SRC } from "@/components/ChatAvatar";
 import experienceData from "@/data/experience.json";
 import profileData from "@/data/profile.json";
 import projectsData from "@/data/projects.json";
@@ -216,6 +217,10 @@ describe("HomePage", () => {
       profileData.skillTree.length,
     );
     expect(within(portal).getAllByTestId("skill-preview-start")).toHaveLength(1);
+    // The centre mirrors the map: the chat avatar's file, with no rim of its own.
+    const centre = within(portal).getByTestId("skill-preview-start");
+    expect(centre.querySelector("image")).toHaveAttribute("href", CHAT_AVATAR_SRC);
+    expect(centre.querySelector("[stroke-width], .stroke-glow")).toBeNull();
     // Only one link per portal, and no ids inside the picture (Home stays mounted after
     // navigation, so ids there could clash).
     expect(within(portal).getAllByRole("link")).toHaveLength(1);
