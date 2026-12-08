@@ -86,6 +86,9 @@ test("viewer shows no console errors and description paragraphs exist", async ({
   page.on("pageerror", (e) => errors.push(String(e)));
   await open(page);
   await page.keyboard.press("Escape");
+  await expect(viewer(page)).toHaveCount(0);
+  // Wait for the queued `close` event too (it releases the lock), so errors from closing count.
+  await expect.poll(() => pageOverflow(page)).toEqual(["", ""]);
   expect(errors).toEqual([]);
 });
 

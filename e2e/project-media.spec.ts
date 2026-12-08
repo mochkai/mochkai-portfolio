@@ -168,9 +168,11 @@ test.describe("project media", () => {
 
     await page.keyboard.press("Escape");
     await expect(viewer(page)).toHaveCount(0);
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe(
-      "hidden",
-    );
+    // The native dialog closes at once, but its `close` event (which closes the viewer and
+    // releases the lock) is queued as a task by the HTML spec, so it lands a moment later.
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overflow))
+      .not.toBe("hidden");
     await page.mouse.wheel(0, 400);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollY);
   });
