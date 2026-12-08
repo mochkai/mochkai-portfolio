@@ -62,7 +62,8 @@ export interface SkillMapNodeProps {
 /** Disc classes per kind and state. One stroke and one fill per state, so no two compete. */
 function discClasses(kind: SkillMapNodeKind, onPath: boolean, selected: boolean): string {
   if (selected) return "fill-accent-soft stroke-foreground";
-  if (kind === "start") return "fill-accent-soft stroke-glow";
+  // The start emblem (the chat avatar) brings its own ring: no second rim around it.
+  if (kind === "start") return "fill-black stroke-none";
   if (kind === "hub" || onPath) return "fill-accent-soft stroke-neon";
   return "fill-surface stroke-neon/40 group-hover:stroke-neon/80";
 }
@@ -74,9 +75,9 @@ const DISC_STROKE: Record<SkillMapNodeKind, number> = { start: 2.2, hub: 1.8, sk
 const ICON_SIZE: Record<Exclude<SkillMapNodeKind, "start">, number> = { hub: 30, skill: 22 };
 
 /**
- * One node on the skill map: the start node (the owner's logo, the largest), a branch hub (a
- * hexagonal crest in a double rune ring, about 1.5x a skill's disc) or a round skill (icon
- * plus a rank ring), as an SVG `<g role="button">` placed from the server-computed
+ * One node on the skill map: the start node (the largest, drawn with the chat avatar's emblem
+ * and no rim of its own, since the emblem has its ring), a branch hub (a hexagonal crest in a
+ * double rune ring, about 1.5x a skill's disc) or a round skill (icon plus a rank ring), as an SVG `<g role="button">` placed from the server-computed
  * layout. Its visible name is drawn by the label layer on top of every node, so a neighbour's
  * disc never covers it; a transparent target under the label keeps the name clickable.
  *

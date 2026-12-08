@@ -515,6 +515,40 @@ test.describe("skill map", () => {
     });
   }
 
+  test("the start node shows the chat avatar with no second rim, in both layouts", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const avatar = page.waitForResponse((r) => r.url().endsWith("/images/chat-avatar.svg"));
+    await page.goto("/about");
+    expect((await avatar).ok()).toBe(true);
+    await waitForLiveView(page);
+    const start = skills(page).getByRole("button", { name: /^Start,/ });
+    for (const layout of ["constellation", "tree"] as const) {
+      if (layout === "tree") {
+        // From the keyboard, so the focus below still counts as keyboard focus.
+        await page.getByTestId("skill-map-layout-toggle").focus();
+        await page.keyboard.press("Enter");
+        await expect(map(page)).toHaveAttribute("data-layout", "tree");
+      }
+      const disc = start.getByTestId("node-disc");
+      const image = start.locator('[data-testid="skill-map-logo"] image');
+      await expect(image).toHaveAttribute("href", "/images/chat-avatar.svg");
+      // The avatar's own ring is the only rim: the disc under it draws none.
+      await expect(disc).toHaveCSS("stroke", "none");
+      // Same size as the disc, so the node keeps its size; the START label stays.
+      const discBox = (await disc.boundingBox())!;
+      const imageBox = (await image.boundingBox())!;
+      expect(Math.abs(imageBox.width - discBox.width), layout).toBeLessThan(1);
+      expect(Math.abs(imageBox.x - discBox.x), layout).toBeLessThan(1);
+      await expect(page.getByTestId("start-name")).toBeVisible();
+      // Keyboard focus still shows the focus ring around it.
+      await start.focus();
+      await expect(start.getByTestId("node-focus-ring")).toHaveCSS("opacity", "1");
+      await start.blur();
+    }
+  });
+
   test("opening a card that is already on screen does not scroll the page", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/about");

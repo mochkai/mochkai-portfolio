@@ -8,6 +8,7 @@ import { LAYOUT_STORAGE_KEY, layoutStore } from "@/lib/skill-map-layout";
 import { START_ID, buildSkillMap, haloRadius, type SkillTreeBranchInput } from "@/lib/skill-tree";
 import { isEscapeClaimed } from "@/lib/toast-focus";
 import { makeProject } from "../../tests/fixtures";
+import { CHAT_AVATAR_SRC } from "./ChatAvatar";
 import { SkillTree } from "./SkillTree";
 
 const tree: SkillTreeBranchInput[] = [
@@ -116,7 +117,13 @@ describe("SkillTree", () => {
       // Two spokes, one link per skill on a hub (3) and one per requires (2).
       expect(container.querySelectorAll('[data-testid="skill-edge"]')).toHaveLength(7);
       expect(container.querySelectorAll('[data-testid="skill-name"]')).toHaveLength(5);
-      expect(container.querySelector('[data-testid="skill-map-logo"]')).not.toBeNull();
+      // The centre shows the chat avatar's file (one source with ChatAvatar), with no rim of
+      // its own around the avatar's ring.
+      const start = container.querySelector('[data-testid="skill-start"]')!;
+      const emblem = start.querySelector('[data-testid="skill-map-logo"]');
+      expect(emblem).toHaveAttribute("aria-hidden", "true");
+      expect(emblem?.querySelector("image")).toHaveAttribute("href", CHAT_AVATAR_SRC);
+      expect(start.querySelector('[data-testid="node-disc"]')).toHaveClass("stroke-none");
       // The layout button offers the World tree; no card, so no emblem layer.
       expect(
         container.querySelector('button[aria-label="Switch to world tree layout"]'),

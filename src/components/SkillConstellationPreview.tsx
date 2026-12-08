@@ -61,7 +61,8 @@ export function SkillConstellationPreview({ preview, className }: SkillConstella
           return (
             <g key={node.id} transform={transform} data-testid="skill-preview-start">
               <circle r={radius.start * 1.7} className="fill-neon/10" />
-              <circle r={radius.start} strokeWidth={2.2} className="fill-accent-soft stroke-glow" />
+              {/* The emblem (the chat avatar) has its own ring: no rim here. */}
+              <circle r={radius.start} className="fill-black" />
               <SkillMapLogo
                 x={-radius.start}
                 y={-radius.start}
