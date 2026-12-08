@@ -81,7 +81,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <SiteHeader name={profile.name} />
         <main
           id="main"
-          className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:scroll-mt-16 sm:px-6 sm:py-16"
+          className="mx-auto w-full max-w-7xl flex-1 px-4 py-12 sm:scroll-mt-16 sm:px-6 sm:py-16"
         >
           {children}
         </main>

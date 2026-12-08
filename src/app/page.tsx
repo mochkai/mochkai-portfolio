@@ -27,17 +27,21 @@ const LOGO_SRC = "/images/logo.svg";
 /**
  * Home page as a game title screen that links every section of the site:
  *
- * 1. The hero: the logo powers on, a `Player 1` HUD label, the owner's name, title and bio, a
- *    glowing "Press Start" CTA to the projects and secondary CTAs, then "Achievements unlocked"
- *    (`profile.achievements`, key resume metrics).
+ * 1. The intro, floating on the page with no panel: the logo powers on (with a faint rune halo
+ *    from `lg`), a `Player 1` HUD label, the owner's name, the title (shown once, under the
+ *    name) and bio, a glowing "Press Start" CTA to the projects and secondary CTAs.
  * 2. "Ask mochk.ai": the inline AI chat panel ({@link ChatPanel}), a left/right chat with the
- *    site's AI assistant, which only knows what is on the site. Its conversation is in memory
- *    only and shared with other chat surfaces.
- * 3. The "world map": one portal per section. Skills shows a live miniature of the real About
+ *    site's AI assistant, which only knows what is on the site. It is the first boxed thing on
+ *    the page and glows more than any other panel; the whole panel, composer included, is on
+ *    the first screen at 1920x1080. Its conversation is in memory only and shared with other
+ *    chat surfaces.
+ * 3. "Achievements unlocked" (`profile.achievements`, key resume metrics): unboxed large values
+ *    with short captions.
+ * 4. The "world map": one portal per section. Skills shows a live miniature of the real About
  *    skill map (same data and Constellation layout, decorative) and links to `/about#skills`;
  *    Experience is a quest-log teaser of the newest roles (role and employer only, no dates);
  *    Featured projects are the completed-quest cards with a link to the quest board.
- * 4. The compact "Join the party" contact band, linking to `/contact`.
+ * 5. The compact, unboxed "Join the party" contact band, linking to `/contact`.
  *
  * Projects and experience are redacted (`toPublicProjects`, `toPublicExperience`), so no dates
  * reach the page. A hidden rune shard sits beside the featured heading. Every animation is CSS
@@ -58,16 +62,14 @@ export default async function HomePage() {
 
   return (
     <>
-      <Card
-        as="section"
-        aria-labelledby="intro-heading"
-        className="overflow-hidden bg-radial-[at_15%_0%] from-accent-soft to-surface to-60% px-5 py-8 sm:px-10 sm:py-12"
-      >
-        {/* Taller than the card by more than the parallax range, so no edge ever shows. */}
-        <ParallaxLayer className="absolute -inset-y-6 right-0 w-full sm:w-2/3">
+      {/* The intro floats on the page (no panel): the chat below is the first boxed thing. */}
+      <section aria-labelledby="intro-heading" data-testid="home-intro" className="relative">
+        {/* A faint rune halo around the logo only (lg+), faded at its edges; no text sits on
+            it. Taller than the logo by more than the parallax range, so it never ends hard. */}
+        <ParallaxLayer className="pointer-events-none absolute -inset-y-6 right-0 hidden w-80 mask-radial-from-35% mask-radial-to-70% lg:block">
           <RuneCircuit opacity={HERO_CIRCUIT_OPACITY} className="size-full text-neon" />
         </ParallaxLayer>
-        <div className="relative grid gap-8 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-10">
+        <div className="relative grid gap-6 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-10">
           <Image
             src={LOGO_SRC}
             alt=""
@@ -77,11 +79,11 @@ export default async function HomePage() {
             loading="eager"
             fetchPriority="high"
             data-testid="hero-logo"
-            className="size-20 drop-shadow-glow motion-safe:animate-boot sm:order-last sm:size-40 lg:size-56"
+            className="size-20 drop-shadow-glow motion-safe:animate-boot sm:order-last sm:size-40 lg:mr-10 lg:size-56"
           />
           <div className="min-w-0">
             <Label as="p" rune>
-              Player 1 · {profile.title}
+              Player 1
             </Label>
             <h1
               id="intro-heading"
@@ -113,23 +115,24 @@ export default async function HomePage() {
             </div>
           </div>
         </div>
+      </section>
 
-        <AchievementList
-          achievements={profile.achievements ?? []}
-          headingId="home-achievements-heading"
-          className="mt-10"
-        />
-      </Card>
-
-      {/* mochk.ai: the owner's AI assistant, chatting about this site; composer always in view. */}
+      {/* mochk.ai: the owner's AI assistant, chatting about this site; composer always in view.
+          The first panel on the page, with a stronger glow than any other card. */}
       <Card
         as="section"
         aria-labelledby="home-chat-heading"
         data-testid="home-chat"
-        className="mt-10 scroll-mt-4 p-4 sm:scroll-mt-20 sm:p-6"
+        className="mt-10 scroll-mt-4 p-4 shadow-glow-lg ring-1 ring-neon/40 sm:mt-12 sm:scroll-mt-20 sm:p-6"
       >
         <ChatPanel idPrefix="home-chat" ownerName={profile.name} />
       </Card>
+
+      <AchievementList
+        achievements={profile.achievements ?? []}
+        headingId="home-achievements-heading"
+        className="mt-16"
+      />
 
       {/* The world map: one portal per section of the site. */}
       <div className="mt-20 mb-6 flex items-center gap-4">

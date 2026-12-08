@@ -13,8 +13,9 @@ export const metadata: Metadata = {
 
 /**
  * The Contact page, "Join the party" (#32). A message form in a slate panel, and beside it
- * (below it on phones and tablets) the social links from {@link JoinTheParty}. The form is the
- * only direct contact route: no email address is published (#37).
+ * (below it on phones and tablets) the social links from {@link JoinTheParty}, floating on the
+ * page with no panel (#67). The form is the only direct contact route: no email address is
+ * published (#37).
  *
  * The page is fully static (no request-time parts), so the form also works without
  * JavaScript: in Next 16.4 a no-JavaScript action post to a partially prerendered page answers
@@ -51,7 +52,8 @@ export default async function ContactPage() {
           </div>
         </Card>
 
-        <JoinTheParty socials={profile.socials} />
+        {/* Unboxed (#67); from lg its label lines up with the form panel's heading. */}
+        <JoinTheParty socials={profile.socials} className="lg:pt-8" />
       </div>
     </>
   );

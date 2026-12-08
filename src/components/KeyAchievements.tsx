@@ -1,5 +1,4 @@
 import { QuestLink } from "@/components/QuestLink";
-import { Card } from "@/components/ui/Card";
 import { Label } from "@/components/ui/Label";
 import type { Achievement } from "@/lib/schemas";
 
@@ -14,8 +13,8 @@ export interface KeyAchievementsProps {
 }
 
 /**
- * The Experience page's "Key achievements", like the resume's: one panel between the page intro
- * and the quest log listing `profile.achievements` (the same metrics as Home's tiles) as
+ * The Experience page's "Key achievements", like the resume's: a section between the page intro
+ * and the quest log, floating on the page with no panel (#67), listing `profile.achievements` (the same metrics as Home's tiles) as
  * unlocked achievements. Each row has an unlocked rune badge, the glowing value beside what it
  * measured and, when its `experienceId` names a published role, an "Earned at <company>" link
  * that opens and scrolls to that role ({@link QuestLink}). One column on phones, two from `sm`.
@@ -23,24 +22,13 @@ export interface KeyAchievementsProps {
  */
 export function KeyAchievements({ achievements, companies, headingId }: KeyAchievementsProps) {
   if (achievements.length === 0) return null;
-  // The panel glows on hover and focus only when it holds a link (docs/DESIGN.md "Base primitives").
-  const linked = achievements.some(
-    (achievement) =>
-      achievement.experienceId !== undefined && companies.has(achievement.experienceId),
-  );
 
   return (
-    <Card
-      as="section"
-      interactive={linked}
-      aria-labelledby={headingId}
-      data-testid="key-achievements"
-      className="mb-10 px-5 py-6 sm:px-6"
-    >
-      <Label as="h2" id={headingId} rune className="relative">
+    <section aria-labelledby={headingId} data-testid="key-achievements" className="mb-12">
+      <Label as="h2" id={headingId} rune>
         Key achievements
       </Label>
-      <ul className="relative mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+      <ul className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
         {achievements.map((achievement, index) => {
           const company =
             achievement.experienceId === undefined
@@ -70,7 +58,7 @@ export function KeyAchievements({ achievements, companies, headingId }: KeyAchie
                 </svg>
               </span>
               <div className="min-w-0">
-                <p className="leading-snug">
+                <p className="max-w-prose leading-snug">
                   <span className="mr-2 font-display text-xl font-bold text-glow tabular-nums text-shadow-glow-sm">
                     {achievement.value}
                   </span>
@@ -102,6 +90,6 @@ export function KeyAchievements({ achievements, companies, headingId }: KeyAchie
           );
         })}
       </ul>
-    </Card>
+    </section>
   );
 }

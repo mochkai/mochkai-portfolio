@@ -345,6 +345,7 @@ test.describe("floating chat widget", () => {
   for (const { width, height } of [
     { width: 768, height: 1024 },
     { width: 1280, height: 800 },
+    { width: 1440, height: 900 },
   ]) {
     test(`at ${width} px the docked widget clears the header, footer and toasts`, async ({
       page,
@@ -379,6 +380,17 @@ test.describe("floating chat widget", () => {
       const footer = page.getByRole("contentinfo");
       for (const item of await footer.locator("p, a").all()) {
         await expectClearOf(page, item, `footer "${await item.textContent()}"`);
+      }
+      // With the skill map's bottom toolbar at the bottom of the screen, the bubble is clear of
+      // its buttons (the 80 rem page reaches the bubble's column below 88 rem, #67).
+      const mapView = page.getByRole("group", { name: "Map view" });
+      await mapView.evaluate((el) => el.scrollIntoView({ block: "end" }));
+      for (const button of await mapView.getByRole("button").all()) {
+        await expectClearOf(
+          page,
+          button,
+          `map button "${await button.getAttribute("aria-label")}"`,
+        );
       }
 
       // The achievement toast (bottom corner): the bubble and panel stack above it.

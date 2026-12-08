@@ -48,7 +48,9 @@ test.describe("pages", () => {
     await page.goto("/");
     const hero = page.getByRole("region", { name: await page.locator("h1").innerText() });
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(hero.getByText(/^Player 1 · /)).toBeVisible();
+    // "Player 1" alone: the title shows once, under the name (#67).
+    await expect(hero.getByText("Player 1", { exact: true })).toBeVisible();
+    await expect(hero.getByText(/^Player 1 · /)).toHaveCount(0);
     await expect(hero.getByTestId("hero-logo")).toBeVisible();
     await expect(hero.getByRole("link", { name: "Press Start: view projects" })).toHaveAttribute(
       "href",
@@ -62,7 +64,7 @@ test.describe("pages", () => {
     // The resume's key achievements replace the old scoreboard.
     await expect(page.getByLabel("Player stats")).toHaveCount(0);
     await expect(
-      hero.getByRole("region", { name: "Achievements unlocked" }).getByTestId("achievement"),
+      page.getByRole("region", { name: "Achievements unlocked" }).getByTestId("achievement"),
     ).toHaveCount(4);
     // No age signals or dates anywhere on the page (docs/DESIGN.md "Content and privacy").
     const text = await page.locator("main").innerText();

@@ -41,7 +41,7 @@ export function SiteHeader({ name }: SiteHeaderProps) {
     >
       <nav
         aria-label="Main"
-        className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 pt-4 pb-2 sm:flex-nowrap sm:px-6 sm:py-3"
+        className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 pt-4 pb-2 sm:flex-nowrap sm:px-6 sm:py-3"
       >
         <div className="flex min-w-0 items-center gap-3 max-sm:-order-1 max-sm:flex-1 sm:mr-auto">
           <Link

@@ -125,7 +125,10 @@ describe("HomePage", () => {
     const hero = screen.getByRole("region", { name: profileData.name });
     expect(within(hero).getByTestId("hero-logo")).toHaveAttribute("alt", "");
     expect(within(hero).getByTestId("hero-logo")).toHaveAttribute("fetchpriority", "high");
-    expect(within(hero).getByText(`Player 1 · ${profileData.title}`)).toHaveClass("font-mono");
+    expect(within(hero).getByText("Player 1")).toHaveClass("font-mono");
+    // The title appears once, under the name (#67).
+    expect(within(hero).getAllByText(profileData.title, { exact: false })).toHaveLength(1);
+    expect(within(hero).getByText(profileData.title).tagName).toBe("P");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(within(hero).getByText(profileData.bio)).toBeInTheDocument();
     expect(within(hero).getByRole("link", { name: "Press Start: view projects" })).toHaveAttribute(
@@ -147,9 +150,34 @@ describe("HomePage", () => {
     expect(items.map((item) => item.textContent)).toEqual(
       profileData.achievements.map((a) => `${a.value}${a.label}`),
     );
-    // Inside the hero, after the CTAs.
+    // After the chat, outside the intro (#67), and not boxed: no tile borders or fills.
     const hero = screen.getByRole("region", { name: profileData.name });
-    expect(hero).toContainElement(block);
+    expect(hero).not.toContainElement(block);
+    const chat = screen.getByRole("region", { name: "Ask mochk.ai" });
+    expect(chat.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const item of items) {
+      expect(item.className).not.toMatch(/(^|\s)(rounded-|bg-)/);
+    }
+  });
+
+  it("orders Home as intro, chat, achievements, world map; the intro is not a panel", async () => {
+    render(await HomePage());
+    const intro = screen.getByRole("region", { name: profileData.name });
+    const chat = screen.getByRole("region", { name: "Ask mochk.ai" });
+    const achievements = screen.getByRole("region", { name: "Achievements unlocked" });
+    const skills = screen.getByRole("region", { name: "Skills" });
+    const order = [intro, chat, achievements, skills];
+    for (let index = 1; index < order.length; index++) {
+      expect(
+        order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    // The intro floats on the page; the chat is the first panel and glows more than the rest.
+    expect(intro.className).not.toMatch(/(^|\s)(border|rounded-|bg-surface)/);
+    expect(chat).toHaveClass("shadow-glow-lg", "ring-neon/40");
+    expect(screen.getByRole("region", { name: "Join the party" }).className).not.toMatch(
+      /(^|\s)(border|rounded-|bg-surface)/,
+    );
   });
 
   it("links every section from the world map, in order", async () => {
@@ -496,9 +524,9 @@ describe("AboutPage", () => {
       "alt",
       `Portrait of ${profileData.name}`,
     );
-    expect(within(identity).getByText(`Class · ${profileData.characterClass}`)).toHaveClass(
-      "font-mono",
-    );
+    // The class appears once: the large tile, no small label line (#67).
+    expect(within(identity).queryByText(/^Class ·/)).toBeNull();
+    expect(within(identity).getAllByText(profileData.characterClass)).toHaveLength(1);
     // No location or other personal contact details (#37).
     expect(within(identity).queryByText(/^Region ·/)).toBeNull();
     const backstory = screen.getByRole("region", { name: "Backstory" });

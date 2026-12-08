@@ -40,8 +40,9 @@ export interface ChatLineProps {
  * mochk.ai's replies sit on the left as open text (no box): the assistant's logo avatar, a small
  * mono "mochk.ai" name and the reply, then a {@link ChatRelated} strip when the reply has related
  * pages (full width on phones, aligned with the reply text from `sm` up). The visitor's
- * messages sit on the right, at most 75 % wide (85 % on phones), in a softly filled navy panel
- * with a thin neon edge and one notched corner, under a small "you" label.
+ * messages sit on the right, at most 75 % wide (85 % on phones) and never wider than 44 rem, so
+ * lines keep their length in a wide panel, in a softly filled navy panel with a thin neon edge
+ * and one notched corner, under a small "you" label.
  *
  * While a reply streams it ends with a block cursor, or shows three dots and a visually hidden
  * "mochk.ai is replying" before the first words arrive. A stopped reply keeps what arrived and
@@ -81,7 +82,7 @@ export function ChatLine({
         data-testid="chat-line"
         data-role={role}
         data-status={status}
-        className="flex max-w-[85%] min-w-0 flex-col items-end gap-1 self-end sm:max-w-[75%]"
+        className="flex max-w-[85%] min-w-0 flex-col items-end gap-1 self-end sm:max-w-[min(75%,44rem)]"
       >
         {name}
         <p

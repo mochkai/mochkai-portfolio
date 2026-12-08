@@ -1,5 +1,4 @@
 import { ButtonLink } from "@/components/ui/ButtonLink";
-import { Card } from "@/components/ui/Card";
 import { Label } from "@/components/ui/Label";
 import { cx } from "@/lib/cx";
 import type { SocialLink } from "@/lib/schemas";
@@ -31,9 +30,11 @@ export interface JoinThePartyProps {
 }
 
 /**
- * The direct ways to get in touch, in a glowing panel with a `Player 2 wanted` HUD label:
+ * The direct ways to get in touch, floating on the page (no panel, #67) under a `Player 2 wanted`
+ * HUD label:
  *
- * - `band` (Home): "Join the party", one line of copy, a primary "Send a message" CTA to
+ * - `band` (Home): a fading rune line above it sets it apart from the quest board, then "Join the
+ *   party", one line of copy, a primary "Send a message" CTA to
  *   `/contact` (its glow pulses while hovered or keyboard focused, under `motion-safe:` only)
  *   and the socials as secondary buttons (external, new tab).
  * - `page` (`/contact`): "Find me elsewhere" with the socials, all secondary because the
@@ -54,17 +55,18 @@ export function JoinTheParty({ socials, variant = "page", className }: JoinThePa
   const headingId = `${id}-heading`;
 
   return (
-    <Card
-      as="section"
+    <section
       id={id}
       aria-labelledby={headingId}
       data-testid="join-the-party"
-      className={cx(
-        "bg-radial-[at_85%_100%] from-accent-soft to-surface to-65%",
-        band ? "px-5 py-7 sm:px-8" : "px-5 py-7 sm:px-7",
-        className,
-      )}
+      className={cx("relative", className)}
     >
+      {band && (
+        <span
+          aria-hidden="true"
+          className="mb-10 block h-px bg-linear-to-r from-neon/45 via-line to-transparent shadow-glow-sm"
+        />
+      )}
       <div
         className={cx(
           "relative grid gap-6",
@@ -124,6 +126,6 @@ export function JoinTheParty({ socials, variant = "page", className }: JoinThePa
           </ul>
         </div>
       </div>
-    </Card>
+    </section>
   );
 }

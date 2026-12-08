@@ -17,8 +17,17 @@ const STICK_TO_BOTTOM_PX = 48;
  * Default bound on the conversation's height: whatever the viewport leaves after the header,
  * the composer and the host's padding, between 12 and 30 rem. Only the conversation scrolls, so
  * the composer always sits right under the newest message, in view with the panel.
+ *
+ * On Home's first screen (#67): from `lg`, on screens at least 61 rem tall (where the whole panel
+ * fits under the intro with a 12 rem conversation), the bound also leaves room for the site
+ * header, `main`'s top padding, the intro and the gap above the card (about 49 rem together), so
+ * the whole panel, composer included, stays on the first screen without scrolling, even after
+ * a long conversation (1920x1080: about 18.5 rem). Shorter desktop screens keep the bound above
+ * and the visitor scrolls the panel into view.
  */
-const LOG_HEIGHT = "max-h-[clamp(12rem,calc(100svh-21rem),30rem)]";
+const LOG_HEIGHT =
+  "max-h-[clamp(12rem,calc(100svh-21rem),30rem)] " +
+  "lg:[@media(min-height:61rem)]:max-h-[clamp(12rem,calc(100svh-49rem),30rem)]";
 
 /**
  * With the default bound, the whole panel is also kept within what the viewport leaves after

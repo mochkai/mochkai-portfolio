@@ -201,6 +201,46 @@ test.describe("homepage chat panel", () => {
     });
   }
 
+  test("the whole panel is on the first screen at 1920x1080, before and after a conversation", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await gotoHome(page);
+    const region = chat(page);
+    // The first thing in a panel: the intro above it floats on the page (#67).
+    await expect(page.getByTestId("home-intro")).toBeInViewport({ ratio: 1 });
+    await expectInViewport(page, region);
+    await expectInViewport(page, region.getByTestId("chat-composer"));
+
+    for (const question of ["What have you built?", "Where has he worked?", "And skills?"]) {
+      await askAndWait(page, question);
+    }
+    // Still without scrolling: the conversation scrolls inside the panel instead.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expectInViewport(page, region);
+    await expectInViewport(page, region.getByTestId("chat-composer"));
+    const log = region.getByRole("log");
+    expect(await log.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    // Lines keep their length in the wide panel: the visitor's message stays within 44 rem.
+    await ask(page, "x ".repeat(400).trim());
+    const visitor = region.locator('[data-testid="chat-line"][data-role="user"]').last();
+    expect((await visitor.boundingBox())!.width).toBeLessThanOrEqual(44 * 16 + 1);
+  });
+
+  test("on a 1440x900 desktop the panel starts on the first screen and scrolls into view whole", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gotoHome(page);
+    const region = chat(page);
+    await expectInViewport(page, region.getByTestId("chat-composer"));
+    for (const question of ["What have you built?", "Where has he worked?"]) {
+      await askAndWait(page, question);
+    }
+    await region.scrollIntoViewIfNeeded();
+    await expectInViewport(page, region.getByTestId("chat-composer"));
+  });
+
   test("the conversation stays put when the visitor scrolls up during a reply", async ({
     page,
   }) => {

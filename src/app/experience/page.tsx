@@ -28,9 +28,10 @@ const EARLIER_HEADING_ID = "earlier-experience-heading";
  *   waits after the rail.
  * - Technology tags that match a skill on the About skill map link to it, opened on that skill.
  * - The Class progression (`nav`, sticky) lists every role title as a level-up and jumps to and
- *   opens the role. From `lg` it shares the content width as a right-hand column; from `2xl`
- *   (1536 px, where the page margin fits its 13 rem plus a 2 rem gap) it moves out into the
- *   right margin, so the log keeps the full content width. Hidden below `lg`.
+ *   opens the role. From `lg` it shares the content width as a right-hand column; from `3xl`
+ *   (1760 px, the first width where the margin beside the 80 rem page fits its 13 rem plus a
+ *   2 rem gap, with room to spare for a classic scrollbar) it moves out into the right margin,
+ *   so the log keeps the full content width. Hidden below `lg`.
  *
  * Only redacted entries ({@link toPublicExperience}) are rendered, so dates of roles without
  * `showDates` never reach the HTML or the RSC payload.
@@ -64,13 +65,13 @@ export default async function ExperiencePage() {
             companies={companies}
             headingId="key-achievements-heading"
           />
-          {/* From 2xl the sidebar's track is 0 px wide and the sidebar overflows it into the
+          {/* From 3xl the sidebar's track is 0 px wide and the sidebar overflows it into the
               page margin, so the log takes the whole content width. */}
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_13rem] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_0px] 2xl:gap-0">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_13rem] lg:items-start 3xl:grid-cols-[minmax(0,1fr)_0px] 3xl:gap-0">
             {/* First in the DOM, so keyboard users meet the jump list before the long log. */}
             <ClassProgression
               steps={steps}
-              className="hidden lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:block 2xl:ml-8 2xl:w-52"
+              className="hidden lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:block 3xl:ml-8 3xl:w-52"
             />
             <div className="min-w-0 lg:col-start-1 lg:row-start-1">
               {/* The rune line is the wrapper's decorative ::before: one glowing rail behind
