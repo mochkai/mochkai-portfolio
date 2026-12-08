@@ -351,8 +351,9 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
       </div>
       <div data-map-toolbar className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
         {/* Where the content's right edge reaches the floating chat bubble's column (below
-            88 rem, #67), the buttons step left of it, so the bubble never covers Centre. */}
-        <div className="mx-auto flex max-w-7xl justify-end px-4 pb-3 sm:px-6 max-[88rem]:[body:has([data-chat-dock]:not([hidden]))_&]:pr-24">
+            88 rem, `beside-chat-bubble`, #67), the buttons step left of it, so the bubble never
+            covers Centre. */}
+        <div className="mx-auto flex max-w-7xl justify-end px-4 pb-3 sm:px-6 beside-chat-bubble:pr-24">
           <div
             ref={viewGroupRef}
             role="group"

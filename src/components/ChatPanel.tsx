@@ -1,17 +1,28 @@
 "use client";
 
-import { type ReactNode, type UIEvent, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type UIEvent,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { ChatAvatar } from "@/components/ChatAvatar";
 import { ChatComposer } from "@/components/ChatComposer";
 import { ChatLine } from "@/components/ChatLine";
 import { Label } from "@/components/ui/Label";
 import { CHAT_ASSISTANT_NAME } from "@/lib/chat/assistant";
 import { chatStore, retryableReplyId } from "@/lib/chat/conversation";
+import { visibleArea } from "@/lib/chat/dock-layout";
 import { cx } from "@/lib/cx";
 import { useChatConversation } from "@/lib/hooks/use-chat-conversation";
 
 /** How close to the bottom (px) still counts as "reading the newest message". */
 const STICK_TO_BOTTOM_PX = 48;
+
+/** Room (px) kept between the composer and the bottom of the screen when the page follows it. */
+const KEEP_IN_VIEW_MARGIN_PX = 16;
 
 /**
  * Default bound on the conversation's height: whatever the viewport leaves after the header,
@@ -22,8 +33,9 @@ const STICK_TO_BOTTOM_PX = 48;
  * fits under the intro with a 12 rem conversation), the bound also leaves room for the site
  * header, `main`'s top padding, the intro and the gap above the card (about 49 rem together), so
  * the whole panel, composer included, stays on the first screen without scrolling, even after
- * a long conversation (1920x1080: about 18.5 rem). Shorter desktop screens keep the bound above
- * and the visitor scrolls the panel into view.
+ * a long conversation (1920x1080: about 18.5 rem). Shorter screens keep the bound above; there
+ * the page follows the composer as a reply grows instead (`keepInView`), so the composer and the
+ * newest text stay in view.
  */
 const LOG_HEIGHT =
   "max-h-[clamp(12rem,calc(100svh-21rem),30rem)] " +
@@ -75,6 +87,14 @@ export interface ChatPanelProps {
    * button when the chat is a full sheet.
    */
   headerAction?: ReactNode;
+  /**
+   * For a panel in the page flow (Home, #67): when the visitor sends or retries while the
+   * composer is on screen, the page scrolls (instantly) just enough to keep the composer, and so
+   * the newest message right above it, in view as the reply grows. It stops following as soon
+   * as the page is scrolled by anything else (the visitor), and never scrolls for a send made
+   * while the composer was off screen. Defaults to false (a fixed host, such as the widget).
+   */
+  keepInView?: boolean;
 }
 
 /**
@@ -107,12 +127,18 @@ export function ChatPanel({
   logClassName,
   compact = false,
   headerAction,
+  keepInView = false,
 }: ChatPanelProps) {
   const conversation = useChatConversation();
   const { entries, pending } = conversation;
   const retryId = retryableReplyId(conversation);
   const logRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  // The page scroll position the panel last left (or found at the send) while following the
+  // composer; `null` while not following. Any other scroll position means the visitor moved.
+  const followY = useRef<number | null>(null);
   // Whether the visitor is reading the newest message (so new text should scroll into view).
   const stickToBottom = useRef(true);
   const ownerFirstName = ownerName.trim().split(/\s+/)[0] ?? ownerName;
@@ -120,9 +146,37 @@ export function ChatPanel({
   const headingId = `${idPrefix}-heading`;
   const disclosureId = `${idPrefix}-disclosure`;
 
+  /**
+   * While following (see `keepInView`), scrolls the page just enough to bring the composer back
+   * above the bottom of the visible area. Stops following if the page was scrolled elsewhere.
+   */
+  const followComposer = useEffectEvent(() => {
+    const expected = followY.current;
+    const composer = composerRef.current;
+    if (expected === null || !composer) return;
+    if (Math.abs(window.scrollY - expected) > 1) {
+      followY.current = null;
+      return;
+    }
+    const rect = composer.getBoundingClientRect();
+    // Hidden (Home stays mounted, hidden, after client navigation): nothing to follow.
+    if (rect.height === 0) return;
+    const area = visibleArea({
+      viewportHeight: window.innerHeight,
+      visual: window.visualViewport ?? null,
+    });
+    const overshoot = rect.bottom + KEEP_IN_VIEW_MARGIN_PX - (area.top + area.height);
+    if (overshoot <= 0) return;
+    const maxY = document.documentElement.scrollHeight - window.innerHeight;
+    const top = Math.min(window.scrollY + overshoot, maxY);
+    window.scrollTo({ top, behavior: "instant" });
+    followY.current = window.scrollY;
+  });
+
   useLayoutEffect(() => {
     const log = logRef.current;
     if (log && stickToBottom.current) log.scrollTop = log.scrollHeight;
+    followComposer();
   }, [entries]);
 
   // When the conversation itself gets shorter (the composer grows with a long draft), keep the
@@ -132,8 +186,11 @@ export function ChatPanel({
     if (!log || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       if (stickToBottom.current) log.scrollTop = log.scrollHeight;
+      followComposer();
     });
     observer.observe(log);
+    // The panel also grows without the conversation changing size (a taller draft, the counter).
+    if (panelRef.current) observer.observe(panelRef.current);
     return () => observer.disconnect();
   }, []);
 
@@ -144,21 +201,40 @@ export function ChatPanel({
       log.scrollHeight - log.scrollTop - log.clientHeight <= STICK_TO_BOTTOM_PX;
   }
 
+  /**
+   * With `keepInView`, starts following the composer when it is (at least partly) on screen, so
+   * the page keeps it in view as the reply grows; otherwise leaves the page alone.
+   */
+  function startFollowing() {
+    const composer = composerRef.current;
+    if (!keepInView || !composer) return;
+    const rect = composer.getBoundingClientRect();
+    const area = visibleArea({
+      viewportHeight: window.innerHeight,
+      visual: window.visualViewport ?? null,
+    });
+    const onScreen = rect.height > 0 && rect.top < area.top + area.height && rect.bottom > area.top;
+    followY.current = onScreen ? window.scrollY : null;
+  }
+
   /** Sends a message and follows the reply, wherever the visitor had scrolled. */
   function send(text: string) {
     stickToBottom.current = true;
+    startFollowing();
     void chatStore.send(text);
   }
 
   /** Asks the failed question again, follows the new reply and returns focus to the field. */
   function retry() {
     stickToBottom.current = true;
+    startFollowing();
     fieldRef.current?.focus({ preventScroll: true });
     void chatStore.retry();
   }
 
   return (
     <div
+      ref={panelRef}
       data-testid="chat-panel"
       className={cx("flex min-w-0 flex-col", logClassName ? undefined : PANEL_HEIGHT, className)}
     >
@@ -230,7 +306,7 @@ export function ChatPanel({
         </ol>
       </div>
 
-      <div className={cx("border-t border-line", compact ? "pt-2" : "pt-3")}>
+      <div ref={composerRef} className={cx("border-t border-line", compact ? "pt-2" : "pt-3")}>
         <ChatComposer
           compact={compact}
           idPrefix={idPrefix}

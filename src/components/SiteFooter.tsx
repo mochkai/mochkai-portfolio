@@ -9,13 +9,13 @@ export interface SiteFooterProps {
 /**
  * Site-wide footer matching the HUD header: a rune-line divider (a glowing line with a central
  * diamond node), the `©` line, and the social links as glowing neon links. Below 88 rem (1408 px,
- * where the 80 rem content reaches the bubble's column, #67), on pages with the
- * floating chat bubble (#53), it keeps 3.5 rem free at the bottom, so at the end of the page the
- * bubble never covers the footer's links.
+ * where the 80 rem content reaches the bubble's column, #67), on pages with the floating chat
+ * bubble (#53), it keeps 3.5 rem free at the bottom (the `beside-chat-bubble` variant in
+ * `globals.css`), so at the end of the page the bubble never covers the footer's links.
  */
 export function SiteFooter({ name, socials }: SiteFooterProps) {
   return (
-    <footer className="mt-auto bg-surface max-[88rem]:[body:has([data-chat-dock]:not([hidden]))_&]:pb-14">
+    <footer className="mt-auto bg-surface beside-chat-bubble:pb-14">
       <div aria-hidden="true" className="flex items-center">
         <span className="h-px flex-1 bg-linear-to-r from-transparent via-line to-neon/60" />
         <span className="size-2 rotate-45 border border-neon bg-background shadow-glow-sm" />

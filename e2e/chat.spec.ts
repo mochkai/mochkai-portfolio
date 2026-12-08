@@ -227,18 +227,95 @@ test.describe("homepage chat panel", () => {
     expect((await visitor.boundingBox())!.width).toBeLessThanOrEqual(44 * 16 + 1);
   });
 
-  test("on a 1440x900 desktop the panel starts on the first screen and scrolls into view whole", async ({
+  /**
+   * Checks the composer is on screen and the newest reply's last line sits in the visible part
+   * of the conversation, below the sticky header.
+   */
+  async function expectComposerAndNewestTextInView(page: Page) {
+    const region = chat(page);
+    await expectInViewport(page, region.getByTestId("chat-composer"));
+    const header = (await page.getByRole("banner").boundingBox())!;
+    const log = (await region.getByRole("log").boundingBox())!;
+    const text = (await lastLine(page).locator("p").first().boundingBox())!;
+    const bottom = text.y + text.height;
+    expect(log.y + log.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    expect(bottom).toBeLessThanOrEqual(log.y + log.height + 1);
+    expect(bottom).toBeGreaterThan(Math.max(log.y, header.y + header.height));
+  }
+
+  // Shorter desktops (a maximized browser on a 1080p monitor is about 940 px tall): the page
+  // follows the composer as the reply grows (#67).
+  for (const [width, height] of [
+    [1920, 940],
+    [1440, 900],
+    [1280, 900],
+    [1280, 720],
+  ] as const) {
+    test(`at ${width}x${height} the composer and newest text stay in view during and after a reply`, async ({
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width, height });
+      await gotoHome(page);
+      const region = chat(page);
+      if (height >= 900) {
+        // On the first screen at load, without scrolling.
+        await expectInViewport(page, region.getByTestId("chat-composer"));
+      }
+      // At 1280x720 filling the field scrolls the composer into view first, as a visitor would.
+      await ask(page, "hello [mock:slow]");
+      const reply = lastLine(page);
+      await expect(reply).toContainText(MOCK_REPLY_START);
+      while ((await reply.getAttribute("data-status")) === "streaming") {
+        await expectComposerAndNewestTextInView(page);
+        await page.waitForTimeout(500);
+      }
+      await expect(reply).toHaveAttribute("data-status", "complete");
+      await expect(reply.getByTestId("chat-related")).toBeVisible();
+      await expectComposerAndNewestTextInView(page);
+      // A second exchange, with the conversation now overflowing: still in view.
+      await askAndWait(page, "Where has he worked?");
+      await expectComposerAndNewestTextInView(page);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test("a visitor who scrolls away during a reply is not pulled back to the chat", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await gotoHome(page);
-    const region = chat(page);
-    await expectInViewport(page, region.getByTestId("chat-composer"));
-    for (const question of ["What have you built?", "Where has he worked?"]) {
-      await askAndWait(page, question);
-    }
-    await region.scrollIntoViewIfNeeded();
-    await expectInViewport(page, region.getByTestId("chat-composer"));
+    await ask(page, "hello [mock:slow]");
+    const reply = lastLine(page);
+    await expect(reply).toContainText(MOCK_REPLY_START);
+    await page.mouse.move(700, 300);
+    await page.mouse.wheel(0, 900);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+    const before = await page.evaluate(() => window.scrollY);
+    // More chunks arrive (one word every 400 ms) and the Related strip at the end.
+    const textBefore = (await reply.textContent()) ?? "";
+    await expect
+      .poll(async () => ((await reply.textContent()) ?? "").length, { timeout: 5000 })
+      .toBeGreaterThan(textBefore.length + 10);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  });
+
+  test("a send made while the composer is off screen does not scroll the page", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await gotoHome(page);
+    const field = chat(page).getByRole("textbox", { name: "Your question" });
+    await field.fill("hello [mock:slow]");
+    // Keep focus in the field but scroll the composer off screen, then press Enter there.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(field).toBeFocused();
+    expect((await field.boundingBox())!.y).toBeGreaterThan(720);
+    await page.keyboard.press("Enter");
+    const reply = lastLine(page);
+    await expect(reply).toContainText(MOCK_REPLY_START);
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test("the conversation stays put when the visitor scrolls up during a reply", async ({
