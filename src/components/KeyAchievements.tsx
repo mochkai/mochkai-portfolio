@@ -14,11 +14,12 @@ export interface KeyAchievementsProps {
 
 /**
  * The Experience page's "Key achievements", like the resume's: a section between the page intro
- * and the quest log, floating on the page with no panel (#67), listing `profile.achievements` (the same metrics as Home's tiles) as
- * unlocked achievements. Each row has an unlocked rune badge, the glowing value beside what it
- * measured and, when its `experienceId` names a published role, an "Earned at <company>" link
- * that opens and scrolls to that role ({@link QuestLink}). One column on phones, two from `sm`.
- * Renders nothing without achievements.
+ * and the quest log, floating on the page with no panel (#67). It lists `profile.achievements`
+ * (the same metrics as Home's "Achievements unlocked") as unlocked achievements: each row has an
+ * unlocked rune badge, the glowing value beside what it measured and, when its `experienceId`
+ * names a published role, an "Earned at <company>" link that opens and scrolls to that role
+ * ({@link QuestLink}). One column on phones, two from `sm`. Renders nothing without
+ * achievements.
  */
 export function KeyAchievements({ achievements, companies, headingId }: KeyAchievementsProps) {
   if (achievements.length === 0) return null;

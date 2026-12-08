@@ -42,6 +42,20 @@
   --media-edge: #3d434b;
 }
 
+/*
+ * beside-chat-bubble: below 88 rem (1408 px), where the 80 rem content column (max-w-7xl) reaches
+ * the floating chat bubble's bottom-right column, and only on pages that show the bubble (#53,
+ * #67). The footer keeps room under its links and the About skill map's bottom toolbar steps left
+ * of the bubble with it.
+ */
+@custom-variant beside-chat-bubble {
+  @media (width < 88rem) {
+    body:has([data-chat-dock]:not([hidden])) & {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
