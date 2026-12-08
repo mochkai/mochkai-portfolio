@@ -11,7 +11,8 @@ export interface StatTileProps {
 }
 
 /**
- * Scoreboard tile: a mono HUD label over a large glowing value. Renders a `<div>` holding a
+ * Scoreboard tile: a mono HUD label over a large glowing value, pushed to the bottom of the tile so
+ * the values in a row line up even when one label wraps to two lines. Renders a `<div>` holding a
  * `<dt>`/`<dd>` pair, so it must sit inside a `<dl>`; use {@link StatGrid} for that.
  */
 export function StatTile({ label, value, className }: StatTileProps) {
@@ -23,7 +24,8 @@ export function StatTile({ label, value, className }: StatTileProps) {
       )}
     >
       <dt className="font-mono text-xs tracking-[0.2em] text-neon uppercase">{label}</dt>
-      <dd className="font-display text-3xl font-bold break-words text-glow text-shadow-glow-sm">
+      {/* Pushed to the tile's bottom, so values in a row line up when one label wraps. */}
+      <dd className="mt-auto font-display text-3xl font-bold break-words text-glow text-shadow-glow-sm">
         {value}
       </dd>
     </div>
