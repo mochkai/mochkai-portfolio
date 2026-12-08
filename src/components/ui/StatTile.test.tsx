@@ -28,5 +28,8 @@ describe("StatTile and StatGrid", () => {
     expect(screen.getByRole("term")).toHaveClass("font-mono", "uppercase");
     expect(screen.getByRole("definition")).toHaveClass("text-glow", "text-shadow-glow-sm");
     expect(screen.getByRole("term").parentElement).toHaveClass("extra");
+    // The value sits at the tile's bottom, so values in a row line up when a label wraps.
+    expect(screen.getByRole("definition")).toHaveClass("mt-auto");
+    expect(screen.getByRole("term").parentElement).toHaveClass("flex", "flex-col");
   });
 });

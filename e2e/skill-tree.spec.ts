@@ -58,17 +58,6 @@ async function waitForStill(page: Page) {
     .toBe(true);
 }
 
-/**
- * Scrolls the map frame to the middle of the screen, so a click on a node never lands under the
- * sticky header or below the fold and the open card is on screen, whatever the content above the
- * map (#67 changed the About layout's height).
- */
-async function showMap(page: Page) {
-  await page
-    .getByTestId("skill-map-frame")
-    .evaluate((el) => el.scrollIntoView({ block: "center" }));
-}
-
 /** How many connectors are lit right now. */
 function litEdgeCount(page: Page) {
   return skills(page).locator('[data-testid="skill-edge"][data-lit="true"]').count();
@@ -478,6 +467,131 @@ test.describe("skill map", () => {
     });
   }
 
+  /**
+   * Checks the open card and its node (the emblem) are on screen, below the sticky header, once
+   * any page scroll has settled.
+   */
+  async function expectCardOnScreen(page: Page, node: Locator) {
+    await expect
+      .poll(async () => {
+        const header = await page.locator("[data-site-header]").boundingBox();
+        const headerBottom = Math.max(0, header ? header.y + header.height : 0);
+        const viewportHeight = page.viewportSize()!.height;
+        const [disc, details] = await Promise.all([
+          node.getByTestId("node-focus-ring").boundingBox(),
+          card(page).boundingBox(),
+        ]);
+        if (!disc || !details) return false;
+        return (
+          disc.y >= headerBottom - 1 &&
+          details.y + details.height <= viewportHeight + 1 &&
+          details.y > disc.y
+        );
+      })
+      .toBe(true);
+  }
+
+  // The character sheet above the map is short (#67), so nodes near the bottom of the screen are
+  // visible on load: a click there must not leave the card below the fold.
+  for (const { width, height, skill } of [
+    { width: 1440, height: 900, skill: "Next.js" },
+    { width: 1920, height: 940, skill: "Node.js" },
+    { width: 1280, height: 900, skill: "React" },
+    { width: 1920, height: 1080, skill: "Magento" },
+  ]) {
+    test(`a click on ${skill} without scrolling first shows its card at ${width}x${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      const node = skillNode(page, skill);
+      await expect(node).toBeInViewport();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await node.click();
+      await expect(card(page)).toHaveAccessibleName(skill);
+      await expectCardOnScreen(page, node);
+      await expect(card(page)).toBeFocused();
+    });
+  }
+
+  test("opening a card that is already on screen does not scroll the page", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/about");
+    await waitForLiveView(page);
+    await page.getByTestId("skill-map-frame").evaluate((el) => {
+      // The frame's top just under the header: the centred card fits on screen.
+      window.scrollBy(0, el.getBoundingClientRect().top - 80);
+    });
+    const before = await page.evaluate(() => window.scrollY);
+    const node = skillNode(page, "Python");
+    await node.click();
+    await expect(card(page)).toHaveAccessibleName("Python");
+    await expectCardOnScreen(page, node);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  });
+
+  test("opening a card from the keyboard brings it on screen", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/about");
+    await waitForLiveView(page);
+    const node = skillNode(page, "Next.js");
+    await node.evaluate((el) => (el as unknown as HTMLElement).focus({ preventScroll: true }));
+    await page.keyboard.press("Enter");
+    await expect(card(page)).toHaveAccessibleName("Next.js");
+    await expectCardOnScreen(page, node);
+  });
+
+  test("a ?skill= link without a hash opens the card on screen", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/about?skill=python");
+    await expect(card(page)).toHaveAccessibleName("Python");
+    await expectCardOnScreen(page, skillNode(page, "Python"));
+  });
+
+  test("on a phone, a tap on a node near the bottom of the screen shows its card", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await page.goto("/about");
+    await waitForLiveView(page);
+    // The map's top 160 px above the bottom of the screen.
+    await page.getByTestId("skill-map-frame").evaluate((el) => {
+      window.scrollBy(0, el.getBoundingClientRect().top - (window.innerHeight - 160));
+    });
+    // The lowest node whose centre is on screen.
+    const name = await page.evaluate(() => {
+      const nodes = [...document.querySelectorAll("[data-node-id]")]
+        .map((el) => ({
+          el,
+          r: el.querySelector('[data-testid="node-focus-ring"]')!.getBoundingClientRect(),
+        }))
+        .filter(
+          ({ r }) =>
+            r.top + r.height / 2 < window.innerHeight - 8 &&
+            r.left >= 0 &&
+            r.right <= window.innerWidth,
+        )
+        .sort((a, b) => b.r.top - a.r.top);
+      const label = nodes
+        .find(({ el }) => /,/.test(el.getAttribute("aria-label") ?? ""))
+        ?.el.getAttribute("aria-label");
+      return label?.split(",")[0] ?? null;
+    });
+    expect(name).not.toBeNull();
+    const node = skillNode(page, name!);
+    await node.tap();
+    await expect(card(page)).toBeVisible();
+    await expectCardOnScreen(page, node);
+    await context.close();
+  });
+
   test.describe("desktop", () => {
     test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -486,7 +600,6 @@ test.describe("skill map", () => {
     }) => {
       await page.goto("/about");
       await waitForLiveView(page);
-      await showMap(page);
       await skillNode(page, "Next.js").hover();
       for (const name of ["Next.js", "React", "TypeScript", "JavaScript", "HTML & CSS"]) {
         await expect(skillNode(page, name)).toHaveAttribute("data-on-path", "true");
@@ -550,7 +663,6 @@ test.describe("skill map", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/about");
       await waitForLiveView(page);
-      await showMap(page);
       await skillNode(page, "Python").click();
       await expect(card(page)).toHaveAccessibleName("Python");
       const before = await viewState(page);
@@ -590,8 +702,6 @@ test.describe("skill map", () => {
       const open = async () => {
         await view.getByRole("button", { name: "Centre" }).click();
         await waitForStill(page);
-        // Wherever clicking Centre left the page scrolled, Python is not under the header.
-        await showMap(page);
         await skillNode(page, "Python").click();
         await expectCardUnderNode(page, skillNode(page, "Python"));
         await waitForStill(page);
@@ -852,7 +962,6 @@ test.describe("skill map", () => {
     test("the open node's label hides while it is the emblem", async ({ page }) => {
       await page.goto("/about");
       await waitForLiveView(page);
-      await showMap(page);
       await skillNode(page, "Python").click();
       await expectCardUnderNode(page, skillNode(page, "Python"));
       // The card names it; its accessible name stays.

@@ -6,6 +6,7 @@ import {
   MIN_LABEL_PX,
   boxViewBox,
   cardAnchorY,
+  revealScrollDelta,
   clampScale,
   decayVelocity,
   easeInOutCubic,
@@ -256,6 +257,27 @@ describe("cardAnchorY", () => {
   it("keeps a block too tall for the space with its emblem just below the top band", () => {
     expect(cardAnchorY(600, 560, 64)).toBe(64);
     expect(cardAnchorY(600, 560, 64, 37)).toBe(101);
+  });
+});
+
+describe("revealScrollDelta", () => {
+  it("leaves a block already in the visible area alone", () => {
+    expect(revealScrollDelta(100, 500, 80, 884)).toBe(0);
+    expect(revealScrollDelta(80, 884, 80, 884)).toBe(0);
+  });
+
+  it("scrolls down just enough for a block below the fold", () => {
+    // A card from 700 to 1053 on a 900 px screen (16 px margin): 169 px down.
+    expect(revealScrollDelta(700, 1053, 84, 884)).toBe(169);
+  });
+
+  it("scrolls up for a block under the sticky header", () => {
+    expect(revealScrollDelta(20, 300, 84, 884)).toBe(-64);
+  });
+
+  it("aligns a block taller than the area to the area's top", () => {
+    expect(revealScrollDelta(300, 1300, 84, 884)).toBe(216);
+    expect(revealScrollDelta(-100, 1300, 84, 884)).toBe(-184);
   });
 });
 

@@ -15,7 +15,8 @@ import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { useProximityMagnify } from "@/lib/hooks/use-proximity-magnify";
 import { usePrefersReducedMotion } from "@/lib/hooks/use-prefers-reduced-motion";
 import { useSkillMapLayout } from "@/lib/hooks/use-skill-map-layout";
-import { DEFAULT_SCALE, cardAnchorY, readableScale } from "@/lib/map-view";
+import { SITE_HEADER_ATTRIBUTE } from "@/lib/chat/dock-layout";
+import { DEFAULT_SCALE, cardAnchorY, readableScale, revealScrollDelta } from "@/lib/map-view";
 import { isEscapeClaimed } from "@/lib/toast-focus";
 import { readSkillParam } from "@/lib/skill-links";
 import { layoutStore } from "@/lib/skill-map-layout";
@@ -59,6 +60,9 @@ const REVEAL_RADIUS = 60;
  * full view keeps the map out of them when there is room.
  */
 const CARD_EDGE_RESERVE_PX = 64;
+
+/** Room (px) kept between an opened card and the sticky header or the bottom of the screen. */
+const PAGE_REVEAL_MARGIN_PX = 16;
 
 /** Space between the World tree's root (and its label) and the bottom toolbar band, in px. */
 const TREE_ROOT_GAP_PX = 24;
@@ -215,29 +219,61 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
    * Brings the open node to the default scale, horizontally centred, with the emblem and card
    * together centred between the toolbar bands (`cardAnchorY`).
    */
-  const centreCard = useEffectEvent(() => {
+  const centreCard = useEffectEvent((): number | undefined => {
     const card = cardRef.current;
     const placement = openId === null ? undefined : layout.positions[openId];
-    if (!card || !placement || viewport.frameSize === null) return;
-    viewport.centreOn(
-      placement,
-      cardAnchorY(viewport.frameSize.height, card.offsetHeight, CARD_EDGE_RESERVE_PX, emblemReach),
-      DEFAULT_SCALE,
+    if (!card || !placement || viewport.frameSize === null) return undefined;
+    const anchorY = cardAnchorY(
+      viewport.frameSize.height,
+      card.offsetHeight,
+      CARD_EDGE_RESERVE_PX,
+      emblemReach,
     );
+    viewport.centreOn(placement, anchorY, DEFAULT_SCALE);
+    return anchorY;
+  });
+
+  /**
+   * Scrolls the page, only when needed, so the opened block (the emblem down to the card's
+   * bottom, where `centreCard` is moving it, `anchorY` px below the frame's top) is on screen,
+   * clear of the sticky header (#67). A click on a node near the bottom of the screen would
+   * otherwise move its card below the fold. Smooth, or instant under reduced motion.
+   */
+  const revealCardOnPage = useEffectEvent((anchorY: number) => {
+    // The frame is the canvas's root element.
+    const frame = rootRef.current?.firstElementChild;
+    const card = cardRef.current;
+    if (!frame || !card) return;
+    const rect = frame.getBoundingClientRect();
+    // Hidden (the page is kept mounted after client navigation): nothing to show.
+    if (rect.height === 0) return;
+    const header = document.querySelector(`[${SITE_HEADER_ATTRIBUTE}]`);
+    const headerBottom = Math.max(0, header?.getBoundingClientRect().bottom ?? 0);
+    const delta = revealScrollDelta(
+      rect.top + anchorY - emblemReach,
+      rect.top + anchorY + card.offsetHeight,
+      headerBottom + PAGE_REVEAL_MARGIN_PX,
+      window.innerHeight - PAGE_REVEAL_MARGIN_PX,
+    );
+    if (delta !== 0) {
+      window.scrollBy({ top: delta, behavior: reducedMotion ? "instant" : "smooth" });
+    }
   });
 
   /** Moves focus into a newly opened card. */
   const focusCard = useEffectEvent(() => cardRef.current?.focus({ preventScroll: true }));
 
-  // A newly opened (or swapped, or pressed again) card: centre its node and move focus into it.
+  // A newly opened (or swapped, or pressed again) card: centre its node, move focus into it and
+  // scroll the page if the card would be off screen.
   // A layout effect, so the card's height is measured before the browser paints it.
   useLayoutEffect(() => {
     if (openId === null) {
       restoreNodeFocus();
       return;
     }
-    centreCard();
+    const anchorY = centreCard();
     focusCard();
+    if (anchorY !== undefined) revealCardOnPage(anchorY);
   }, [openId, openCount]);
 
   /**

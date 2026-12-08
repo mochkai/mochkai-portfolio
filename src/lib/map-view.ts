@@ -423,3 +423,26 @@ export function cardAnchorY(
   const centred = (frameHeight - cardHeight + emblem) / 2;
   return Math.max(reserve + emblem, centred);
 }
+
+/**
+ * How far to scroll the page (px, positive is down) so a block spanning `top` to `bottom` on
+ * screen lies inside the visible area from `areaTop` to `areaBottom` (below a sticky header and
+ * above the screen's bottom edge). It is 0 when the block is already inside, so the page never
+ * moves for a block in view. A block taller than the area is aligned to the area's top.
+ *
+ * @param top - The block's top on screen, in px.
+ * @param bottom - The block's bottom on screen, in px.
+ * @param areaTop - The top of the visible area, in px.
+ * @param areaBottom - The bottom of the visible area, in px.
+ * @returns The page scroll needed, in px.
+ */
+export function revealScrollDelta(
+  top: number,
+  bottom: number,
+  areaTop: number,
+  areaBottom: number,
+): number {
+  if (top >= areaTop && bottom <= areaBottom) return 0;
+  if (bottom - top > areaBottom - areaTop || top < areaTop) return top - areaTop;
+  return bottom - areaBottom;
+}

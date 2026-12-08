@@ -232,15 +232,23 @@ test.describe("homepage chat panel", () => {
    * of the conversation, below the sticky header.
    */
   async function expectComposerAndNewestTextInView(page: Page) {
-    const region = chat(page);
-    await expectInViewport(page, region.getByTestId("chat-composer"));
-    const header = (await page.getByRole("banner").boundingBox())!;
-    const log = (await region.getByRole("log").boundingBox())!;
-    const text = (await lastLine(page).locator("p").first().boundingBox())!;
-    const bottom = text.y + text.height;
-    expect(log.y + log.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-    expect(bottom).toBeLessThanOrEqual(log.y + log.height + 1);
-    expect(bottom).toBeGreaterThan(Math.max(log.y, header.y + header.height));
+    // Measured in one go in the page, so a chunk arriving between reads cannot skew them.
+    const m = await chat(page).evaluate((region) => {
+      const rect = (el: Element | null) => el!.getBoundingClientRect();
+      const lines = region.querySelectorAll('[data-testid="chat-line"]');
+      return {
+        viewport: window.innerHeight,
+        header: rect(document.querySelector("header")).bottom,
+        composer: rect(region.querySelector('[data-testid="chat-composer"]')),
+        log: rect(region.querySelector('[role="log"]')),
+        text: rect(lines[lines.length - 1].querySelector("p")),
+      };
+    });
+    expect(m.composer.top).toBeGreaterThanOrEqual(0);
+    expect(m.composer.bottom).toBeLessThanOrEqual(m.viewport);
+    expect(m.log.bottom).toBeLessThanOrEqual(m.viewport);
+    expect(m.text.bottom).toBeLessThanOrEqual(m.log.bottom + 1);
+    expect(m.text.bottom).toBeGreaterThan(Math.max(m.log.top, m.header));
   }
 
   // Shorter desktops (a maximized browser on a 1080p monitor is about 940 px tall): the page
