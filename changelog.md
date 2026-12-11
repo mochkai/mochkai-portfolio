@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- About page portrait (#69): the grey placeholder silhouette (`avatar.svg`) is replaced by the owner's photo, `public/images/portrait.jpg` (512x512 square head-and-shoulders JPEG, about 28 KB). It was re-encoded from the original, which carried embedded content-credentials (C2PA) data, so the committed file has no EXIF, XMP, ICC or C2PA metadata.
+
 ### Added
 
 - Floating chat widget (#53, part of #48): on every page except Home, a bubble in the bottom-right corner opens the same "Ask mochk.ai" panel as Home (`ChatWidget`, `ChatBubble`), with Stop, Try again, the length counter and Related links. It is hidden on Home, so only one chat shows, and the conversation carries over between pages and to and from Home's panel (in memory only, as before).
