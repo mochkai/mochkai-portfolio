@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Experience page (#72): role text fills the whole card. The summary, the highlight bullets and the "Earlier experience" summaries no longer stop at a `max-w-prose` width, so there is no empty strip on the right of each card (`QuestChapter`).
 - About page portrait (#69): the grey placeholder silhouette (`avatar.svg`) is replaced by the owner's photo, `public/images/portrait.jpg` (512x512 square head-and-shoulders JPEG, about 28 KB). It was re-encoded from the original, which carried embedded content-credentials (C2PA) data, so the committed file has no EXIF, XMP, ICC or C2PA metadata.
 
 ### Added
