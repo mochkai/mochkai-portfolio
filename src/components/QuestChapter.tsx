@@ -131,7 +131,7 @@ export function QuestChapter({
       {!main && entry.summary && (
         <p
           data-testid="quest-summary"
-          className="mt-2 max-w-prose text-sm leading-relaxed text-muted sm:col-span-2"
+          className="mt-2 text-sm leading-relaxed text-muted sm:col-span-2"
         >
           {entry.summary}
         </p>
@@ -185,7 +185,7 @@ export function QuestChapter({
             {main && entry.summary && (
               <p
                 data-testid="quest-summary"
-                className="-mt-1 max-w-prose leading-relaxed text-muted"
+                className="-mt-1 leading-relaxed text-muted"
               >
                 {entry.summary}
               </p>
@@ -198,7 +198,7 @@ export function QuestChapter({
                 )}
               >
                 {entry.highlights.length > 0 && (
-                  <ul className="max-w-prose list-disc space-y-2 pl-5 leading-relaxed marker:text-neon/70">
+                  <ul className="list-disc space-y-2 pl-5 leading-relaxed marker:text-neon/70">
                     {entry.highlights.map((highlight) => (
                       <li key={highlight}>{highlight}</li>
                     ))}
