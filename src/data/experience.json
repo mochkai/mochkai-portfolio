@@ -14,7 +14,8 @@
       "Designed and deployed 40+ production-grade serverless integration microservices connecting PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems.",
       "Architected customer-specific authentication and integration workflows with OAuth and API keys, including OAuth token caching, dedicated data persistence where needed and AWS CloudWatch monitoring.",
       "Built a JSON-driven configuration framework across 20+ integrations for 8 enterprise customers, cutting configuration effort from 2–3 days to 1–2 hours and removing deployment dependencies.",
-      "Automated customer provisioning with Terraform, cutting onboarding timelines by 80% (from 6–8 weeks to 1–2 weeks) and setting new work standards for the Custom Solutions team."
+      "Automated customer provisioning with Terraform, cutting onboarding timelines by 80% (from 6–8 weeks to 1–2 weeks) and setting new work standards for the Custom Solutions team.",
+      "Advised enterprise customers on integration architecture and technical trade-offs, shaping implementation approaches to meet scalability and operational requirements, and wrote technical documentation for them."
     ],
     "tech": [
       "TypeScript",
@@ -43,7 +44,8 @@
       "Owned the end-to-end technical delivery of SAP Customer Data Cloud implementations for a portfolio of 40+ enterprise customers, including global consumer brands, major retailers and pharmaceutical companies.",
       "Ran up to six concurrent customer engagements, taking technical ownership from discovery through platform configuration, integrations, identity data migration and customer adoption.",
       "Standardised technical documentation and architecture patterns that the wider Customer Data Cloud team adopted, improving engagement consistency and cutting delivery times by an estimated 25%.",
-      "Built proofs of concept and reference implementations to validate technical approaches and speed up customer adoption."
+      "Built proofs of concept and reference implementations to validate technical approaches and speed up customer adoption.",
+      "Mentored consultants and delivered technical training, strengthening the team's skills and helping new consultants get up to speed faster."
     ],
     "tech": ["SAP Customer Data Cloud", "JavaScript", "REST & OAuth", "Solution architecture"]
   },
@@ -87,36 +89,56 @@
     "id": "wide-digital",
     "company": "Wide Digital",
     "role": "Engineering Team Lead",
-    "summary": "Led a system refactoring project and introduced an Agile delivery methodology to the engineering team.",
+    "summary": "Led a rebuild of the content delivery platform behind the company's corporate digital signage, and introduced an Agile delivery methodology to the engineering team.",
     "order": 1,
-    "highlights": [],
+    "highlights": [
+      "Led three developers in a wider team of five to six, with mentoring and code reviews.",
+      "Designed and built a configurable player, so a single build served every client instead of a hand-built one per client that only developers could change.",
+      "Designed a UI builder, built with the team, that let content managers change each client's design, layout and text without a developer.",
+      "Cut new-client setup from about a month to a couple of days and reduced operational errors.",
+      "Introduced Agile sprints that covered both the rebuild and maintenance of the old system, so the rebuild never disrupted day-to-day work."
+    ],
     "tech": []
   },
   {
     "id": "contractor",
     "company": "Independent contractor",
     "role": "Front End / Mobile Engineer",
-    "summary": "Updated a client's iOS and Android apps and delivered front-end improvements to its web shop.",
+    "summary": "Delivered web and mobile improvements for a music-delivery platform.",
     "order": 2,
-    "highlights": [],
+    "highlights": [
+      "Designed and built a souvenir creation workflow that let bands on the platform release merchandise for their fans.",
+      "Added new payment methods to the platform's checkout.",
+      "Fixed bugs in the mobile app's player and shipped a new release to the Apple App Store."
+    ],
     "tech": ["iOS", "Android", "JavaScript", "HTML & CSS"]
   },
   {
     "id": "digital-infinity",
     "company": "Digital Infinity",
     "role": "Co-Owner / CTO",
-    "summary": "Developed an architecture visualisation and management app that let designers and their clients communicate interactively, and built the development team from scratch.",
+    "summary": "Co-founded a start-up building a mobile app that helped architecture firms and their clients review and discuss designs, and built its technology from scratch.",
     "order": 3,
-    "highlights": [],
+    "highlights": [
+      "Architected the whole system and built the front end and the iOS and Android apps, working with one back-end developer and coordinating with the 3D modelling team.",
+      "Built communication, shared media and an immersive 360° view of each 3D design that clients explored by moving their device.",
+      "Grew from one pilot firm to up to ten architecture firms, personally running the product demos.",
+      "Set the technology strategy and introduced Agile development practices."
+    ],
     "tech": []
   },
   {
     "id": "cvs-comunicacao",
     "company": "CVS Comunicação",
     "role": "Web Designer / Front End Engineer",
-    "summary": "Built multiple websites and online shops, and set the team's development standards.",
+    "summary": "Built websites and online shops for a small agency's clients, growing from front-end to full-stack and informally leading the team.",
     "order": 4,
-    "highlights": [],
+    "highlights": [
+      "Learned back-end development (PHP and MySQL) on the job when the back-end developer left, keeping live client sites running.",
+      "Informally led a team of four to five, owning technical decisions, planning and reviews of what went live.",
+      "Set the coding standards and project structure used across client projects.",
+      "Built client presentations with the agency's executives, explaining the technical side and sometimes co-presenting."
+    ],
     "tech": ["HTML & CSS", "JavaScript", "PHP"]
   }
 ]
