@@ -1,7 +1,7 @@
 {
   "name": "Thiago Amerssonis",
   "title": "Senior Forward Deployed Engineer",
-  "bio": "I build production software, enterprise integrations and AI-powered applications alongside the customers who use them. I own the work from discovery to production, and these days I focus on agentic AI systems that call real tools and APIs.",
+  "bio": "I build production software, enterprise integrations and AI-powered applications alongside the customers who use them, owning the work from discovery to production. Whenever I see the same work done twice, I turn it into something reusable: a configuration framework that cut integration setup from days to hours, automated provisioning that cut customer onboarding from six to eight weeks to one or two, and an AI-assisted builder that became part of the product. I've also led engineering teams and co-founded a start-up as its CTO, and these days I focus on agentic AI systems that call real tools and APIs.",
   "avatar": "/images/portrait.jpg",
   "socials": [
     {
