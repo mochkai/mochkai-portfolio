@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Experience content synced with the owner's full resume (#74), in `src/data/experience.json` only:
+  - BigPanda gains a bullet on advising enterprise customers on integration architecture and trade-offs; SAP (Gigya) one on mentoring consultants and technical training.
+  - The earlier roles get real detail: Wide Digital (the configurable player and UI builder behind the signage platform, new-client setup from about a month to a couple of days, Agile alongside maintenance of the old system), Digital Infinity (summary corrected: the technology was built from scratch with one back-end developer; the iOS and Android app with an immersive 360° design view, one pilot firm to up to ten), the independent contract (a music-delivery platform: merch workflow, new payment methods, player fixes and an App Store release) and CVS Comunicação (learning back-end on the job, becoming full-stack, informally leading the team, client pitches). Each now opens to show its bullets.
+  - Earlier roles stay undated; no customer names, locations, years or tenure in the new text.
 - Experience page (#72): role text fills the whole card. The summary, the highlight bullets and the "Earlier experience" summaries no longer stop at a `max-w-prose` width, so there is no empty strip on the right of each card (`QuestChapter`).
 - About page portrait (#69): the grey placeholder silhouette (`avatar.svg`) is replaced by the owner's photo, `public/images/portrait.jpg` (512x512 square head-and-shoulders JPEG, about 28 KB). It was re-encoded from the original, which carried embedded content-credentials (C2PA) data, so the committed file has no EXIF, XMP, ICC or C2PA metadata.
 
