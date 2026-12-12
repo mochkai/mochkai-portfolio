@@ -38,6 +38,7 @@ import {
 } from "@/lib/skill-tree";
 import { SkillDetails, type SkillMapSelection } from "./SkillDetails";
 import { SkillMapCanvas } from "./SkillMapCanvas";
+import { SkillMapFoldAllToggle } from "./SkillMapFoldAllToggle";
 import { SkillMapLayoutToggle } from "./SkillMapLayoutToggle";
 import { SkillMapViewIcon } from "./SkillMapViewIcon";
 import { MAP_SQUARE_BUTTON, SkillMapZoomControls } from "./SkillMapZoomControls";
@@ -94,7 +95,8 @@ const SIDE_CARD_MIN_FRAME_PX = 656;
  *   opens anything.
  * - A click, tap, Enter or Space on a branch's hub folds the whole branch into it, or unfolds it
  *   (`skillFolds`). Nothing else moves, both layouts share the state, and all branches start
- *   expanded. Anything that leads to a hidden skill (`?skill=`) expands its branch first.
+ *   expanded. The Collapse all button does it for every branch at once.
+ *   Anything that leads to a hidden skill (`?skill=`) expands its branch first.
  * - On any other node it opens the node's skill card (a non-modal dialog): the map
  *   eases to the default scale (instantly under reduced motion) so the node, drawn above the
  *   card as its emblem, and the card hanging from its centre are centred together between the
@@ -153,6 +155,8 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   // The zoom, Full view and Centre group: a press there is never an outside click (Centre
   // closes the card itself).
   const viewGroupRef = useRef<HTMLDivElement>(null);
+  // The Collapse all button, which closes the card itself too.
+  const foldAllRef = useRef<HTMLButtonElement>(null);
   const startReach = useMemo(
     () =>
       layoutKind === "tree"
@@ -206,6 +210,7 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   const dialogId = `${uid}-card`;
   const tracedId = hoveredId ?? openId ?? focusedId;
   const path = useMemo(() => pathToStart(map, tracedId), [map, tracedId]);
+  const allCollapsed = map.branches.every((branch) => collapsed.has(branch.id));
   // What focus can move through: everything but the skills of collapsed branches.
   const visibleMap = useMemo(() => withoutBranches(map, collapsed), [map, collapsed]);
   const order = useMemo(() => focusOrder(visibleMap), [visibleMap]);
@@ -229,27 +234,28 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   };
 
   /**
-   * Moves focus to a hub without panning the map, closing any open card. A card's closing moves
-   * focus once its node is back in the map (`restoreNodeFocus`).
+   * Moves focus to a hub or the start node without panning the map, closing any open card. A
+   * card's closing moves focus once its node is back in the map (`restoreNodeFocus`).
    */
-  const focusHub = (hubId: string) => {
+  const focusQuietly = (id: string) => {
     if (openId !== null) {
       setOpenId(null);
       setFocusedId(null);
-      focusAfterClose.current = hubId;
+      focusAfterClose.current = id;
       skipReveal.current = true;
       return;
     }
-    const hub = nodeRefs.current.get(hubId);
-    if (!hub || document.activeElement === hub) return;
+    const node = nodeRefs.current.get(id);
+    if (!node || document.activeElement === node) return;
     skipReveal.current = true;
-    hub.focus({ preventScroll: true });
+    node.focus({ preventScroll: true });
   };
 
   /**
    * A press on a hub: folds its branch, or unfolds it. The map stays where it is, and the hub
    * becomes the Tab stop. An open card closes, and focus left in it or on a skill about to hide
-   * goes to the hub; any other focus stays (a mouse press shows no focus ring).
+   * goes to the hub; any other focus stays. (A mouse press or a tap does not focus the hub: the
+   * pan surface prevents that for every node, see `onMouseDown` in `useMapViewport`.)
    */
   const toggleBranch = (hubId: string) => {
     const branch = branchOf(hubId);
@@ -259,7 +265,31 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     setRovingId(hubId);
     const active = document.activeElement;
     const hiding = branch.skillIds.some((id) => nodeRefs.current.get(id) === active);
-    if (hiding || openId !== null) focusHub(hubId);
+    if (hiding || openId !== null) focusQuietly(hubId);
+  };
+
+  /**
+   * The Collapse all button: folds every branch, or unfolds them all once every one is folded.
+   * The map stays where it is and an open card closes, as for a single hub. Focus stays on the
+   * button; where a press does not focus it (Safari), focus left in the card or on a skill about
+   * to hide goes to that skill's hub (or the card's node), and so does the Tab stop.
+   */
+  const toggleAllBranches = () => {
+    const fold = !allCollapsed;
+    setCollapsed(new Set(fold ? map.branches.map(({ id }) => id) : []));
+    /** Where focus on a node goes: its hub if the node is about to hide. */
+    const visible = (id: string) => (fold ? (branchOf(id)?.nodeId ?? id) : id);
+    setHoveredId((id) => (id === null || visible(id) === id ? id : null));
+    setRovingId(visible(rovingId));
+    const active = document.activeElement;
+    if (openId !== null) {
+      const onButton = active !== null && active === foldAllRef.current;
+      if (onButton) closeCard(false);
+      else focusQuietly(visible(openId));
+      return;
+    }
+    const focused = order.find((id) => nodeRefs.current.get(id) === active);
+    if (focused !== undefined && visible(focused) !== focused) focusQuietly(visible(focused));
   };
 
   /** Goes to a hub (a branch chip in the start node's card): centred, with its branch expanded. */
@@ -267,7 +297,7 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     const branch = branchOf(hubId);
     if (!branch) return;
     setBranchCollapsed(branch.id, false);
-    focusHub(hubId);
+    focusQuietly(hubId);
     viewport.centreOn(layout.positions[hubId], frameHeight / 2, DEFAULT_SCALE);
   };
 
@@ -381,8 +411,8 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
 
   /**
    * A click or tap anywhere else closes the card. Left alone: clicks on the card itself, on a
-   * node (whose own click opens its card), on the zoom and view buttons (they close the card
-   * themselves through `onInteract`, keeping focus on the button), and anything while a modal
+   * node (whose own click opens its card), on the zoom and view buttons and Collapse all (they
+   * close the card themselves, keeping focus on the button), and anything while a modal
    * dialog such as the command palette is open or inside another `<dialog>`. The click that
    * ends a map drag never reaches here: the pan surface stops it in the capture phase (the drag
    * closed the card as it began).
@@ -395,6 +425,7 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     if (path.some((target) => target instanceof Element && target.id === dialogId)) return;
     if (path.some((target) => target instanceof HTMLDialogElement)) return;
     if (viewGroupRef.current && path.includes(viewGroupRef.current)) return;
+    if (foldAllRef.current && path.includes(foldAllRef.current)) return;
     // A node of this map. Matched by attribute within this map's root, not by element: opening
     // a card moves the node into the emblem layer, so the clicked element may be gone already.
     const onNode =
@@ -489,8 +520,13 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     <>
       <div data-map-toolbar className="pointer-events-none absolute inset-x-0 top-0 z-40">
         <div className="mx-auto flex max-w-7xl px-4 pt-3 sm:px-6">
-          <div className="pointer-events-auto">
+          <div className="pointer-events-auto flex gap-2">
             <SkillMapLayoutToggle layout={layoutKind} onChange={layoutStore.set} />
+            <SkillMapFoldAllToggle
+              ref={foldAllRef}
+              allCollapsed={allCollapsed}
+              onToggle={toggleAllBranches}
+            />
           </div>
         </div>
       </div>

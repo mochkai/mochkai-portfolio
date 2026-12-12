@@ -919,6 +919,109 @@ describe("SkillTree", () => {
       expect(hub("Front end")).toHaveAttribute("aria-expanded", "true");
     });
 
+    describe("with the Collapse all button", () => {
+      /** The button, by its fixed test id: its name changes. */
+      const foldAll = () => screen.getByTestId("skill-map-fold-all");
+
+      it("folds every branch, then offers to expand them, in both layouts", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        const before = svg().getAttribute("viewBox");
+        for (const [name, icon] of [
+          ["Collapse all", "collapse-all"],
+          ["Expand all", "expand-all"],
+        ]) {
+          expect(foldAll()).toHaveAccessibleName(name);
+          expect(foldAll()).toHaveAttribute("title", name);
+          expect(foldAll().querySelector("svg")).toHaveAttribute("data-icon", icon);
+          await user.click(foldAll());
+        }
+        expect(foldAll()).toHaveAccessibleName("Collapse all");
+        expect(visibleSkills()).toHaveLength(5);
+        expect(svg().getAttribute("viewBox")).toBe(before);
+        await user.click(foldAll());
+        expect(visibleSkills()).toEqual([]);
+        expect(svg().getAttribute("viewBox")).toBe(before);
+        // Shared with the World tree.
+        await user.click(screen.getByRole("button", { name: "Switch to world tree layout" }));
+        expect(foldAll()).toHaveAccessibleName("Expand all");
+        expect(visibleSkills()).toEqual([]);
+        await user.click(foldAll());
+        expect(visibleSkills()).toHaveLength(5);
+      });
+
+      it("follows single hubs and the start card's chips", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        await user.click(hub("Front end"));
+        // One branch is still open.
+        expect(foldAll()).toHaveAccessibleName("Collapse all");
+        await user.click(hub("AI dev"));
+        expect(foldAll()).toHaveAccessibleName("Expand all");
+        await user.click(screen.getByRole("button", { name: /^Start/ }));
+        await user.click(
+          within(screen.getByRole("dialog")).getByRole("button", { name: "AI dev" }),
+        );
+        expect(foldAll()).toHaveAccessibleName("Collapse all");
+        // Collapses the rest: the branch that was folded stays so.
+        await user.click(foldAll());
+        expect(hub("Front end")).toHaveAttribute("aria-expanded", "false");
+        expect(hub("AI dev")).toHaveAttribute("aria-expanded", "false");
+      });
+
+      it("keeps focus on the button and the Tab stop on a visible node", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        act(() => node("React").focus());
+        expect(node("React")).toHaveAttribute("tabindex", "0");
+        act(() => foldAll().focus());
+        await user.keyboard("{Enter}");
+        expect(foldAll()).toHaveFocus();
+        expect(hub("Front end")).toHaveAttribute("tabindex", "0");
+        await user.keyboard(" ");
+        expect(foldAll()).toHaveFocus();
+        expect(visibleSkills()).toHaveLength(5);
+      });
+
+      it("closes an open card, with focus on the button", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        for (const [name, tabStop] of [
+          ["React", "@hub-frontend"],
+          ["Start", "@start"],
+        ] as const) {
+          await user.click(node(name));
+          expect(screen.getByRole("dialog")).toHaveFocus();
+          await user.click(foldAll());
+          expect(screen.queryByRole("dialog")).toBeNull();
+          expect(foldAll()).toHaveFocus();
+          const stops = svg().querySelectorAll('[data-node-id][tabindex="0"]');
+          expect([...stops].map((stop) => stop.getAttribute("data-node-id"))).toEqual([tabStop]);
+          await user.click(foldAll());
+        }
+      });
+
+      it("never leaves focus on a hidden skill where a press does not focus buttons", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        // fireEvent: a click without the focus change, as in Safari.
+        act(() => node("React").focus());
+        fireEvent.click(foldAll());
+        expect(hub("Front end")).toHaveFocus();
+        fireEvent.click(foldAll());
+        await user.click(node("LangGraph"));
+        fireEvent.click(foldAll());
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(hub("AI dev")).toHaveFocus();
+        expect(hub("AI dev")).toHaveAttribute("tabindex", "0");
+      });
+    });
+
     it("expands a collapsed branch when the page is shown again with a ?skill= link", async () => {
       mockBrowser();
       const user = userEvent.setup();
@@ -927,7 +1030,10 @@ describe("SkillTree", () => {
           <Map />
         </Activity>,
       );
-      await user.click(hub("Front end"));
+      const foldAll = screen.getByTestId("skill-map-fold-all");
+      await user.click(foldAll);
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "false");
+      expect(foldAll).toHaveAccessibleName("Expand all");
       rerender(
         <Activity mode="hidden">
           <Map />
@@ -941,6 +1047,9 @@ describe("SkillTree", () => {
       );
       expect(await screen.findByRole("dialog", { name: "React" })).toBeVisible();
       expect(hub("Front end")).toHaveAttribute("aria-expanded", "true");
+      // Only the linked skill's branch opens, and the button follows.
+      expect(hub("AI dev")).toHaveAttribute("aria-expanded", "false");
+      expect(foldAll).toHaveAccessibleName("Collapse all");
       window.history.replaceState(null, "", "/");
     });
   });
@@ -990,9 +1099,9 @@ describe("SkillTree", () => {
       const start = screen.getByRole("button", { name: /^Start/ });
       expect(start).toHaveAttribute("tabindex", "0");
       expect(node("React")).toHaveAttribute("tabindex", "-1");
-      // Past the layout button, the two zoom buttons and the two view buttons, Tab lands on
+      // Past the layout and Collapse all buttons, the two zoom buttons and the two view buttons, Tab lands on
       // the start node.
-      for (let i = 0; i < 6; i++) await user.tab();
+      for (let i = 0; i < 7; i++) await user.tab();
       expect(start).toHaveFocus();
       await user.keyboard("{ArrowDown}");
       expect(screen.getByRole("button", { name: /^Front end branch/ })).toHaveFocus();

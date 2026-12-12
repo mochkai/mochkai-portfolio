@@ -82,8 +82,9 @@ const BADGE = { x: 40, y: -32, height: 24 } as const;
  * One node on the skill map: the start node (the largest, drawn with the chat avatar's emblem
  * and no rim of its own, since the emblem has its ring), a branch hub (a hexagonal crest in a
  * double rune ring, about 1.8x a skill's disc) or a round skill (icon plus a rank ring), as an SVG
- * `<g role="button">` placed from the server-computed layout. Its visible name is drawn by the label layer on top of every node, so a neighbour's
- * disc never covers it; a transparent target under the label keeps the name clickable.
+ * `<g role="button">` placed from the server-computed layout. Its visible name is drawn by the
+ * label layer on top of every node, so a neighbour's disc never covers it; a transparent target
+ * under the label keeps the name clickable.
  *
  * Focus shows a solid ring (`:focus-visible` only); an open card adds a dashed halo, and the
  * open node is drawn as the card's emblem in a layer above the card (`emblem`). Its drawing

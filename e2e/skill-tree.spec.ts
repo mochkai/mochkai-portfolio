@@ -253,6 +253,39 @@ async function expectTreeStartAtTop(page: Page) {
   expect(hub.y).toBeLessThan(frame.y + frame.height - 64);
 }
 
+/**
+ * Checks the Collapse all button sits right beside the layout switch, as big, and covers no hub,
+ * no start node and none of their names.
+ */
+async function expectFoldAllClear(page: Page) {
+  const layout = (await page.getByTestId("skill-map-layout-toggle").boundingBox())!;
+  const button = (await page.getByTestId("skill-map-fold-all").boundingBox())!;
+  expect(button.width).toBe(layout.width);
+  expect(button.height).toBe(layout.height);
+  expect(button.width).toBeGreaterThanOrEqual(44);
+  expect(button.y).toBe(layout.y);
+  const gap = button.x - (layout.x + layout.width);
+  expect(gap).toBeGreaterThanOrEqual(4);
+  expect(gap).toBeLessThanOrEqual(12);
+  const covered = await page.evaluate((box) => {
+    const ids = [...document.querySelectorAll('[data-node-id^="@"]')].map(
+      (node) => (node as SVGElement).dataset.nodeId!,
+    );
+    return ids.filter((id) =>
+      [
+        document.querySelector(`[data-node-id="${id}"] [data-testid="node-focus-ring"]`)!,
+        document.querySelector(`[data-magnify-label="${id}"]`)!,
+      ].some((element) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        return (
+          left < box.x + box.width && right > box.x && top < box.y + box.height && bottom > box.y
+        );
+      }),
+    );
+  }, button);
+  expect(covered).toEqual([]);
+}
+
 /** Whether a node's whole ring is inside the map frame, between the 64 px toolbar bands. */
 async function clearOfToolbarBands(page: Page, node: Locator) {
   const [frame, box] = await Promise.all([
@@ -994,7 +1027,7 @@ test.describe("skill map", () => {
       ).toBe(true);
       // The toolbars float inside the faded edge bands.
       const controls = await frame.locator("button").all();
-      expect(controls.length).toBe(5);
+      expect(controls.length).toBe(6);
       for (const control of controls) {
         const inside = (await control.boundingBox())!;
         const nearTop = inside.y + inside.height - box.y <= 64;
@@ -1247,6 +1280,117 @@ test.describe("skill map", () => {
         await expect(git).toBeHidden();
       });
     }
+
+    for (const layout of ["constellation", "tree"] as const) {
+      test(`Collapse all folds every branch and Expand all brings them back, in the ${layout}`, async ({
+        page,
+      }) => {
+        await page.addInitScript(
+          (value) => localStorage.setItem("mochkai:skill-map-layout:v1", value),
+          layout,
+        );
+        await page.goto("/about");
+        await waitForLiveView(page);
+        const before = await viewBox(page);
+        const button = page.getByTestId("skill-map-fold-all");
+        const hubs = skills(page).getByTestId("skill-hub");
+        /** How many hubs say their branch is open. */
+        const open = () =>
+          hubs.evaluateAll(
+            (all) => all.filter((hub) => hub.getAttribute("aria-expanded") === "true").length,
+          );
+        const visibleSkills = skills(page).getByTestId("skill-node").filter({ visible: true });
+        const total = await visibleSkills.count();
+        expect(total).toBeGreaterThan(50);
+        await expect(button).toHaveAccessibleName("Collapse all");
+        await expect(button).toHaveAttribute("title", "Collapse all");
+        // Beside the layout switch, the same size, clear of it and of the start view's hubs.
+        await expectFoldAllClear(page);
+        await button.click();
+        await expect(visibleSkills).toHaveCount(0);
+        expect(await open()).toBe(0);
+        await expect(button).toHaveAccessibleName("Expand all");
+        expect(await viewBox(page)).toBe(before);
+        // A single hub keeps the button in sync.
+        const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
+        await hub.click();
+        await expect(button).toHaveAccessibleName("Collapse all");
+        await hub.click();
+        await expect(button).toHaveAccessibleName("Expand all");
+        // By keyboard, focus stays on the button; the map's Tab stop is a visible node.
+        await button.focus();
+        await page.keyboard.press("Enter");
+        await expect(visibleSkills).toHaveCount(total);
+        await expect(button).toBeFocused();
+        const skill = skillNode(page, "Cloud infrastructure");
+        await skill.focus();
+        await button.focus();
+        await page.keyboard.press("Space");
+        await expect(visibleSkills).toHaveCount(0);
+        await expect(button).toBeFocused();
+        const stops = skills(page).locator('[data-node-id][tabindex="0"]');
+        await expect(stops).toHaveCount(1);
+        await expect(stops).toHaveAttribute("data-node-id", "@hub-devops");
+        // The other layout shows the same.
+        await page.getByTestId("skill-map-layout-toggle").click();
+        await expect(visibleSkills).toHaveCount(0);
+        await expect(button).toHaveAccessibleName("Expand all");
+      });
+    }
+
+    test("Collapse all closes an open card, and the hover zoom treats it as a toolbar", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page
+        .getByTestId("skill-map-frame")
+        .evaluate((frame) => frame.scrollIntoView({ block: "center" }));
+      await skillNode(page, "Web fundamentals").click();
+      await expect(card(page)).toBeVisible();
+      const button = page.getByTestId("skill-map-fold-all");
+      await button.click();
+      await expect(card(page)).toHaveCount(0);
+      await expect(button).toBeFocused();
+      await expect(button).toHaveAccessibleName("Expand all");
+      // A chip expands one branch, and the name follows.
+      await page.getByRole("button", { name: "Centre" }).click();
+      await waitForStill(page);
+      await skills(page)
+        .getByRole("button", { name: /^Start,/ })
+        .click();
+      await card(page).getByRole("button", { name: "DevOps" }).click();
+      await expect(button).toHaveAccessibleName("Collapse all");
+      // Playwright may scroll the page to click a chip while the card opens, taking the toolbar
+      // out of the window: bring the map back, and wait for the pan to the hub to arrive.
+      const frame = page.getByTestId("skill-map-frame");
+      await frame.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
+      await expect
+        .poll(async () => {
+          const [at, box] = [await nodeCentre(hub), (await frame.boundingBox())!];
+          const [dx, dy] = [at.x - box.x - box.width / 2, at.y - box.y - box.height / 2];
+          return Math.hypot(dx, dy);
+        })
+        .toBeLessThan(2);
+      await waitForStill(page);
+      // Drag the hub right under the button: it would magnify there, were it not a toolbar.
+      const from = await nodeCentre(hub);
+      const box = (await button.boundingBox())!;
+      const to = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 60, to.y + 60, { steps: 6 });
+      await page.mouse.move(to.x, to.y, { steps: 3 });
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+      await waitForStill(page);
+      await page.mouse.move(to.x + 60, to.y + 60, { steps: 3 });
+      await expect.poll(() => magnifiedCount(page)).toBeGreaterThan(0);
+      await page.mouse.move(to.x, to.y, { steps: 3 });
+      await expect.poll(() => magnifiedCount(page)).toBe(0);
+    });
 
     test("a branch folds smoothly, and a second click turns it back half way", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -1792,6 +1936,30 @@ test.describe("skill map", () => {
       expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
     });
 
+    for (const layout of ["constellation", "tree"] as const) {
+      test(`Collapse all works by touch and covers nothing of the ${layout}'s start view`, async ({
+        page,
+      }) => {
+        await page.addInitScript(
+          (value) => localStorage.setItem("mochkai:skill-map-layout:v1", value),
+          layout,
+        );
+        await page.goto("/about");
+        await waitForLiveView(page);
+        await expectFoldAllClear(page);
+        const before = await viewBox(page);
+        const button = page.getByTestId("skill-map-fold-all");
+        const visibleSkills = skills(page).getByTestId("skill-node").filter({ visible: true });
+        await button.tap();
+        await expect(button).toHaveAccessibleName("Expand all");
+        await expect(visibleSkills).toHaveCount(0);
+        expect(await viewBox(page)).toBe(before);
+        await button.tap();
+        await expect(button).toHaveAccessibleName("Collapse all");
+        await expect(visibleSkills).not.toHaveCount(0);
+      });
+    }
+
     test("a tap on a hub folds and unfolds its branch; a drag or pinch on it does not", async ({
       page,
     }) => {
@@ -1918,6 +2086,18 @@ test.describe("skill map", () => {
           );
         });
         expect(states).toHaveLength(16);
+        expect(new Set(states)).toEqual(new Set([expected]));
+      }
+      // Every branch at once, too.
+      for (const expected of ["hidden", "visible"]) {
+        const states = await page.getByTestId("skill-map-fold-all").evaluate(async (el) => {
+          (el as HTMLElement).click();
+          await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+          return [...document.querySelectorAll("[data-testid='skill-branch'] .skill-fold")].map(
+            (fold) => getComputedStyle(fold).visibility,
+          );
+        });
+        expect(states.length).toBeGreaterThan(50);
         expect(new Set(states)).toEqual(new Set([expected]));
       }
     });

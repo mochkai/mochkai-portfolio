@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useMemo, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import type { MapViewport } from "@/lib/hooks/use-map-viewport";
 import { foldedEdgeStyle, foldedNodeStyle, skillFolds } from "@/lib/skill-fold";
@@ -106,7 +106,7 @@ export function SkillMapCanvas({
   const hubsById = new Map(map.branches.map((branch) => [branch.nodeId, branch]));
   /** Whether a node is drawn in the map SVG (the open node is drawn in the emblem layer). */
   const inMap = (id: string) => id !== selectedId;
-  const folds = skillFolds(map);
+  const folds = useMemo(() => skillFolds(map), [map]);
   /** Whether a skill is folded into its branch's hub. */
   const isFolded = (skill: SkillMapSkill) => collapsed.has(skill.branchId);
   /** The fold props of a skill's node or name. */
