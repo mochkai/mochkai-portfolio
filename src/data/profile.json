@@ -66,6 +66,23 @@
           "rank": "proficient",
           "requires": ["html-css"],
           "icon": "tailwind-css"
+        },
+        {
+          "id": "react-native",
+          "name": "React Native",
+          "rank": "proficient",
+          "requires": ["react"],
+          "icon": "react"
+        },
+        {
+          "id": "android",
+          "name": "Android (Java)",
+          "rank": "proficient"
+        },
+        {
+          "id": "ios",
+          "name": "iOS (Objective-C)",
+          "rank": "proficient"
         }
       ]
     },
@@ -123,8 +140,55 @@
         {
           "id": "sql",
           "name": "SQL",
-          "rank": "proficient",
+          "rank": "mastered",
           "icon": "sql"
+        },
+        {
+          "id": "mysql",
+          "name": "MySQL",
+          "rank": "mastered",
+          "requires": ["sql"]
+        },
+        {
+          "id": "postgresql",
+          "name": "PostgreSQL",
+          "rank": "proficient",
+          "requires": ["sql"],
+          "icon": "postgresql"
+        },
+        {
+          "id": "dynamodb",
+          "name": "DynamoDB",
+          "rank": "mastered"
+        },
+        {
+          "id": "mongodb",
+          "name": "MongoDB",
+          "rank": "proficient"
+        },
+        {
+          "id": "java",
+          "name": "Java",
+          "rank": "proficient"
+        },
+        {
+          "id": "spring",
+          "name": "Spring",
+          "rank": "learning",
+          "requires": ["java"]
+        },
+        {
+          "id": "fastapi",
+          "name": "FastAPI",
+          "rank": "learning",
+          "requires": ["python"],
+          "icon": "fastapi"
+        },
+        {
+          "id": "pandas",
+          "name": "pandas",
+          "rank": "learning",
+          "requires": ["python"]
         }
       ]
     },
@@ -158,6 +222,46 @@
           "rank": "proficient",
           "requires": ["aws"],
           "icon": "cloudwatch"
+        },
+        {
+          "id": "docker",
+          "name": "Docker",
+          "rank": "proficient",
+          "icon": "docker"
+        },
+        {
+          "id": "ci-cd",
+          "name": "CI/CD",
+          "rank": "proficient",
+          "icon": "ci-cd"
+        },
+        {
+          "id": "github-actions",
+          "name": "GitHub Actions",
+          "rank": "proficient",
+          "requires": ["ci-cd"]
+        },
+        {
+          "id": "netlify",
+          "name": "Netlify",
+          "rank": "proficient"
+        },
+        {
+          "id": "vitest",
+          "name": "Vitest",
+          "rank": "proficient",
+          "icon": "vitest"
+        },
+        {
+          "id": "playwright",
+          "name": "Playwright",
+          "rank": "proficient",
+          "icon": "playwright"
+        },
+        {
+          "id": "mocha-chai",
+          "name": "Mocha & Chai",
+          "rank": "proficient"
         }
       ]
     },
@@ -212,12 +316,107 @@
           "name": "Claude Code & Cursor",
           "rank": "proficient",
           "icon": "ai-coding"
+        },
+        {
+          "id": "prompt-engineering",
+          "name": "Prompt engineering",
+          "rank": "proficient",
+          "requires": ["llm-apis"],
+          "icon": "prompt-engineering"
+        },
+        {
+          "id": "anthropic-api",
+          "name": "Anthropic API",
+          "rank": "proficient",
+          "requires": ["llm-apis"]
+        },
+        {
+          "id": "openai-api",
+          "name": "OpenAI API",
+          "rank": "proficient",
+          "requires": ["llm-apis"]
+        },
+        {
+          "id": "openrouter",
+          "name": "OpenRouter",
+          "rank": "learning",
+          "requires": ["llm-apis"]
+        },
+        {
+          "id": "local-llms",
+          "name": "Local LLMs",
+          "rank": "learning",
+          "requires": ["llm-apis"]
+        },
+        {
+          "id": "vector-databases",
+          "name": "Vector databases",
+          "rank": "learning",
+          "requires": ["llm-apis"]
+        },
+        {
+          "id": "mcp",
+          "name": "MCP",
+          "rank": "learning",
+          "requires": ["ai-agents"]
+        }
+      ]
+    },
+    {
+      "id": "design",
+      "name": "Design",
+      "skills": [
+        {
+          "id": "figma",
+          "name": "Figma",
+          "rank": "proficient",
+          "requires": []
+        },
+        {
+          "id": "canva",
+          "name": "Canva",
+          "rank": "mastered"
+        },
+        {
+          "id": "affinity",
+          "name": "Affinity",
+          "rank": "mastered"
+        },
+        {
+          "id": "photoshop",
+          "name": "Photoshop",
+          "rank": "mastered"
+        },
+        {
+          "id": "illustrator",
+          "name": "Illustrator",
+          "rank": "mastered"
+        },
+        {
+          "id": "premiere-pro",
+          "name": "Premiere Pro",
+          "rank": "mastered"
+        },
+        {
+          "id": "after-effects",
+          "name": "After Effects",
+          "rank": "proficient"
+        },
+        {
+          "id": "blender",
+          "name": "Blender",
+          "rank": "mastered"
+        },
+        {
+          "id": "diagramming",
+          "name": "Lucidchart & draw.io",
+          "rank": "mastered"
         }
       ]
     }
   ],
   "characterClass": "Forward deployed · Integrations main",
-  "currentlyLearning": ["Agentic workflows", "LangGraph", "RAG"],
+  "currentlyLearning": ["Agentic workflows", "LangGraph", "RAG", "MCP", "Vector databases"],
   "achievements": [
     {
       "value": "40+",

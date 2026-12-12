@@ -344,9 +344,9 @@ async function expectCardUnderNode(page: Page, node: Locator) {
 }
 
 /**
- * A node (skill, hub or the start node) whose whole box (disc and label) is inside the map
- * frame and clear of the open card, its emblem and the toolbar buttons, so a click or tap on it
- * reaches the map.
+ * A node (skill, hub or the start node) whose whole disc is inside the map frame and clear of
+ * the open card, its emblem and the toolbar buttons, so a click or tap on it reaches the map
+ * (labels take no pointer events, so they may run under the card).
  */
 async function nodeClearOfCard(page: Page): Promise<Locator> {
   const name = await page.evaluate(() => {
@@ -360,7 +360,8 @@ async function nodeClearOfCard(page: Page): Promise<Locator> {
     ].map((element) => element.getBoundingClientRect());
     const gap = 1;
     for (const node of document.querySelectorAll('[data-node-id][data-selected="false"]')) {
-      const box = node.getBoundingClientRect();
+      const disc = node.querySelector('[data-testid="node-focus-ring"]')!;
+      const box = disc.getBoundingClientRect();
       const inside =
         box.left > frame.left + 8 &&
         box.right < frame.right - 8 &&
@@ -494,10 +495,10 @@ test.describe("skill map", () => {
   // The character sheet above the map is short (#67), so nodes near the bottom of the screen are
   // visible on load: a click there must not leave the card below the fold.
   for (const { width, height, skill } of [
-    { width: 1440, height: 900, skill: "Next.js" },
+    { width: 1440, height: 900, skill: "JavaScript" },
     { width: 1920, height: 940, skill: "Node.js" },
     { width: 1280, height: 900, skill: "React" },
-    { width: 1920, height: 1080, skill: "Magento" },
+    { width: 1920, height: 1080, skill: "MongoDB" },
   ]) {
     test(`a click on ${skill} without scrolling first shows its card at ${width}x${height}`, async ({
       page,
@@ -634,6 +635,9 @@ test.describe("skill map", () => {
     }) => {
       await page.goto("/about");
       await waitForLiveView(page);
+      // Full view, so the far end of the longest chain is on screen.
+      await page.getByRole("button", { name: "Full view" }).click();
+      await waitForStill(page);
       await skillNode(page, "Next.js").hover();
       for (const name of ["Next.js", "React", "TypeScript", "JavaScript", "HTML & CSS"]) {
         await expect(skillNode(page, name)).toHaveAttribute("data-on-path", "true");
@@ -978,7 +982,10 @@ test.describe("skill map", () => {
         };
         const skill = await size(skillNode(page, "Python"));
         const hubs = skills(page).getByTestId("skill-hub");
-        await expect(hubs).toHaveCount(4);
+        const profile: { skillTree: unknown[] } = await (
+          await page.request.get("/api/profile")
+        ).json();
+        await expect(hubs).toHaveCount(profile.skillTree.length);
         for (const hub of await hubs.all()) {
           // A hexagonal crest with a double rune ring, about 1.5x a skill's disc.
           await expect(hub.getByTestId("hub-rune-ring")).toHaveCount(2);
@@ -1211,11 +1218,12 @@ test.describe("skill map", () => {
         if (node.id !== "@start") expect(node.y, node.id ?? "").toBeLessThan(start.y - 50);
       }
       // A hub's card opens below it, so its skills (above the hub) stay in view, clear of it.
-      const hub = skills(page).getByRole("button", { name: /^Front end branch/ });
+      // (DevOps is next to the start node; the outer branches are a pan away.)
+      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
       await hub.click();
       await expectCardUnderNode(page, hub);
       const cardTop = (await card(page).boundingBox())!.y;
-      for (const name of ["HTML & CSS", "JavaScript", "Tailwind CSS"]) {
+      for (const name of ["Docker", "CI/CD", "GitHub Actions"]) {
         const box = (await skillNode(page, name).getByTestId("node-focus-ring").boundingBox())!;
         expect(box.y + box.height, name).toBeLessThan(cardTop);
       }
@@ -1358,7 +1366,7 @@ test.describe("skill map", () => {
       const before = await viewState(page);
       // Start on a node: Chrome implicitly captures the touch to it, and the surface must keep
       // the gesture when it takes that capture over past the drag threshold.
-      const node = (await skillNode(page, "Node.js").boundingBox())!;
+      const node = (await skillNode(page, "Python").boundingBox())!;
       await touchDrag(page, node.x + node.width / 2, node.y + node.height / 2, 120, 0);
       const after = await viewState(page);
       const moved = (before.x - after.x) * before.scale;
@@ -1419,10 +1427,10 @@ test.describe("skill map", () => {
       await page.goto("/about");
       await waitForLiveView(page);
       await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
-      await skillNode(page, "Python").tap();
-      await expect(card(page)).toHaveAccessibleName("Python");
-      await expectCardUnderNode(page, skillNode(page, "Python"));
-      const { cardWidth } = await cardGeometry(page, skillNode(page, "Python"));
+      await skillNode(page, "DynamoDB").tap();
+      await expect(card(page)).toHaveAccessibleName("DynamoDB");
+      await expectCardUnderNode(page, skillNode(page, "DynamoDB"));
+      const { cardWidth } = await cardGeometry(page, skillNode(page, "DynamoDB"));
       expect(cardWidth).toBeLessThanOrEqual(0.9 * 375 + 1);
       // Tapping another node on the map (above the card) swaps it, centred again.
       await waitForStill(page);
@@ -1430,12 +1438,21 @@ test.describe("skill map", () => {
       await other.tap();
       await expect(other).toHaveAttribute("data-selected", "true");
       await expect(card(page)).toHaveCount(1);
-      await expect(skillNode(page, "Python")).toHaveAttribute("data-selected", "false");
+      await expect(skillNode(page, "DynamoDB")).toHaveAttribute("data-selected", "false");
       await expectCardUnderNode(page, other);
       // A tap outside the card (on the page above the map) closes it.
       await page.getByRole("heading", { level: 2, name: "Skills" }).tap();
       await expect(card(page)).toHaveCount(0);
       expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
+    });
+
+    test("Full view fits every node of the World tree too", async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("mochkai:skill-map-layout:v1", "tree"));
+      await page.goto("/about");
+      await expect(map(page)).toHaveAttribute("data-layout", "tree");
+      await waitForLiveView(page);
+      await page.getByRole("button", { name: "Full view" }).click();
+      await expect.poll(() => nodesOutsideFrame(page)).toEqual([]);
     });
 
     test("Full view fits every node in the frame; Centre returns to the default scale", async ({
@@ -1459,18 +1476,18 @@ test.describe("skill map", () => {
       await page.goto("/about");
       await waitForLiveView(page);
       await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
-      await skillNode(page, "Python").tap();
-      await expect(card(page)).toHaveAccessibleName("Python");
-      let g = await cardGeometry(page, skillNode(page, "Python"));
+      await skillNode(page, "DynamoDB").tap();
+      await expect(card(page)).toHaveAccessibleName("DynamoDB");
+      let g = await cardGeometry(page, skillNode(page, "DynamoDB"));
       // Pinch on the map above the card.
       await touchPinch(page, g.frame.x + g.frame.width / 2, g.frame.y + 110, 60, 200);
       await expect(card(page)).toHaveCount(0);
       expect(await currentScale(page)).toBeGreaterThan(DEFAULT_SCALE * 1.5);
       // A one-finger drag closes it too and pans with the finger.
       await page.getByRole("button", { name: "Centre" }).tap();
-      await skillNode(page, "Python").tap();
-      await expect(card(page)).toHaveAccessibleName("Python");
-      g = await cardGeometry(page, skillNode(page, "Python"));
+      await skillNode(page, "DynamoDB").tap();
+      await expect(card(page)).toHaveAccessibleName("DynamoDB");
+      g = await cardGeometry(page, skillNode(page, "DynamoDB"));
       const before = await viewState(page);
       await touchDrag(page, g.frame.x + 30, g.frame.y + 110, 120, 0);
       await expect(card(page)).toHaveCount(0);

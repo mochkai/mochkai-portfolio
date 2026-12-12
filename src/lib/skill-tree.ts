@@ -189,8 +189,22 @@ export const CONSTELLATION = {
   step: 94,
   /** Widest angle a branch may fan out over, in degrees. */
   wedgeDeg: 84,
-  /** Angle of the first hub (top left); the others follow clockwise at equal spacing. */
+  /** Angle of the first hub (top left); the others follow clockwise. */
   firstHubDeg: -135,
+  /** Space kept free between neighbouring branches, in degrees. */
+  sectorGapDeg: 6,
+  /** The same between weighted slices, whose crowded branches fill their slice to the edge. */
+  weightedGapDeg: 12,
+  /** Shares of the circle handed out by branch width to try (see `branchSectors`). */
+  sectorWeights: [0, 0.75],
+  /** Distance between the lanes a crowded row is staggered over. */
+  laneGap: 72,
+  /** Most lanes one row may use. */
+  maxLanes: 3,
+  /** How far a ring moves out per attempt while its content does not fit. */
+  growBy: 12,
+  /** Attempts per ring, a safety stop for impossible data. */
+  maxTries: 300,
 } as const;
 
 /** The approved World tree constants (desktop values from the prototype). */
@@ -475,15 +489,16 @@ function radians(degrees: number): number {
  *
  * @param from - Parent position in polar form (`r` from the start node, angle `a` in radians).
  * @param to - Child position in polar form.
+ * @param ring - Radius of the arc; halfway to the next step unless the parent's row is staggered.
  * @returns SVG path data.
  */
 export function radialEdgePath(
   from: { r: number; a: number },
   to: { r: number; a: number },
+  ring: number = from.r + CONSTELLATION.step / 2,
 ): string {
   const point = (r: number, a: number) => `${round(r * Math.cos(a))},${round(r * Math.sin(a))}`;
   if (from.r === 0) return `M0,0L${point(to.r, to.a)}`;
-  const ring = from.r + CONSTELLATION.step / 2;
   // Same angle: no arc, the connector runs straight out.
   const arc =
     Math.abs(to.a - from.a) < 1e-4
@@ -664,11 +679,15 @@ export function boxHitsCircle(box: Box, centre: { x: number; y: number }, radius
   // The point of the box closest to the centre.
   const x = Math.min(Math.max(centre.x, box.x), box.x + box.width);
   const y = Math.min(Math.max(centre.y, box.y), box.y + box.height);
-  return Math.hypot(x - centre.x, y - centre.y) < radius;
+  // Squared, not Math.hypot: the Constellation planner asks this very often.
+  return (x - centre.x) ** 2 + (y - centre.y) ** 2 < radius ** 2;
 }
 
 /** Clearance kept between a label and any other node or label, in map units. */
 export const LABEL_CLEARANCE = 3;
+
+/** How many labels {@link placeLabels} may move to the front of the queue. */
+const LABEL_RETRIES = 4;
 
 /** One node for {@link placeLabels}: where it is, its kind, label text and preferred sides. */
 export interface LabelCandidate {
@@ -688,12 +707,41 @@ export interface LabelCandidate {
  * chains in the Constellation, where the label under one skill would sit on the next, end up
  * with their labels beside the nodes.
  *
+ * When a label finds no clear side because earlier labels took the room, it is moved to the
+ * front of the queue and the labels are placed again, so the ones with more choice step aside.
+ *
  * @param nodes - Every node, in priority order (start node, hubs, then skills).
  * @returns Node id -> placement.
  */
 export function placeLabels(nodes: readonly LabelCandidate[]): Record<string, NodePlacement> {
+  let order = [...nodes];
+  let best = placeLabelsInOrder(order);
+  const promoted = new Set<string>();
+  let current = best;
+  while (current.stuck.length > 0 && promoted.size < LABEL_RETRIES) {
+    const next = current.stuck.find((id) => !promoted.has(id));
+    if (next === undefined) break;
+    promoted.add(next);
+    order = [...order.filter(({ id }) => id === next), ...order.filter(({ id }) => id !== next)];
+    current = placeLabelsInOrder(order);
+    if (current.stuck.length < best.stuck.length) best = current;
+  }
+  return best.positions;
+}
+
+/**
+ * One pass of {@link placeLabels}, in the given order.
+ *
+ * @param nodes - Every node, in the order to place them.
+ * @returns The placements, and the ids of the nodes that found no clear side.
+ */
+function placeLabelsInOrder(nodes: readonly LabelCandidate[]): {
+  positions: Record<string, NodePlacement>;
+  stuck: string[];
+} {
   const placed: Box[] = [];
   const positions: Record<string, NodePlacement> = {};
+  const stuck: string[] = [];
   /** Collisions of one label box with other nodes and the labels placed so far. */
   const collisions = (node: LabelCandidate, box: Box) => {
     const grown = {
@@ -702,10 +750,12 @@ export function placeLabels(nodes: readonly LabelCandidate[]): Record<string, No
       width: box.width + LABEL_CLEARANCE * 2,
       height: box.height + LABEL_CLEARANCE * 2,
     };
-    const nodeHits = nodes.filter(
-      (other) => other.id !== node.id && boxHitsCircle(grown, other, outerRadius(other.kind)),
-    ).length;
-    return nodeHits + placed.filter((label) => boxesOverlap(grown, label)).length;
+    let hits = 0;
+    for (const other of nodes) {
+      if (other !== node && boxHitsCircle(grown, other, outerRadius(other.kind))) hits++;
+    }
+    for (const label of placed) if (boxesOverlap(grown, label)) hits++;
+    return hits;
   };
   for (const node of nodes) {
     const sides = [...node.prefer, ...LABEL_SIDES.filter((side) => !node.prefer.includes(side))];
@@ -717,10 +767,11 @@ export function placeLabels(nodes: readonly LabelCandidate[]): Record<string, No
       if (hits === 0) break;
     }
     if (best === null) continue;
+    if (best.hits > 0) stuck.push(node.id);
     placed.push(best.box);
     positions[node.id] = { x: node.x, y: node.y, label: best.side };
   }
-  return positions;
+  return { positions, stuck };
 }
 
 /**
@@ -802,50 +853,288 @@ function finishLayout(
   return { kind, positions, edges, bounds: fitBoxes(boxes, SKILL_MAP_METRICS.padding) };
 }
 
+/** A point in polar form: distance from the start node and angle in radians. */
+interface Polar {
+  r: number;
+  a: number;
+}
+
+/** A Constellation being laid out: where the nodes are and where their connectors turn. */
+interface ConstellationPlan {
+  /** Node id -> position, for every node placed so far. */
+  polar: Map<string, Polar>;
+  /** Node id -> radius of the arc its outgoing connectors run along. */
+  turn: Map<string, number>;
+  /** A ring had to leave its approved radius to fit. */
+  grown: boolean;
+}
+
+/** The slice of the circle one branch fans out over, in radians. */
+interface BranchSector {
+  /** The hub's angle, the middle of the slice. */
+  centre: number;
+  /** How wide the branch's skill rows are. */
+  spread: number;
+}
+
+/**
+ * Splits the circle between the branches, clockwise from the first hub. `weight` is the share of
+ * the circle handed out by how many skills a branch has side by side in its widest row, so a
+ * crowded branch gets more room; the rest is split equally.
+ *
+ * @param map - The derived map.
+ * @param weight - 0 for equal slices, up to 1 for slices fully in proportion to the widest rows.
+ * @returns One sector per branch, in data order.
+ */
+function branchSectors(map: SkillMap, weight: number): BranchSector[] {
+  const { wedgeDeg, sectorGapDeg, weightedGapDeg, firstHubDeg } = CONSTELLATION;
+  const slots = map.branches.reduce((sum, branch) => sum + branch.slots, 0);
+  const widths = map.branches.map(
+    (branch) => 360 * ((1 - weight) / map.branches.length + (weight * branch.slots) / slots),
+  );
+  // With equal slices no branch fans wider than the approved wedge; a weighted slice is used up.
+  const widest = weight === 0 ? wedgeDeg : 180;
+  const gap = weight === 0 ? sectorGapDeg : weightedGapDeg;
+  let edge = firstHubDeg - (widths[0] ?? 0) / 2;
+  return map.branches.map((branch, index) => {
+    const centre = edge + widths[index] / 2;
+    edge += widths[index];
+    const wedge = Math.min(widest, widths[index] - gap);
+    // A narrow branch does not need its whole wedge.
+    return {
+      centre: radians(centre),
+      spread: radians(wedge * Math.min(1, branch.slots / 3 + 0.25)),
+    };
+  });
+}
+
+/**
+ * Whether a Constellation connector (see {@link radialEdgePath}) passes closer than `clear` to a
+ * point.
+ *
+ * @param from - The parent's position.
+ * @param to - The child's position.
+ * @param ring - Radius of the connector's arc.
+ * @param at - The point to keep clear of.
+ * @param clear - The distance to keep.
+ * @returns `true` when the connector runs through that circle.
+ */
+export function radialEdgeHits(
+  from: Polar,
+  to: Polar,
+  ring: number,
+  at: Polar,
+  clear: number,
+): boolean {
+  /** Distance from the point to a straight leg along angle `a`, between two radii. */
+  const legDistance = (a: number, r1: number, r2: number) => {
+    const along = at.r * Math.cos(at.a - a);
+    const r = Math.min(Math.max(along, Math.min(r1, r2)), Math.max(r1, r2));
+    return Math.hypot(along - r, at.r * Math.sin(at.a - a));
+  };
+  if (from.r === 0) return legDistance(to.a, 0, to.r) < clear;
+  if (legDistance(from.a, from.r, ring) < clear || legDistance(to.a, ring, to.r) < clear) {
+    return true;
+  }
+  // Beside the arc itself; past its ends the legs are closer.
+  const onArc = at.a > Math.min(from.a, to.a) && at.a < Math.max(from.a, to.a);
+  return onArc && Math.abs(at.r - ring) < clear;
+}
+
+/** A node's id, kind and visible label ({@link nodeLabels}). */
+type MapNodeLabel = ReturnType<typeof nodeLabels>[number];
+
+/**
+ * Places the labels of the nodes a plan holds so far.
+ *
+ * @param nodes - Every node of the map.
+ * @param plan - The plan; nodes it does not hold yet are left out.
+ * @returns Node id -> placement.
+ */
+function placePlan(
+  nodes: readonly MapNodeLabel[],
+  plan: ConstellationPlan,
+): Record<string, NodePlacement> {
+  const candidates = nodes.flatMap(({ id, kind, label }) => {
+    const at = plan.polar.get(id);
+    if (!at) return [];
+    // Hubs below the start node put their label above, facing the centre.
+    const prefer: LabelSide[] = kind === "hub" && Math.sin(at.a) > 1e-6 ? ["above"] : ["below"];
+    const x = round(at.r * Math.cos(at.a));
+    const y = round(at.r * Math.sin(at.a));
+    return [{ id, kind, text: label, x, y, prefer }];
+  });
+  return placeLabels(candidates);
+}
+
+/**
+ * Whether everything a plan holds so far has room: no two nodes touch, no connector runs through
+ * a node it does not join, and every label is clear of the other nodes and labels. The cheap
+ * checks come first, since the planner asks this for every radius it tries.
+ *
+ * @param nodes - Every node of the map.
+ * @param links - From {@link skillMapLinks}.
+ * @param plan - The plan; nodes it does not hold yet are ignored.
+ * @returns `true` when nothing collides.
+ */
+function planFits(
+  nodes: readonly MapNodeLabel[],
+  links: readonly SkillMapLink[],
+  plan: ConstellationPlan,
+): boolean {
+  const { polar, turn } = plan;
+  const discs = nodes.flatMap((node) => {
+    const at = polar.get(node.id);
+    if (!at) return [];
+    const x = at.r * Math.cos(at.a);
+    const y = at.r * Math.sin(at.a);
+    return [{ ...node, at, x, y, r: outerRadius(node.kind) }];
+  });
+  const touching = discs.some((a, i) =>
+    discs.slice(i + 1).some((b) => Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + LABEL_CLEARANCE),
+  );
+  if (touching) return false;
+
+  const crossed = links.some((link) => {
+    const from = polar.get(link.from);
+    const to = polar.get(link.to);
+    if (!from || !to) return false;
+    const ring = turn.get(link.from) ?? 0;
+    return discs.some(
+      ({ id, at, r }) =>
+        id !== link.from && id !== link.to && radialEdgeHits(from, to, ring, at, r),
+    );
+  });
+  if (crossed) return false;
+
+  const positions = placePlan(nodes, plan);
+  const labels = discs.map(({ id, kind, label }) => labelBox(kind, positions[id], label));
+  return labels.every(
+    (box, i) =>
+      discs.every((disc, j) => i === j || !boxHitsCircle(box, disc, disc.r)) &&
+      labels.slice(i + 1).every((other) => !boxesOverlap(box, other)),
+  );
+}
+
+/**
+ * Plans a Constellation inside the given sectors, moving a ring outward only when its content
+ * needs the room. Rings are filled from the inside out: the hubs, then every branch's first row,
+ * then every second row, and so on. Each branch has its own rings, so a crowded branch never
+ * pushes a sparse one out. A row starts one step beyond the row below it and takes the first
+ * arrangement that fits ({@link planFits}): on one ring, else staggered over two or three lanes
+ * `laneGap` apart, else the same a little further out.
+ *
+ * @param map - The derived map.
+ * @param sectors - From {@link branchSectors}.
+ * @returns The finished plan. Where everything fits at the approved spacing, this is exactly
+ *   `hubRadius` plus `step` per depth.
+ */
+function planConstellation(map: SkillMap, sectors: readonly BranchSector[]): ConstellationPlan {
+  const { hubRadius, step, laneGap, maxLanes, growBy, maxTries } = CONSTELLATION;
+  const nodes = nodeLabels(map);
+  const links = skillMapLinks(map);
+  const plan: ConstellationPlan = {
+    polar: new Map([[START_ID, { r: 0, a: 0 }]]),
+    turn: new Map(),
+    grown: false,
+  };
+
+  let hubRing: number = hubRadius;
+  for (let tries = 0; tries < maxTries; tries++) {
+    map.branches.forEach((branch, index) => {
+      plan.polar.set(branch.nodeId, { r: hubRing, a: sectors[index].centre });
+      plan.turn.set(branch.nodeId, hubRing + step / 2);
+    });
+    if (planFits(nodes, links, plan)) break;
+    hubRing += growBy;
+    plan.grown = true;
+  }
+
+  // The outermost radius each branch has used so far.
+  const reach = map.branches.map(() => hubRing);
+  const rows = map.branches.map((branch, index) => {
+    const skills = map.skills.filter((skill) => skill.branchId === branch.id);
+    return Array.from({ length: branch.depth }, (_, depth) =>
+      skills
+        .filter((skill) => skill.depth === depth + 1)
+        .sort((a, b) => a.offset - b.offset)
+        .map((skill) => ({
+          id: skill.id,
+          a: sectors[index].centre + (skill.offset - 0.5) * sectors[index].spread,
+        })),
+    );
+  });
+  const deepest = Math.max(0, ...map.branches.map((branch) => branch.depth));
+  for (let depth = 0; depth < deepest; depth++) {
+    map.branches.forEach((_, index) => {
+      const row = rows[index][depth] ?? [];
+      if (row.length === 0) return;
+      const inner = reach[index] + step;
+      /** Puts the row on `lanes` rings, the outermost at `outer`; says whether it fits there. */
+      const tryRow = (outer: number, lanes: number) => {
+        row.forEach(({ id, a }, at) => {
+          plan.polar.set(id, { r: outer - (lanes - 1 - (at % lanes)) * laneGap, a });
+          plan.turn.set(id, outer + step / 2);
+        });
+        reach[index] = outer;
+        return planFits(nodes, links, plan);
+      };
+      for (let tries = 0; tries < maxTries; tries++) {
+        const outer = inner + tries * growBy;
+        for (let lanes = 1; lanes <= Math.min(maxLanes, row.length); lanes++) {
+          if (outer - (lanes - 1) * laneGap < inner) break;
+          if (tryRow(outer, lanes)) return;
+          plan.grown = true;
+        }
+      }
+    });
+  }
+  return plan;
+}
+
 /**
  * The Constellation layout: the start node at the origin, the hubs on a ring around it (the
  * first at the top left, then clockwise; with four branches they sit on the diagonals) and each
- * branch's skills on rings further out, one step per depth, fanned across a wedge that narrows
- * for narrow branches. Hub labels sit on the side facing the start node.
+ * branch's skills on rings further out, one per depth (a crowded row may be staggered over a few
+ * lanes), fanned across its own slice of the circle. Hub labels sit on the side facing the start node.
+ *
+ * A map that fits at the approved spacing keeps it. A crowded one is planned twice, with equal
+ * slices and with slices weighted towards the crowded branches, growing its rings as needed
+ * ({@link planConstellation}), and the more compact plan wins. No randomness and no measuring:
+ * the same data always gives the same map.
  *
  * @param map - The derived map.
  * @returns Positions, arc connectors and the fitted box.
  */
 export function layoutConstellation(map: SkillMap): SkillMapLayout {
-  const { hubRadius, step, wedgeDeg, firstHubDeg } = CONSTELLATION;
-  const sector = 360 / Math.max(1, map.branches.length);
-  // With more than four branches the wedges shrink so neighbouring branches never overlap.
-  const wedge = radians(Math.min(wedgeDeg, sector - 6));
-  const polar = new Map<string, { r: number; a: number }>([[START_ID, { r: 0, a: 0 }]]);
-  const branchAngle = new Map<string, number>();
-  map.branches.forEach((branch, index) => {
-    const angle = radians(firstHubDeg + index * sector);
-    branchAngle.set(branch.id, angle);
-    polar.set(branch.nodeId, { r: hubRadius, a: angle });
-  });
-  const slots = new Map(map.branches.map((branch) => [branch.id, branch.slots]));
-  for (const skill of map.skills) {
-    const centre = branchAngle.get(skill.branchId) ?? 0;
-    const spread = wedge * Math.min(1, (slots.get(skill.branchId) ?? 1) / 3 + 0.25);
-    polar.set(skill.id, {
-      r: hubRadius + skill.depth * step,
-      a: centre + (skill.offset - 0.5) * spread,
-    });
+  const centre: Polar = { r: 0, a: 0 };
+  /** Labels and draws one plan. */
+  const draw = (plan: ConstellationPlan) => {
+    const { polar, turn } = plan;
+    return finishLayout(
+      map,
+      "constellation",
+      placePlan(nodeLabels(map), plan),
+      skillMapLinks(map).map((link) => ({
+        ...link,
+        d: radialEdgePath(
+          polar.get(link.from) ?? centre,
+          polar.get(link.to) ?? centre,
+          turn.get(link.from),
+        ),
+      })),
+    );
+  };
+  let best: SkillMapLayout | null = null;
+  for (const weight of CONSTELLATION.sectorWeights) {
+    const plan = planConstellation(map, branchSectors(map, weight));
+    const layout = draw(plan);
+    // The first weight is 0, the approved equal slices: when they fit as they are, keep them.
+    if (!plan.grown) return layout;
+    const size = ({ bounds }: SkillMapLayout) => bounds.width * bounds.height;
+    if (best === null || size(layout) < size(best)) best = layout;
   }
-
-  const positions = placeLabels(
-    labelCandidates(map, (id, kind) => {
-      const { r, a } = polar.get(id) ?? { r: 0, a: 0 };
-      // Hubs below the start node put their label above, facing the centre.
-      const prefer: LabelSide[] = kind === "hub" && Math.sin(a) > 1e-6 ? ["above"] : ["below"];
-      return { x: round(r * Math.cos(a)), y: round(r * Math.sin(a)), prefer };
-    }),
-  );
-  const edges = skillMapLinks(map).map((link) => ({
-    ...link,
-    d: radialEdgePath(polar.get(link.from) ?? { r: 0, a: 0 }, polar.get(link.to) ?? { r: 0, a: 0 }),
-  }));
-  return finishLayout(map, "constellation", positions, edges);
+  return best!;
 }
 
 /**

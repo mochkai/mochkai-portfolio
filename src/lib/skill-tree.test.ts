@@ -33,6 +33,7 @@ import {
   layoutWorldTree,
   nodeBox,
   pathToStart,
+  radialEdgeHits,
   radialEdgePath,
   rovingIndex,
   skillMapLinks,
@@ -93,6 +94,36 @@ const aiChain: SkillTreeBranchInput = {
     { id: "langgraph", name: "LangGraph", rank: "learning", requires: ["ai-agents"] },
   ],
 };
+
+/** A small map of four branches, which fits at the approved spacing. */
+const fourBranches = [frontEnd, backEnd, opsChain, aiChain];
+
+/**
+ * A made-up branch: `roots` skills on the hub, then `children` skills on the first of them.
+ *
+ * @param id - The branch id, also the prefix of its skill ids.
+ * @param roots - Skills on the hub.
+ * @param children - Skills that require the first root.
+ */
+function crowdedBranch(id: string, roots: number, children = 0): SkillTreeBranchInput {
+  return {
+    id,
+    name: `Branch ${id}`,
+    skills: [
+      ...Array.from({ length: roots }, (_, index) => ({
+        id: `${id}-root-${index}`,
+        name: `Root skill ${id}${index}`,
+        rank: "mastered" as const,
+      })),
+      ...Array.from({ length: children }, (_, index) => ({
+        id: `${id}-child-${index}`,
+        name: `Child skill ${id}${index}`,
+        rank: "learning" as const,
+        requires: [`${id}-root-0`],
+      })),
+    ],
+  };
+}
 
 describe("findSkillTreeIssues", () => {
   it("accepts a valid tree, including the real profile.json", () => {
@@ -364,6 +395,29 @@ describe("connector paths", () => {
     expect(radialEdgePath({ r: 130, a: 0 }, { r: 224, a: 0 })).toBe("M130,0L177,0L224,0");
   });
 
+  it("turns on a given ring, for a parent whose row is staggered over lanes", () => {
+    expect(radialEdgePath({ r: 130, a: 0 }, { r: 400, a: Math.PI / 2 }, 300)).toBe(
+      "M130,0L300,0A300,300 0 0 1 0,300L0,400",
+    );
+  });
+
+  it("tells which points a radial connector passes", () => {
+    const from = { r: 100, a: 0 };
+    const to = { r: 300, a: 1 };
+    const hits = (at: { r: number; a: number }) => radialEdgeHits(from, to, 200, at, 10);
+    // On the first leg, the arc and the last leg.
+    expect(hits({ r: 150, a: 0 })).toBe(true);
+    expect(hits({ r: 195, a: 0.5 })).toBe(true);
+    expect(hits({ r: 250, a: 1 })).toBe(true);
+    // Inside the arc, past both ends, and off to the side.
+    expect(hits({ r: 150, a: 0.5 })).toBe(false);
+    expect(hits({ r: 320, a: 1 })).toBe(false);
+    expect(hits({ r: 200, a: 1.2 })).toBe(false);
+    // The spoke from the start node.
+    expect(radialEdgeHits({ r: 0, a: 0 }, to, 0, { r: 150, a: 1 }, 10)).toBe(true);
+    expect(radialEdgeHits({ r: 0, a: 0 }, to, 0, { r: 150, a: 0 }, 10)).toBe(false);
+  });
+
   it("steps the World tree connector through its bus line", () => {
     expect(treeEdgePath({ x: 0, y: 0 }, { x: -120, y: 130 }, 65)).toBe("M0,0V65H-120V130");
     expect(treeEdgePath({ x: 40, y: 130 }, { x: 40, y: 222 }, 176)).toBe("M40,130V222");
@@ -468,6 +522,20 @@ describe("placeLabels", () => {
     expect(positions.b.label).toBe("below");
   });
 
+  it("lets an earlier label step aside for a later one that has only one clear side", () => {
+    // Discs shut A in on the left, the right and below, and the other label wants the spot above
+    // A first.
+    const positions = placeLabels([
+      { id: "up", kind: "skill", x: 0, y: -92, text: "Upstairs", prefer: ["below"] },
+      { id: "left", kind: "skill", x: -70, y: 0, text: "L", prefer: ["below"] },
+      { id: "right", kind: "skill", x: 70, y: 0, text: "R", prefer: ["below"] },
+      { id: "down", kind: "skill", x: 0, y: 70, text: "D", prefer: ["below"] },
+      { id: "a", kind: "skill", x: 0, y: 0, text: "A", prefer: ["below"] },
+    ]);
+    expect(positions.a.label).toBe("above");
+    expect(positions.up.label).not.toBe("below");
+  });
+
   it("moves a label off another label", () => {
     const positions = placeLabels([
       { id: "a", kind: "skill", x: 0, y: 0, text: "A long name", prefer: ["right"] },
@@ -509,7 +577,7 @@ describe("labels never cover nodes or other labels", () => {
   });
 
   it("in the Constellation, along a one-wide diagonal chain", () => {
-    const chainMap = deriveSkillMap([frontEnd, backEnd, opsChain, aiChain]);
+    const chainMap = deriveSkillMap(fourBranches);
     const layout = layoutConstellation(chainMap);
     expect(labelCollisions(chainMap, layout)).toEqual([]);
     // Below would put "Prompt engineering" on AI agents, the next node down the diagonal.
@@ -535,46 +603,157 @@ describe("labels never cover nodes or other labels", () => {
   });
 });
 
+/** Distance of a node from the start node. */
+function radiusIn(layout: SkillMapLayout, id: string) {
+  return Math.hypot(layout.positions[id].x, layout.positions[id].y);
+}
+
+/** Angle of a node from the start node, in degrees. */
+function angleIn(layout: SkillMapLayout, id: string) {
+  return (Math.atan2(layout.positions[id].y, layout.positions[id].x) * 180) / Math.PI;
+}
+
+/** The angle between two directions, in degrees, the short way round. */
+function angleBetween(a: number, b: number) {
+  const turn = Math.abs(a - b) % 360;
+  return Math.min(turn, 360 - turn);
+}
+
+/** Points along a connector drawn by {@link radialEdgePath}, about 4 units apart. */
+function pointsAlong(d: string) {
+  const [start, ...rest] = d.slice(1).split(/(?=[LA])/);
+  const pair = (text: string) => text.split(",").map(Number) as [number, number];
+  let from = pair(start);
+  const points = [from];
+  for (const part of rest) {
+    const to = pair(part.slice(1).split(" ").pop()!);
+    const arc = part.startsWith("A");
+    const radius = Math.hypot(...to);
+    const a1 = Math.atan2(from[1], from[0]);
+    // Around the origin, the short way.
+    const sweep =
+      ((((Math.atan2(to[1], to[0]) - a1) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    const length = arc ? Math.abs(sweep) * radius : Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const steps = Math.max(1, Math.ceil(length / 4));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      points.push(
+        arc
+          ? [radius * Math.cos(a1 + sweep * t), radius * Math.sin(a1 + sweep * t)]
+          : [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t],
+      );
+    }
+    from = to;
+  }
+  return points;
+}
+
+/** Every connector drawn across the disc of a node it does not join, as "<from>><to> hits <id>". */
+function connectorCollisions(map: ReturnType<typeof deriveSkillMap>, layout: SkillMapLayout) {
+  return layout.edges.flatMap((edge) => {
+    const points = pointsAlong(edge.d);
+    return nodeLabels(map)
+      .filter(({ id, kind }) => {
+        if (id === edge.from || id === edge.to) return false;
+        const { x, y } = layout.positions[id];
+        return points.some(([px, py]) => Math.hypot(px - x, py - y) < drawnRadius(kind));
+      })
+      .map(({ id }) => `${edge.from}>${edge.to} hits ${id}`);
+  });
+}
+
 describe("layoutConstellation", () => {
   const map = deriveSkillMap(profileData.skillTree as SkillTreeBranchInput[]);
   const layout = layoutConstellation(map);
-  /** Distance from the start node. */
-  const radiusOf = (id: string) => Math.hypot(layout.positions[id].x, layout.positions[id].y);
-  /** Angle from the start node, in degrees. */
-  const angleOf = (id: string) =>
-    (Math.atan2(layout.positions[id].y, layout.positions[id].x) * 180) / Math.PI;
 
-  it("puts the start node at the origin and the four hubs on the diagonals", () => {
+  it("puts the start node at the origin and the hubs on one ring around it, clockwise", () => {
     expect(layout.positions[START_ID]).toMatchObject({ x: 0, y: 0 });
     const hubs = map.branches.map((branch) => branch.nodeId);
-    expect(hubs.map((id) => Math.round(angleOf(id)))).toEqual([-135, -45, 45, 135]);
-    for (const id of hubs) expect(radiusOf(id)).toBeCloseTo(CONSTELLATION.hubRadius, 0);
+    for (const id of hubs) {
+      expect(radiusIn(layout, id)).toBeCloseTo(CONSTELLATION.hubRadius, 0);
+    }
+    expect(angleIn(layout, hubs[0])).toBeCloseTo(CONSTELLATION.firstHubDeg, 0);
+    const turns = hubs.map((id) => (angleIn(layout, id) - angleIn(layout, hubs[0]) + 360) % 360);
+    expect(turns).toEqual([...turns].sort((a, b) => a - b));
   });
 
-  it("puts each skill one step further out per depth, inside its branch's wedge", () => {
-    for (const skill of map.skills) {
-      expect(radiusOf(skill.id)).toBeCloseTo(
-        CONSTELLATION.hubRadius + skill.depth * CONSTELLATION.step,
-        0,
-      );
-      const hubAngle = angleOf(hubNodeId(skill.branchId));
-      expect(Math.abs(angleOf(skill.id) - hubAngle)).toBeLessThanOrEqual(
-        CONSTELLATION.wedgeDeg / 2 + 0.1,
-      );
+  it("keeps every branch in its own slice, each row further out than the one before", () => {
+    for (const branch of map.branches) {
+      const skills = map.skills.filter((skill) => skill.branchId === branch.id);
+      const hubAngle = angleIn(layout, branch.nodeId);
+      for (const skill of skills) {
+        const angle = angleIn(layout, skill.id);
+        // Less than a third of the circle in all, for the widest branch.
+        expect(angleBetween(angle, hubAngle), skill.id).toBeLessThan(60);
+        for (const other of skills.filter(({ depth }) => depth === skill.depth + 1)) {
+          expect(radiusIn(layout, other.id) - radiusIn(layout, skill.id)).toBeGreaterThan(
+            CONSTELLATION.step - 1,
+          );
+        }
+      }
     }
-    // A one-wide branch runs straight out along its hub's ray.
-    const chain = layoutConstellation(deriveSkillMap([frontEnd, backEnd, opsChain, aiChain]));
-    const at = chain.positions["langgraph"];
-    expect(Math.round((Math.atan2(at.y, at.x) * 180) / Math.PI)).toBe(135);
   });
 
   it("puts hub labels on the side facing the start node", () => {
-    expect(map.branches.map((branch) => layout.positions[branch.nodeId].label)).toEqual([
+    for (const branch of map.branches) {
+      const { y, label } = layout.positions[branch.nodeId];
+      expect(label, branch.id).toBe(y > 0 ? "above" : "below");
+    }
+  });
+
+  it("keeps the approved spacing for a small map of four branches", () => {
+    const small = deriveSkillMap(fourBranches);
+    const four = layoutConstellation(small);
+    const hubs = small.branches.map((branch) => branch.nodeId);
+    expect(hubs.map((id) => Math.round(angleIn(four, id)))).toEqual([-135, -45, 45, 135]);
+    expect(hubs.map((id) => four.positions[id].label)).toEqual([
       "below",
       "below",
       "above",
       "above",
     ]);
+    for (const id of hubs) expect(radiusIn(four, id)).toBeCloseTo(CONSTELLATION.hubRadius, 0);
+    for (const skill of small.skills) {
+      expect(radiusIn(four, skill.id)).toBeCloseTo(
+        CONSTELLATION.hubRadius + skill.depth * CONSTELLATION.step,
+        0,
+      );
+      const hubAngle = angleIn(four, hubNodeId(skill.branchId));
+      expect(angleBetween(angleIn(four, skill.id), hubAngle)).toBeLessThanOrEqual(
+        CONSTELLATION.wedgeDeg / 2 + 0.1,
+      );
+    }
+    // A one-wide branch runs straight out along its hub's ray.
+    expect(Math.round(angleIn(four, "langgraph"))).toBe(135);
+  });
+
+  it("never runs a connector through a node it does not join", () => {
+    expect(connectorCollisions(map, layout)).toEqual([]);
+    // The check does see a hit: the same map with a node moved onto a spoke.
+    const spoke = layout.positions[map.branches[0].nodeId];
+    const moved = { ...layout.positions["git"], x: spoke.x / 2, y: spoke.y / 2 };
+    expect(
+      connectorCollisions(map, { ...layout, positions: { ...layout.positions, git: moved } }),
+    ).toContain(`@start>${map.branches[0].nodeId} hits git`);
+  });
+
+  it("stays compact: every first row near its hub, no branch pushed out by another", () => {
+    const { hubRadius, step, laneGap, maxLanes } = CONSTELLATION;
+    for (const branch of map.branches) {
+      const first = map.skills.filter((skill) => skill.branchId === branch.id && skill.depth === 1);
+      const radii = first.map((skill) => radiusIn(layout, skill.id));
+      // The lane nearest the hub is within half a step of the approved ring.
+      expect(Math.min(...radii), branch.id).toBeLessThan(hubRadius + step * 1.5);
+      expect(Math.max(...radii), branch.id).toBeLessThan(
+        hubRadius + step * 1.5 + laneGap * (maxLanes - 1),
+      );
+    }
+  });
+
+  it("is deterministic and leaves the map alone", () => {
+    const again = deriveSkillMap(profileData.skillTree as SkillTreeBranchInput[]);
+    expect(layoutConstellation(again)).toEqual(layout);
+    expect(again).toEqual(map);
   });
 
   it("runs a connector that skips rings straight out through the rings in between", () => {
@@ -627,6 +806,72 @@ describe("layoutConstellation", () => {
   });
 });
 
+describe("layoutConstellation growing to fit", () => {
+  /** Every problem in a Constellation: touching nodes, covered labels and crossed nodes. */
+  const problemsIn = (tree: readonly SkillTreeBranchInput[]) => {
+    const map = deriveSkillMap(tree);
+    const layout = layoutConstellation(map);
+    const nodes = nodeLabels(map);
+    const touching = nodes.flatMap((a, i) =>
+      nodes.slice(i + 1).flatMap((b) => {
+        const [p, q] = [layout.positions[a.id], layout.positions[b.id]];
+        const gap = Math.hypot(p.x - q.x, p.y - q.y) - outerRadius(a.kind) - outerRadius(b.kind);
+        return gap > 0 ? [] : [`${a.id} touches ${b.id}`];
+      }),
+    );
+    return [...touching, ...labelCollisions(map, layout), ...connectorCollisions(map, layout)];
+  };
+
+  it.each([
+    ["one branch", [crowdedBranch("a", 12, 9)]],
+    ["two branches", [crowdedBranch("a", 1, 15), crowdedBranch("b", 8)]],
+    ["four crowded branches", ["a", "b", "c", "d"].map((id) => crowdedBranch(id, 10, 10))],
+    [
+      "a crowded branch among sparse ones",
+      [crowdedBranch("a", 14), ...["b", "c", "d", "e"].map((id) => crowdedBranch(id, 1))],
+    ],
+    ["more hubs than the ring holds", [..."abcdefghijkl"].map((id) => crowdedBranch(id, 2))],
+  ])("finds room for %s", (_, tree) => {
+    expect(problemsIn(tree)).toEqual([]);
+  });
+
+  it("staggers a crowded row over lanes and moves the next row past them", () => {
+    const map = deriveSkillMap([crowdedBranch("a", 16, 2), ...fourBranches.slice(1)]);
+    const layout = layoutConstellation(map);
+    const roots = map.skills.filter(({ id }) => id.startsWith("a-root"));
+    const radii = roots.map(({ id }) => radiusIn(layout, id));
+    const lanes = new Set(radii.map((r) => Math.round(r / 4)));
+    expect(lanes.size).toBeGreaterThan(1);
+    expect(lanes.size).toBeLessThanOrEqual(CONSTELLATION.maxLanes);
+    expect(radiusIn(layout, "a-child-0")).toBeGreaterThan(
+      Math.max(...radii) + CONSTELLATION.step - 1,
+    );
+    // The sparse branches keep the approved rings.
+    expect(radiusIn(layout, "git")).toBeCloseTo(CONSTELLATION.hubRadius + CONSTELLATION.step, 0);
+    expect(radiusIn(layout, "langgraph")).toBeCloseTo(
+      CONSTELLATION.hubRadius + CONSTELLATION.step * 4,
+      0,
+    );
+  });
+
+  it("gives a crowded branch a wider slice of the circle", () => {
+    const tree = [
+      crowdedBranch("a", 14),
+      ...["b", "c", "d", "e"].map((id) => crowdedBranch(id, 1)),
+    ];
+    const layout = layoutConstellation(deriveSkillMap(tree));
+    const at = (id: string) => angleIn(layout, hubNodeId(id));
+    expect(angleBetween(at("a"), at("b"))).toBeGreaterThan(angleBetween(at("b"), at("c")) + 10);
+  });
+
+  it("pushes the hub ring out when the hubs themselves do not fit", () => {
+    const layout = layoutConstellation(
+      deriveSkillMap([..."abcdefghijkl"].map((id) => crowdedBranch(id, 2))),
+    );
+    expect(radiusIn(layout, hubNodeId("a"))).toBeGreaterThan(CONSTELLATION.hubRadius);
+  });
+});
+
 describe("layoutWorldTree", () => {
   const map = deriveSkillMap(profileData.skillTree as SkillTreeBranchInput[]);
   const layout = layoutWorldTree(map);
@@ -655,10 +900,12 @@ describe("layoutWorldTree", () => {
     for (const edge of layout.edges) {
       expect(layout.positions[edge.to].y, edge.to).toBeLessThan(layout.positions[edge.from].y);
     }
-    const hub = layout.positions["@hub-frontend"];
-    expect(layout.positions["html-css"].x).toBe(hub.x);
-    expect(layout.positions["javascript"].x).toBeLessThan(hub.x);
-    expect(layout.positions["tailwind-css"].x).toBeGreaterThan(hub.x);
+    // A lone skill sits right above its hub, and a pair on either side of it.
+    const { positions } = layoutWorldTree(deriveSkillMap(fourBranches));
+    const hub = positions["@hub-frontend"];
+    expect(positions["html-css"].x).toBe(hub.x);
+    expect(positions["javascript"].x).toBeLessThan(hub.x);
+    expect(positions["tailwind"].x).toBeGreaterThan(hub.x);
   });
 
   it("steps every connector and fits the map in its bounds", () => {
