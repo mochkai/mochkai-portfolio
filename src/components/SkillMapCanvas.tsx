@@ -1,6 +1,7 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useMemo, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import type { MapViewport } from "@/lib/hooks/use-map-viewport";
+import { foldedEdgeStyle, foldedNodeStyle, skillFolds } from "@/lib/skill-fold";
 import {
   START_ID,
   hubNodeLabel,
@@ -10,6 +11,8 @@ import {
   startNodeLabel,
   type SkillMap,
   type SkillMapLayout,
+  type SkillMapLink,
+  type SkillMapSkill,
 } from "@/lib/skill-tree";
 import { SkillMapLabel } from "./SkillMapLabel";
 import { SkillMapNode } from "./SkillMapNode";
@@ -29,6 +32,8 @@ export interface SkillMapCanvasProps {
   /** The node traced right now (hovered or selected); keys the lit overlay so it re-charges. */
   tracedId: string | null;
   selectedId: string | null;
+  /** Ids of the branches folded into their hubs. */
+  collapsed: ReadonlySet<string>;
   /** The map's one Tab stop. */
   tabbableId: string;
   /** Prefix for element ids (from `useId`). */
@@ -67,6 +72,9 @@ export const SKILL_STAGGER_MS = 35;
  * toolbars (z-40), so neither the card nor the emblem ever covers a control. While its card is
  * open, the node moves out of the map SVG into that emblem layer (a second SVG with the same
  * `viewBox`, so it stays exactly in place), so the card never hides it.
+ *
+ * A collapsed branch stays in the DOM, folded into its hub and hidden (`skillFolds`, with the
+ * `skill-fold` transition under `motion-safe:`), so nothing else on the map moves.
  */
 export function SkillMapCanvas({
   map,
@@ -77,6 +85,7 @@ export function SkillMapCanvas({
   path,
   tracedId,
   selectedId,
+  collapsed,
   tabbableId,
   idPrefix,
   dialogId,
@@ -97,6 +106,31 @@ export function SkillMapCanvas({
   const hubsById = new Map(map.branches.map((branch) => [branch.nodeId, branch]));
   /** Whether a node is drawn in the map SVG (the open node is drawn in the emblem layer). */
   const inMap = (id: string) => id !== selectedId;
+  const folds = useMemo(() => skillFolds(map), [map]);
+  /** Whether a skill is folded into its branch's hub. */
+  const isFolded = (skill: SkillMapSkill) => collapsed.has(skill.branchId);
+  /** The fold props of a skill's node or name. */
+  const foldProps = (skill: SkillMapSkill) => {
+    const fold = folds.get(skill.id)!;
+    const folded = isFolded(skill);
+    return {
+      className: "skill-fold",
+      "data-folded": folded,
+      "aria-hidden": folded || undefined,
+      style: foldedNodeStyle(positions[skill.id], positions[fold.into], fold, folded),
+    };
+  };
+  /** The fold props of a connector; the ones to the hubs never fold. */
+  const edgeFoldProps = (edge: SkillMapLink) => {
+    const skill = skillsById.get(edge.to);
+    if (!skill) return {};
+    const folded = isFolded(skill);
+    return {
+      className: "skill-fold",
+      "data-folded": folded,
+      style: foldedEdgeStyle(positions[edge.from], folds.get(skill.id)!, folded),
+    };
+  };
   /** Props every node shares. */
   const common = (id: string) => ({
     id,
@@ -106,6 +140,7 @@ export function SkillMapCanvas({
     tabbable: tabbableId === id,
     dialogId,
     glowId,
+    drawingId: `${idPrefix}-node-${id}`,
     onActivate,
     onFocusNode,
     onBlurNode,
@@ -147,6 +182,7 @@ export function SkillMapCanvas({
           accessibleName={hubNodeLabel(hub)}
           labelText={hub.name}
           iconName={hub.iconName}
+          hiddenCount={collapsed.has(hub.id) ? hub.skillIds.length : null}
           unlockDelayMs={0}
         />
       );
@@ -216,6 +252,7 @@ export function SkillMapCanvas({
                 data-from={edge.from}
                 data-to={edge.to}
                 data-lit={isLinkOnPath(edge, path)}
+                {...edgeFoldProps(edge)}
               />
             ))}
           </g>
@@ -262,44 +299,53 @@ export function SkillMapCanvas({
               data-testid="skill-branch"
               data-branch-id={branch.id}
             >
-              {inMap(branch.nodeId) && renderNode(branch.nodeId)}
+              {renderNode(branch.nodeId)}
               {map.skills
                 .filter((skill) => skill.branchId === branch.id && inMap(skill.id))
-                .map((skill) => renderNode(skill.id))}
+                .map((skill) => (
+                  <g key={skill.id} {...foldProps(skill)}>
+                    {renderNode(skill.id)}
+                  </g>
+                ))}
             </g>
           ))}
+
+          {/* The node nearest to a hovering pointer, drawn again above its neighbours. */}
+          <use data-magnify-top="" aria-hidden="true" className="pointer-events-none" />
 
           <g aria-hidden="true">
             {inMap(START_ID) && (
               <SkillMapLabel
+                id={START_ID}
                 kind="start"
                 placement={positions[START_ID]}
                 text={nodeLabelText("start", "")}
                 lit
               />
             )}
-            {map.branches
-              .filter((branch) => inMap(branch.nodeId))
-              .map((branch) => (
-                <SkillMapLabel
-                  key={branch.id}
-                  kind="hub"
-                  placement={positions[branch.nodeId]}
-                  text={branch.name}
-                  lit
-                />
-              ))}
+            {map.branches.map((branch) => (
+              <SkillMapLabel
+                key={branch.id}
+                id={branch.nodeId}
+                kind="hub"
+                placement={positions[branch.nodeId]}
+                text={branch.name}
+                lit
+              />
+            ))}
             {/* The open node's name is in its card, so its label hides while it is the emblem. */}
             {map.skills
               .filter((skill) => inMap(skill.id))
               .map((skill) => (
-                <SkillMapLabel
-                  key={skill.id}
-                  kind="skill"
-                  placement={positions[skill.id]}
-                  text={skill.name}
-                  lit={lit(skill.id)}
-                />
+                <g key={skill.id} {...foldProps(skill)}>
+                  <SkillMapLabel
+                    id={skill.id}
+                    kind="skill"
+                    placement={positions[skill.id]}
+                    text={skill.name}
+                    lit={lit(skill.id)}
+                  />
+                </g>
               ))}
           </g>
         </svg>

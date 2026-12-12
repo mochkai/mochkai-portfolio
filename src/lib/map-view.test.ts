@@ -4,6 +4,7 @@ import {
   DRAG_THRESHOLD_PX,
   MAX_SCALE,
   MIN_LABEL_PX,
+  MIN_START_SCALE,
   boxViewBox,
   cardAnchorY,
   revealScrollDelta,
@@ -21,6 +22,7 @@ import {
   pinchView,
   readableScale,
   sameView,
+  startScale,
   startView,
   viewBoxFor,
   viewWithPointAt,
@@ -73,19 +75,43 @@ describe("fitView and startView", () => {
     expect(desktop.height / full.scale).toBeGreaterThanOrEqual(bounds.height - 0.01);
   });
 
-  it("pins the start node near the bottom for a map that grows upward", () => {
+  it("pins the start node near the top for a map that starts there", () => {
     const start = { x: 30, y: -80 };
     const frame = { width: 400, height: 600 };
-    const view = startView(start, DEFAULT_SCALE, { frame, below: 60, bottomPx: 88 });
-    // Horizontally centred; its lowest point (60 units below) is 88 px above the bottom.
+    const view = startView(start, DEFAULT_SCALE, { frame, above: 60, topPx: 76 });
+    // Horizontally centred; its highest point (60 units above) is 76 px below the top.
     const at = mapToFrame(view, frame, start);
     expect(at.x).toBe(200);
-    expect(at.y + 60 * DEFAULT_SCALE).toBeCloseTo(600 - 88, 10);
+    expect(at.y - 60 * DEFAULT_SCALE).toBeCloseTo(76, 10);
     expect(view.scale).toBe(DEFAULT_SCALE);
   });
 
   it("takes another scale when asked", () => {
     expect(startView({ x: 0, y: 0 }, 2)).toEqual({ cx: 0, cy: 0, scale: 2 });
+  });
+});
+
+describe("startScale", () => {
+  const reach = { near: { x: 240, y: 240 }, far: { x: 430, y: 420 } };
+
+  it("keeps the default scale wherever the nearest nodes fit side by side", () => {
+    for (const width of [480, 768, 1280]) {
+      expect(startScale({ width, height: 400 }, reach)).toBe(DEFAULT_SCALE);
+    }
+  });
+
+  it("zooms out just enough to show the far reach on a narrower frame", () => {
+    const area = { width: 400, height: 600 };
+    const scale = startScale(area, reach);
+    expect(scale).toBeCloseTo(400 / 860, 10);
+    // The height decides where it is the tighter side.
+    expect(startScale({ width: 400, height: 350 }, reach)).toBeCloseTo(350 / 840, 10);
+  });
+
+  it("never zooms out past the limit, nor in past the default", () => {
+    expect(startScale({ width: 200, height: 200 }, reach)).toBe(MIN_START_SCALE);
+    const near = { near: { x: 240, y: 10 }, far: { x: 100, y: 10 } };
+    expect(startScale({ width: 400, height: 400 }, near)).toBe(DEFAULT_SCALE);
   });
 });
 

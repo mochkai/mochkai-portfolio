@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Skill map filled in (#78), in `src/data/profile.json`: 50 new skills with owner-set ranks, and SQL raised to mastered.
+  - Each branch is now grouped under **master skills** that lead to their tools (for example Automated testing > Unit testing > Vitest): 16 new ones, such as Web fundamentals, Databases, Cloud infrastructure and Graphic design, next to existing skills that lead their own group (LLM integration, RAG, Agentic workflows, SQL). Prerequisites across groups are gone (React no longer hangs off TypeScript).
+  - Front end gains mobile (React Native, Android, iOS); Back end gains Java, Spring, FastAPI, pandas and four databases; DevOps gains Docker, CI/CD, GitHub Actions, Netlify and the testing tools; AI dev gains prompt engineering, the Anthropic and OpenAI APIs, OpenRouter, local LLMs, vector databases and MCP.
+  - New **Design** branch, the map's fifth: design, video, 3D and diagramming tools.
+  - "Currently learning" adds MCP and Vector databases. Skills without an icon show the neutral glyph.
+  - Constellation is now grouped: every skill sits in the middle of its own slice with the skills it leads to fanned out behind it, so related skills stay together and the connectors of different groups never cross. Hubs and rings sit further apart (node sizes unchanged), and rings still move outward when content does not fit.
+  - On phones the Constellation opens (and Centre returns) zoomed out enough to show all hubs and the first ring of skills; opening a skill zooms in to the default scale.
+  - The five category hubs (and the start node) are bigger. Clicking one now collapses its branch into it, with a count badge, or expands it again; it no longer opens a card. A Collapse all / Expand all button beside the layout switch does it for every branch.
+  - Nodes grow much more clearly as the mouse comes near (up to 1.5x, was 1.25x), and their names step aside.
+  - World tree now starts at the top: the branches sit side by side below the start node, each with a trunk whose skills branch off to the right. It opens with the start node near the top, the arrow keys follow the new picture, and a skill card hangs to the left of its node so it leaves the skills to the right visible.
 - Bio rewritten (#76), in `src/data/profile.json` (shown on the About page and Home): it now presents the owner as a senior software engineer working close to enterprise customers, with the qualities colleagues describe (creative, calm under pressure, quick to learn, clear and well documented), an owner's mindset from co-founding a start-up as CTO, and his focus on agentic AI. No metrics that repeat the Experience page, and no years, tenure, percentages or PII, since the static chatbot quotes the bio.
 - Experience content synced with the owner's full resume (#74), in `src/data/experience.json` only:
   - BigPanda gains a bullet on advising enterprise customers on integration architecture and trade-offs; SAP (Gigya) one on mentoring consultants and technical training.

@@ -19,21 +19,22 @@ const ICON_PROPS = {
 } as const;
 
 /**
- * A small decorative picture of a skill map layout: the World tree is a root node at the bottom
- * branching up over two levels, as the layout grows; the Constellation is scattered stars joined by thin lines.
+ * A small decorative picture of a skill map layout: the World tree is a start node at the top
+ * branching down over two levels, as in the layout; the Constellation is scattered stars joined by
+ * thin lines.
  */
 export function SkillMapLayoutIcon({ layout }: SkillMapLayoutIconProps) {
   if (layout === "tree") {
     return (
       <svg {...ICON_PROPS} data-icon="tree">
-        <path d="M12 18v-3M12 15 6.5 11M12 15l5.5-4M6.5 11 4 5.5M6.5 11 9 5.5M17.5 11V5.5" />
+        <path d="M12 6v3M12 9 6.5 13M12 9l5.5 4M6.5 13 4 18.5M6.5 13 9 18.5M17.5 13v5.5" />
         <g fill="currentColor" stroke="none">
-          <circle cx="12" cy="19.5" r="2.25" />
-          <circle cx="6.5" cy="11" r="1.75" />
-          <circle cx="17.5" cy="11" r="1.75" />
-          <circle cx="4" cy="4.5" r="1.5" />
-          <circle cx="9" cy="4.5" r="1.5" />
-          <circle cx="17.5" cy="4.5" r="1.5" />
+          <circle cx="12" cy="4.5" r="2.25" />
+          <circle cx="6.5" cy="13" r="1.75" />
+          <circle cx="17.5" cy="13" r="1.75" />
+          <circle cx="4" cy="19.5" r="1.5" />
+          <circle cx="9" cy="19.5" r="1.5" />
+          <circle cx="17.5" cy="19.5" r="1.5" />
         </g>
       </svg>
     );

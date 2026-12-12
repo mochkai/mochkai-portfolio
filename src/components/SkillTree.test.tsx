@@ -1,11 +1,20 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { Activity } from "react";
 import userEvent from "@testing-library/user-event";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_SCALE } from "@/lib/map-view";
+import { DEFAULT_SCALE, fitArea, startScale } from "@/lib/map-view";
 import { LAYOUT_STORAGE_KEY, layoutStore } from "@/lib/skill-map-layout";
-import { START_ID, buildSkillMap, haloRadius, type SkillTreeBranchInput } from "@/lib/skill-tree";
+import {
+  START_ID,
+  TREE_CARD_OVERHANG,
+  buildSkillMap,
+  haloRadius,
+  labelBox,
+  reachFromStart,
+  type SkillTreeBranchInput,
+} from "@/lib/skill-tree";
 import { isEscapeClaimed } from "@/lib/toast-focus";
 import { makeProject } from "../../tests/fixtures";
 import { CHAT_AVATAR_SRC } from "./ChatAvatar";
@@ -46,6 +55,11 @@ function node(name: string) {
   return screen.getByRole("button", { name: new RegExp(`^${name},`) });
 }
 
+/** The hub button of a branch. */
+function hub(name: string) {
+  return screen.getByRole("button", { name: new RegExp(`^${name} branch`) });
+}
+
 /** The map's SVG. */
 function svg() {
   return screen.getByTestId("skill-map");
@@ -54,6 +68,14 @@ function svg() {
 /** Width of the current viewBox (smaller means zoomed in). */
 function viewWidth() {
   return Number(svg().getAttribute("viewBox")?.split(" ")[2]);
+}
+
+/** The scale the Constellation opens at in a frame: below the default on a narrow one. */
+function homeScale(width: number, height: number) {
+  const { map, layouts } = data;
+  const reach = (depth: number) => reachFromStart(map, layouts.constellation, depth);
+  // The toolbars' edge bands are 64 px each.
+  return startScale(fitArea({ width, height }, 64), { near: reach(0), far: reach(1) });
 }
 
 /**
@@ -328,9 +350,9 @@ describe("SkillTree", () => {
         ["Zoom in", () => expect(scale()).toBeGreaterThan(DEFAULT_SCALE * 1.2)],
         ["Zoom out", () => expect(scale()).toBeLessThan(DEFAULT_SCALE / 1.2)],
         ["Full view", () => expect(viewWidth()).toBeCloseTo(bounds.width, 0)],
-        ["Centre", () => expect(scale()).toBeCloseTo(DEFAULT_SCALE, 5)],
+        ["Centre", () => expect(scale()).toBeCloseTo(homeScale(340, 560), 5)],
       ] as const) {
-        // Back to the default scale with a card open.
+        // Back to the start, then to the default scale with a card open.
         await user.click(screen.getByRole("button", { name: "Centre" }));
         await user.click(node("React"));
         expect(card()).toHaveAccessibleName("React");
@@ -390,7 +412,7 @@ describe("SkillTree", () => {
         const [x, y, w, h] = (svg().getAttribute("viewBox") ?? "").split(" ").map(Number);
         expect(x + w / 2).toBeCloseTo(start.x, 1);
         expect(y + h / 2).toBeCloseTo(start.y, 1);
-        expect(width / w).toBeCloseTo(DEFAULT_SCALE, 5);
+        expect(width / w).toBeCloseTo(homeScale(width, height), 5);
       });
     }
 
@@ -684,9 +706,9 @@ describe("SkillTree", () => {
       fireEvent.pointerDown(surface, press);
       fireEvent.pointerMove(surface, { ...press, buttons: 1, clientX: 1600, clientY: 100 });
       fireEvent.pointerUp(surface, { ...press, clientX: 1600, clientY: 100 });
-      // 1500 px at the default scale: the whole map is off to the right of the view.
-      expect(before - left()).toBeCloseTo(1500 / DEFAULT_SCALE, 0);
-      expect(left() + 340).toBeLessThan(bounds.x);
+      // 1500 px at the start scale: the whole map is off to the right of the view.
+      expect(before - left()).toBeCloseTo(1500 / homeScale(340, 560), 0);
+      expect(left() + viewWidth()).toBeLessThan(bounds.x);
       fireEvent.click(surface);
       // Opening and closing a card does not pull it back either.
       fireEvent.click(node("React"));
@@ -744,29 +766,291 @@ describe("SkillTree", () => {
       expect(node("LangGraph")).toHaveFocus();
     });
 
-    it("lists a hub's skills and the start node's branches", async () => {
+    it("lists the start node's branches; a chip goes to that hub and expands it", async () => {
       mockBrowser();
       const user = userEvent.setup();
       render(<Map />);
-      await user.click(screen.getByRole("button", { name: "Front end branch, 3 skills" }));
-      expect(card()).toHaveAccessibleName("Front end");
-      expect(card()).toHaveTextContent("3 skills in this branch.");
-      expect(
-        within(within(card()).getByRole("list", { name: "Front end skills" }))
-          .getAllByRole("button")
-          .map((chip) => chip.textContent),
-      ).toEqual(["TypeScript", "React", "Tailwind CSS"]);
-
+      await user.click(hub("AI dev"));
+      expect(hub("AI dev")).toHaveAttribute("aria-expanded", "false");
       await user.click(screen.getByRole("button", { name: "Start, 2 branches" }));
       expect(card()).toHaveAccessibleName("Ada");
       expect(card()).toHaveTextContent("Full-stack. Every branch starts here.");
       const branches = within(card()).getByRole("list", { name: "Branches" });
       await user.click(within(branches).getByRole("button", { name: "AI dev" }));
-      expect(screen.getByRole("button", { name: "AI dev branch, 2 skills" })).toHaveAttribute(
-        "data-selected",
-        "true",
+      // No card: the hub is focused, in the middle of the frame, with its skills showing.
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(hub("AI dev")).toHaveFocus();
+      expect(hub("AI dev")).toHaveAttribute("aria-expanded", "true");
+      expect(node("LangGraph")).toBeVisible();
+      const at = data.layouts.constellation.positions["@hub-ai-dev"];
+      const [x, y, w, h] = (svg().getAttribute("viewBox") ?? "").split(" ").map(Number);
+      expect(x + w / 2).toBeCloseTo(at.x, 1);
+      expect(y + h / 2).toBeCloseTo(at.y, 1);
+      expect(340 / w).toBeCloseTo(DEFAULT_SCALE, 5);
+    });
+  });
+
+  describe("collapsing a branch", () => {
+    /** The names of the visible skills. */
+    const visibleSkills = () =>
+      screen
+        .getAllByRole("button")
+        .filter((button) => button.dataset.skillId !== undefined)
+        .map((button) => button.dataset.skillId);
+
+    it("folds a branch into its hub on a click and back on the next, without a card", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(<Map />);
+      const before = svg().getAttribute("viewBox");
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "true");
+      expect(hub("Front end")).not.toHaveAttribute("aria-haspopup");
+      expect(node("React")).toHaveAttribute("aria-haspopup", "dialog");
+      expect(screen.queryByTestId("hub-count")).toBeNull();
+
+      const react = node("React");
+      await user.click(hub("Front end"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "false");
+      expect(hub("Front end")).toHaveAccessibleName("Front end branch, 3 skills");
+      expect(within(hub("Front end")).getByTestId("hub-count")).toHaveTextContent("+3");
+      // Its skills, names and connectors are hidden; the rest of the map stays put.
+      expect(react).not.toBeVisible();
+      expect(visibleSkills()).toEqual(["llm-apis", "langgraph"]);
+      expect(screen.getByText("React")).not.toBeVisible();
+      const edges = screen.getAllByTestId("skill-edge");
+      const shown = edges.filter((edge) => edge.style.visibility !== "hidden");
+      expect(shown.map((edge) => edge.dataset.to)).toEqual([
+        "@hub-frontend",
+        "@hub-ai-dev",
+        "llm-apis",
+        "langgraph",
+      ]);
+      expect(svg().getAttribute("viewBox")).toBe(before);
+
+      await user.click(hub("Front end"));
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "true");
+      expect(screen.queryByTestId("hub-count")).toBeNull();
+      expect(react).toBeVisible();
+      expect(svg().getAttribute("viewBox")).toBe(before);
+    });
+
+    it("toggles with Enter and Space, and keeps the state across layouts", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(<Map />);
+      act(() => hub("Front end").focus());
+      await user.keyboard("{Enter}");
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "false");
+      await user.keyboard(" ");
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "true");
+      await user.keyboard(" ");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Switch to world tree layout" }));
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "false");
+      expect(hub("AI dev")).toHaveAttribute("aria-expanded", "true");
+      expect(visibleSkills()).toEqual(["llm-apis", "langgraph"]);
+    });
+
+    it("skips hidden skills with the arrows, Home and End, in both layouts", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(<Map />);
+      const start = screen.getByRole("button", { name: /^Start/ });
+      await user.click(hub("AI dev"));
+      await user.click(hub("Front end"));
+      // The hub is the Tab stop now; a press with the mouse shows no focus ring.
+      expect(hub("Front end")).toHaveAttribute("tabindex", "0");
+      expect(hub("Front end")).not.toHaveFocus();
+      act(() => hub("Front end").focus());
+      await user.keyboard("{ArrowDown}");
+      expect(hub("AI dev")).toHaveFocus();
+      await user.keyboard("{ArrowDown}");
+      expect(start).toHaveFocus();
+      await user.keyboard("{End}");
+      expect(hub("AI dev")).toHaveFocus();
+      await user.keyboard("{Home}");
+      expect(start).toHaveFocus();
+
+      await user.click(screen.getByRole("button", { name: "Switch to world tree layout" }));
+      act(() => hub("Front end").focus());
+      await user.keyboard("{ArrowDown}");
+      expect(hub("Front end")).toHaveFocus();
+      await user.keyboard("{ArrowRight}");
+      expect(hub("AI dev")).toHaveFocus();
+      await user.keyboard("{ArrowUp}");
+      expect(start).toHaveFocus();
+    });
+
+    it("closes the card of a skill that hides and moves focus to the hub", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(<Map />);
+      await user.click(node("React"));
+      expect(screen.getByRole("dialog")).toHaveFocus();
+      await user.click(hub("Front end"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(hub("Front end")).toHaveFocus();
+      expect(visibleSkills()).toEqual(["llm-apis", "langgraph"]);
+    });
+
+    it("moves focus from a skill that hides to the hub", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      render(<Map />);
+      act(() => node("React").focus());
+      await user.click(hub("AI dev"));
+      expect(node("React")).toHaveFocus();
+      await user.click(hub("Front end"));
+      expect(hub("Front end")).toHaveFocus();
+    });
+
+    it("does not toggle when a drag starts on the hub", () => {
+      mockBrowser();
+      render(<Map />);
+      const surface = screen.getByTestId("skill-map-surface");
+      const before = svg().getAttribute("viewBox");
+      const press = { pointerId: 3, pointerType: "mouse", button: 0, clientX: 100, clientY: 100 };
+      fireEvent.pointerDown(hub("Front end"), press);
+      fireEvent.pointerMove(surface, { ...press, buttons: 1, clientX: 160 });
+      fireEvent.pointerUp(surface, { ...press, clientX: 160 });
+      fireEvent.click(hub("Front end"));
+      expect(svg().getAttribute("viewBox")).not.toBe(before);
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "true");
+    });
+
+    describe("with the Collapse all button", () => {
+      /** The button, by its fixed test id: its name changes. */
+      const foldAll = () => screen.getByTestId("skill-map-fold-all");
+
+      it("folds every branch, then offers to expand them, in both layouts", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        const before = svg().getAttribute("viewBox");
+        for (const [name, icon] of [
+          ["Collapse all", "collapse-all"],
+          ["Expand all", "expand-all"],
+        ]) {
+          expect(foldAll()).toHaveAccessibleName(name);
+          expect(foldAll()).toHaveAttribute("title", name);
+          expect(foldAll().querySelector("svg")).toHaveAttribute("data-icon", icon);
+          await user.click(foldAll());
+        }
+        expect(foldAll()).toHaveAccessibleName("Collapse all");
+        expect(visibleSkills()).toHaveLength(5);
+        expect(svg().getAttribute("viewBox")).toBe(before);
+        await user.click(foldAll());
+        expect(visibleSkills()).toEqual([]);
+        expect(svg().getAttribute("viewBox")).toBe(before);
+        // Shared with the World tree.
+        await user.click(screen.getByRole("button", { name: "Switch to world tree layout" }));
+        expect(foldAll()).toHaveAccessibleName("Expand all");
+        expect(visibleSkills()).toEqual([]);
+        await user.click(foldAll());
+        expect(visibleSkills()).toHaveLength(5);
+      });
+
+      it("follows single hubs and the start card's chips", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        await user.click(hub("Front end"));
+        // One branch is still open.
+        expect(foldAll()).toHaveAccessibleName("Collapse all");
+        await user.click(hub("AI dev"));
+        expect(foldAll()).toHaveAccessibleName("Expand all");
+        await user.click(screen.getByRole("button", { name: /^Start/ }));
+        await user.click(
+          within(screen.getByRole("dialog")).getByRole("button", { name: "AI dev" }),
+        );
+        expect(foldAll()).toHaveAccessibleName("Collapse all");
+        // Collapses the rest: the branch that was folded stays so.
+        await user.click(foldAll());
+        expect(hub("Front end")).toHaveAttribute("aria-expanded", "false");
+        expect(hub("AI dev")).toHaveAttribute("aria-expanded", "false");
+      });
+
+      it("keeps focus on the button and the Tab stop on a visible node", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        act(() => node("React").focus());
+        expect(node("React")).toHaveAttribute("tabindex", "0");
+        act(() => foldAll().focus());
+        await user.keyboard("{Enter}");
+        expect(foldAll()).toHaveFocus();
+        expect(hub("Front end")).toHaveAttribute("tabindex", "0");
+        await user.keyboard(" ");
+        expect(foldAll()).toHaveFocus();
+        expect(visibleSkills()).toHaveLength(5);
+      });
+
+      it("closes an open card, with focus on the button", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        for (const [name, tabStop] of [
+          ["React", "@hub-frontend"],
+          ["Start", "@start"],
+        ] as const) {
+          await user.click(node(name));
+          expect(screen.getByRole("dialog")).toHaveFocus();
+          await user.click(foldAll());
+          expect(screen.queryByRole("dialog")).toBeNull();
+          expect(foldAll()).toHaveFocus();
+          const stops = svg().querySelectorAll('[data-node-id][tabindex="0"]');
+          expect([...stops].map((stop) => stop.getAttribute("data-node-id"))).toEqual([tabStop]);
+          await user.click(foldAll());
+        }
+      });
+
+      it("never leaves focus on a hidden skill where a press does not focus buttons", async () => {
+        mockBrowser();
+        const user = userEvent.setup();
+        render(<Map />);
+        // fireEvent: a click without the focus change, as in Safari.
+        act(() => node("React").focus());
+        fireEvent.click(foldAll());
+        expect(hub("Front end")).toHaveFocus();
+        fireEvent.click(foldAll());
+        await user.click(node("LangGraph"));
+        fireEvent.click(foldAll());
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(hub("AI dev")).toHaveFocus();
+        expect(hub("AI dev")).toHaveAttribute("tabindex", "0");
+      });
+    });
+
+    it("expands a collapsed branch when the page is shown again with a ?skill= link", async () => {
+      mockBrowser();
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <Activity mode="visible">
+          <Map />
+        </Activity>,
       );
-      expect(card()).toHaveAccessibleName("AI dev");
+      const foldAll = screen.getByTestId("skill-map-fold-all");
+      await user.click(foldAll);
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "false");
+      expect(foldAll).toHaveAccessibleName("Expand all");
+      rerender(
+        <Activity mode="hidden">
+          <Map />
+        </Activity>,
+      );
+      window.history.replaceState(null, "", "/about?skill=react#skills");
+      rerender(
+        <Activity mode="visible">
+          <Map />
+        </Activity>,
+      );
+      expect(await screen.findByRole("dialog", { name: "React" })).toBeVisible();
+      expect(hub("Front end")).toHaveAttribute("aria-expanded", "true");
+      // Only the linked skill's branch opens, and the button follows.
+      expect(hub("AI dev")).toHaveAttribute("aria-expanded", "false");
+      expect(foldAll).toHaveAccessibleName("Collapse all");
+      window.history.replaceState(null, "", "/");
     });
   });
 
@@ -815,9 +1099,9 @@ describe("SkillTree", () => {
       const start = screen.getByRole("button", { name: /^Start/ });
       expect(start).toHaveAttribute("tabindex", "0");
       expect(node("React")).toHaveAttribute("tabindex", "-1");
-      // Past the layout button, the two zoom buttons and the two view buttons, Tab lands on
+      // Past the layout and Collapse all buttons, the two zoom buttons and the two view buttons, Tab lands on
       // the start node.
-      for (let i = 0; i < 6; i++) await user.tab();
+      for (let i = 0; i < 7; i++) await user.tab();
       expect(start).toHaveFocus();
       await user.keyboard("{ArrowDown}");
       expect(screen.getByRole("button", { name: /^Front end branch/ })).toHaveFocus();
@@ -835,7 +1119,7 @@ describe("SkillTree", () => {
       expect(node("LangGraph")).toHaveFocus();
     });
 
-    it("opens and recentres the World tree with its root near the bottom", async () => {
+    it("opens and recentres the World tree with its start node near the top", async () => {
       mockBrowser({ width: 340, height: 560 });
       const user = userEvent.setup();
       render(<Map />);
@@ -848,9 +1132,10 @@ describe("SkillTree", () => {
         return { x: (start.x - x) * scale, y: (start.y - y) * scale };
       };
       expect(startInFrame().x).toBeCloseTo(170, 1);
-      // Well below the middle: the root sits low, the tree fills the frame upward.
-      expect(startInFrame().y).toBeGreaterThan(560 - 64 - 24 - 80);
-      expect(startInFrame().y).toBeLessThan(560 - 64 - 24);
+      // Just below the top toolbar band, its label clear of it: the tree fills the frame below.
+      const label = labelBox("start", start, "Start");
+      expect(startInFrame().y - (start.y - label.y)).toBeCloseTo(64 + 12, 1);
+      expect(startInFrame().y).toBeLessThan(560 / 3);
       // Centre comes back to the same place after a pan.
       const before = startInFrame();
       await user.click(screen.getByRole("button", { name: "Zoom in" }));
@@ -859,7 +1144,7 @@ describe("SkillTree", () => {
       expect(startInFrame().y).toBeCloseTo(before.y, 1);
     });
 
-    it("follows the World tree's upward growth with the vertical arrows", async () => {
+    it("follows the picture with the arrows in the World tree", async () => {
       mockBrowser();
       const user = userEvent.setup();
       render(<Map />);
@@ -867,11 +1152,35 @@ describe("SkillTree", () => {
       expect(svg()).toHaveAttribute("data-layout", "tree");
       const start = screen.getByRole("button", { name: /^Start/ });
       act(() => start.focus());
-      // Up climbs away from the root at the bottom; Down comes back.
-      await user.keyboard("{ArrowUp}");
-      expect(screen.getByRole("button", { name: /^Front end branch/ })).toHaveFocus();
+      // Down from the start node at the top, down the trunk, right to a child and back.
+      const hub = screen.getByRole("button", { name: /^Front end branch/ });
       await user.keyboard("{ArrowDown}");
+      expect(hub).toHaveFocus();
+      await user.keyboard("{ArrowDown}");
+      expect(node("TypeScript")).toHaveFocus();
+      await user.keyboard("{ArrowRight}");
+      expect(node("React")).toHaveFocus();
+      await user.keyboard("{ArrowLeft}{ArrowDown}");
+      expect(node("Tailwind CSS")).toHaveFocus();
+      await user.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
       expect(start).toHaveFocus();
+    });
+
+    it("hangs a World tree card to the left of its node, and centres it on a phone", async () => {
+      const user = userEvent.setup();
+      for (const [width, translate, side] of [
+        [1200, `calc(-100% + ${TREE_CARD_OVERHANG}px)`, "left-2"],
+        [340, "-50%", "right-2"],
+      ] as const) {
+        mockBrowser({ width });
+        act(() => layoutStore.set("tree"));
+        const { unmount } = render(<Map />);
+        await user.click(node("TypeScript"));
+        const details = screen.getByRole("dialog");
+        expect(details.style.translate).toBe(translate);
+        expect(within(details).getByRole("button", { name: "Close" })).toHaveClass(side);
+        unmount();
+      }
     });
 
     it("zooms with + and −, and 0 returns to the start view, while the map has focus", async () => {
@@ -891,15 +1200,16 @@ describe("SkillTree", () => {
   });
 
   describe("pan and zoom", () => {
-    it("opens on the start node at the default scale, whatever the frame", () => {
-      for (const [width, height] of [
-        [340, 560],
-        [1200, 700],
+    it("opens on the start node at the default scale, zoomed out on a phone only", () => {
+      expect(homeScale(340, 560)).toBeLessThan(0.5);
+      for (const [width, height, scale] of [
+        [340, 560, homeScale(340, 560)],
+        [768, 560, DEFAULT_SCALE],
+        [1200, 700, DEFAULT_SCALE],
       ]) {
         mockBrowser({ width, height });
         const { unmount } = render(<Map />);
-        // One map unit per CSS px: the frame's width in map units.
-        expect(width / viewWidth()).toBeCloseTo(DEFAULT_SCALE, 5);
+        expect(width / viewWidth()).toBeCloseTo(scale, 5);
         unmount();
       }
     });
@@ -1043,7 +1353,7 @@ describe("SkillTree", () => {
       expect(viewWidth()).toBeGreaterThan(initial);
       await user.click(screen.getByRole("button", { name: "Centre" }));
       expect(viewWidth()).toBeCloseTo(initial, 1);
-      expect(340 / viewWidth()).toBeCloseTo(DEFAULT_SCALE, 5);
+      expect(340 / viewWidth()).toBeCloseTo(homeScale(340, 560), 5);
     });
 
     it("zooms with Ctrl + wheel but lets a plain wheel scroll the page", () => {

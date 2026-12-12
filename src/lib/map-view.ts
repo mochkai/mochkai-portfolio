@@ -37,15 +37,22 @@ export interface ZoomLimits {
 /** Pointer travel, in CSS px, after which a press becomes a drag (and never a click). */
 export const DRAG_THRESHOLD_PX = 6;
 
-/** Smallest label size, in CSS px, the map opens at. Phones open zoomed in to reach it. */
+/** Smallest readable label size, in CSS px: the visitor can always zoom in well past it. */
 export const MIN_LABEL_PX = 10.5;
 
 /**
  * The map's default scale, in CSS px per map unit: the start view, Centre and every open skill
- * card use it, whatever the number of skills or the frame size. At 1, map units are CSS px, so
- * skill names are 13 px and skill discs 46 px across on every screen.
+ * card use it, whatever the number of skills. At 1, map units are CSS px, so skill names are
+ * 13 px and skill discs 46 px across. Only the Constellation's start view on a phone is zoomed
+ * out from it ({@link startScale}).
  */
 export const DEFAULT_SCALE = 1;
+
+/**
+ * The furthest the start view zooms out on a narrow frame. At this scale a skill's ring is still
+ * about 20 px across.
+ */
+export const MIN_START_SCALE = 0.35;
 
 /** Most zoomed-in scale: 2.5 CSS px per map unit. */
 export const MAX_SCALE = 2.5;
@@ -137,35 +144,55 @@ export function clampScale(view: MapView, limits: ZoomLimits): MapView {
   return scale === view.scale ? view : { ...view, scale };
 }
 
-/** Pins the start node near the frame's bottom (the World tree, which grows upward). */
-export interface StartPin {
-  /** The frame size. */
-  frame: Size;
-  /**
-   * How far the start node's lowest drawn point (its label) reaches below its centre, in map
-   * units.
-   */
-  below: number;
-  /** Space kept between that lowest point and the frame's bottom edge, in CSS px. */
-  bottomPx: number;
+/** What a start view centred on the start node should show, as distances from that node. */
+export interface StartReach {
+  /** Reach of the nearest nodes (the hubs), in map units. */
+  near: Point;
+  /** Reach of everything the visitor should see at once (the first ring of skills too). */
+  far: Point;
 }
 
 /**
- * The view the map opens at (and returns to with Centre), at the fixed {@link DEFAULT_SCALE}
- * however many skills there are: the start node exactly in the middle of the frame, or, with a
- * `pin` (the World tree, which grows upward from it), horizontally centred with its lowest
- * point `pin.bottomPx` above the frame's bottom, so the tree fills the frame upward with no
- * empty space under its root. The rest of the map is a pan away; Full view ({@link fitView})
+ * The scale the map opens at around its start node. Where even the nearest nodes do not fit side
+ * by side at {@link DEFAULT_SCALE} (a phone), the map opens zoomed out just enough to show
+ * `reach.far` as well, but never past {@link MIN_START_SCALE}. Any wider frame keeps the default.
+ *
+ * @param area - The part of the frame clear of the toolbars ({@link fitArea}).
+ * @param reach - What should be visible around the start node.
+ * @returns The scale.
+ */
+export function startScale(area: Size, reach: StartReach): number {
+  if (area.width >= reach.near.x * 2 * DEFAULT_SCALE) return DEFAULT_SCALE;
+  const fit = Math.min(area.width / (reach.far.x * 2), area.height / (reach.far.y * 2));
+  return Math.min(DEFAULT_SCALE, Math.max(MIN_START_SCALE, fit));
+}
+
+/** Pins the start node near the frame's top (the World tree, which starts there). */
+export interface StartPin {
+  /** The frame size. */
+  frame: Size;
+  /** How far the start node's highest drawn point (its label) is above its centre, in map units. */
+  above: number;
+  /** Space kept between that highest point and the frame's top edge, in CSS px. */
+  topPx: number;
+}
+
+/**
+ * The view the map opens at (and returns to with Centre), at {@link DEFAULT_SCALE} unless told
+ * otherwise ({@link startScale}): the start node exactly in the middle of the frame, or, with a
+ * `pin` (the World tree, which starts at the top), horizontally centred with its highest
+ * point `pin.topPx` below the frame's top, so the tree fills the frame below it with no empty
+ * space above. The rest of the map is a pan away; Full view ({@link fitView})
  * shows it all.
  *
  * @param start - The start node's position, in map units.
  * @param scale - The scale to open at.
- * @param pin - Pin the start node near the bottom instead of centring it.
+ * @param pin - Pin the start node near the top instead of centring it.
  * @returns The start view.
  */
 export function startView(start: Point, scale: number = DEFAULT_SCALE, pin?: StartPin): MapView {
   if (!pin) return { cx: start.x, cy: start.y, scale };
-  const frameY = pin.frame.height - pin.bottomPx - pin.below * scale;
+  const frameY = pin.topPx + pin.above * scale;
   return { cx: start.x, cy: start.y + (pin.frame.height / 2 - frameY) / scale, scale };
 }
 

@@ -20,9 +20,15 @@
       "icon": "frontend",
       "skills": [
         {
+          "id": "web-fundamentals",
+          "name": "Web fundamentals",
+          "rank": "mastered"
+        },
+        {
           "id": "html-css",
           "name": "HTML & CSS",
           "rank": "mastered",
+          "requires": ["web-fundamentals"],
           "icon": "html-css"
         },
         {
@@ -40,10 +46,22 @@
           "icon": "typescript"
         },
         {
+          "id": "tailwind-css",
+          "name": "Tailwind CSS",
+          "rank": "proficient",
+          "requires": ["html-css"],
+          "icon": "tailwind-css"
+        },
+        {
+          "id": "frontend-frameworks",
+          "name": "Front end frameworks",
+          "rank": "proficient"
+        },
+        {
           "id": "react",
           "name": "React",
           "rank": "mastered",
-          "requires": ["typescript"],
+          "requires": ["frontend-frameworks"],
           "icon": "react"
         },
         {
@@ -57,15 +75,32 @@
           "id": "angular",
           "name": "Angular",
           "rank": "proficient",
-          "requires": ["typescript"],
+          "requires": ["frontend-frameworks"],
           "icon": "angular"
         },
         {
-          "id": "tailwind-css",
-          "name": "Tailwind CSS",
+          "id": "mobile-development",
+          "name": "Mobile development",
+          "rank": "proficient"
+        },
+        {
+          "id": "react-native",
+          "name": "React Native",
           "rank": "proficient",
-          "requires": ["html-css"],
-          "icon": "tailwind-css"
+          "requires": ["mobile-development"],
+          "icon": "react"
+        },
+        {
+          "id": "android",
+          "name": "Android (Java)",
+          "rank": "proficient",
+          "requires": ["mobile-development"]
+        },
+        {
+          "id": "ios",
+          "name": "iOS (Objective-C)",
+          "rank": "proficient",
+          "requires": ["mobile-development"]
         }
       ]
     },
@@ -75,35 +110,54 @@
       "icon": "backend",
       "skills": [
         {
-          "id": "python",
-          "name": "Python",
-          "rank": "proficient",
-          "icon": "python"
+          "id": "programming-languages",
+          "name": "Programming languages",
+          "rank": "proficient"
         },
         {
           "id": "nodejs",
           "name": "Node.js",
           "rank": "mastered",
+          "requires": ["programming-languages"],
           "icon": "nodejs"
         },
         {
-          "id": "rest-apis",
-          "name": "REST & OAuth",
-          "rank": "mastered",
-          "requires": ["python", "nodejs"],
-          "icon": "rest-apis"
+          "id": "python",
+          "name": "Python",
+          "rank": "proficient",
+          "requires": ["programming-languages"],
+          "icon": "python"
         },
         {
-          "id": "serverless",
-          "name": "Serverless",
-          "rank": "mastered",
-          "requires": ["nodejs"],
-          "icon": "serverless"
+          "id": "fastapi",
+          "name": "FastAPI",
+          "rank": "learning",
+          "requires": ["python"],
+          "icon": "fastapi"
+        },
+        {
+          "id": "pandas",
+          "name": "pandas",
+          "rank": "learning",
+          "requires": ["python"]
+        },
+        {
+          "id": "java",
+          "name": "Java",
+          "rank": "proficient",
+          "requires": ["programming-languages"]
+        },
+        {
+          "id": "spring",
+          "name": "Spring",
+          "rank": "learning",
+          "requires": ["java"]
         },
         {
           "id": "php",
           "name": "PHP",
           "rank": "proficient",
+          "requires": ["programming-languages"],
           "icon": "php"
         },
         {
@@ -121,10 +175,66 @@
           "icon": "magento"
         },
         {
+          "id": "api-design",
+          "name": "API design",
+          "rank": "mastered"
+        },
+        {
+          "id": "rest-apis",
+          "name": "REST & OAuth",
+          "rank": "mastered",
+          "requires": ["api-design"],
+          "icon": "rest-apis"
+        },
+        {
+          "id": "serverless",
+          "name": "Serverless",
+          "rank": "mastered",
+          "requires": ["api-design"],
+          "icon": "serverless"
+        },
+        {
+          "id": "databases",
+          "name": "Databases",
+          "rank": "mastered"
+        },
+        {
           "id": "sql",
           "name": "SQL",
-          "rank": "proficient",
+          "rank": "mastered",
+          "requires": ["databases"],
           "icon": "sql"
+        },
+        {
+          "id": "mysql",
+          "name": "MySQL",
+          "rank": "mastered",
+          "requires": ["sql"]
+        },
+        {
+          "id": "postgresql",
+          "name": "PostgreSQL",
+          "rank": "proficient",
+          "requires": ["sql"],
+          "icon": "postgresql"
+        },
+        {
+          "id": "nosql",
+          "name": "NoSQL",
+          "rank": "proficient",
+          "requires": ["databases"]
+        },
+        {
+          "id": "dynamodb",
+          "name": "DynamoDB",
+          "rank": "mastered",
+          "requires": ["nosql"]
+        },
+        {
+          "id": "mongodb",
+          "name": "MongoDB",
+          "rank": "proficient",
+          "requires": ["nosql"]
         }
       ]
     },
@@ -134,15 +244,15 @@
       "icon": "devops",
       "skills": [
         {
-          "id": "git",
-          "name": "Git",
-          "rank": "mastered",
-          "icon": "git"
+          "id": "cloud-infrastructure",
+          "name": "Cloud infrastructure",
+          "rank": "proficient"
         },
         {
           "id": "aws",
           "name": "AWS",
           "rank": "mastered",
+          "requires": ["cloud-infrastructure"],
           "icon": "aws"
         },
         {
@@ -158,6 +268,81 @@
           "rank": "proficient",
           "requires": ["aws"],
           "icon": "cloudwatch"
+        },
+        {
+          "id": "netlify",
+          "name": "Netlify",
+          "rank": "proficient",
+          "requires": ["cloud-infrastructure"]
+        },
+        {
+          "id": "delivery",
+          "name": "Delivery",
+          "rank": "proficient"
+        },
+        {
+          "id": "ci-cd",
+          "name": "CI/CD",
+          "rank": "proficient",
+          "requires": ["delivery"],
+          "icon": "ci-cd"
+        },
+        {
+          "id": "github-actions",
+          "name": "GitHub Actions",
+          "rank": "proficient",
+          "requires": ["ci-cd"]
+        },
+        {
+          "id": "git",
+          "name": "Git",
+          "rank": "mastered",
+          "requires": ["delivery"],
+          "icon": "git"
+        },
+        {
+          "id": "docker",
+          "name": "Docker",
+          "rank": "proficient",
+          "requires": ["delivery"],
+          "icon": "docker"
+        },
+        {
+          "id": "automated-testing",
+          "name": "Automated testing",
+          "rank": "proficient"
+        },
+        {
+          "id": "unit-testing",
+          "name": "Unit testing",
+          "rank": "proficient",
+          "requires": ["automated-testing"]
+        },
+        {
+          "id": "vitest",
+          "name": "Vitest",
+          "rank": "proficient",
+          "requires": ["unit-testing"],
+          "icon": "vitest"
+        },
+        {
+          "id": "mocha-chai",
+          "name": "Mocha & Chai",
+          "rank": "proficient",
+          "requires": ["unit-testing"]
+        },
+        {
+          "id": "e2e-testing",
+          "name": "E2E testing",
+          "rank": "proficient",
+          "requires": ["automated-testing"]
+        },
+        {
+          "id": "playwright",
+          "name": "Playwright",
+          "rank": "proficient",
+          "requires": ["e2e-testing"],
+          "icon": "playwright"
         }
       ]
     },
@@ -173,6 +358,13 @@
           "icon": "llm-apis"
         },
         {
+          "id": "prompt-engineering",
+          "name": "Prompt engineering",
+          "rank": "proficient",
+          "requires": ["llm-apis"],
+          "icon": "prompt-engineering"
+        },
+        {
           "id": "schema-driven-llm",
           "name": "Schema-driven generation",
           "rank": "proficient",
@@ -180,24 +372,57 @@
           "icon": "schema-driven-llm"
         },
         {
+          "id": "models-providers",
+          "name": "Models & providers",
+          "rank": "proficient"
+        },
+        {
+          "id": "anthropic-api",
+          "name": "Anthropic API",
+          "rank": "proficient",
+          "requires": ["models-providers"]
+        },
+        {
+          "id": "openai-api",
+          "name": "OpenAI API",
+          "rank": "proficient",
+          "requires": ["models-providers"]
+        },
+        {
           "id": "amazon-bedrock",
           "name": "Amazon Bedrock",
           "rank": "proficient",
-          "requires": ["llm-apis"],
+          "requires": ["models-providers"],
           "icon": "amazon-bedrock"
+        },
+        {
+          "id": "openrouter",
+          "name": "OpenRouter",
+          "rank": "learning",
+          "requires": ["models-providers"]
+        },
+        {
+          "id": "local-llms",
+          "name": "Local LLMs",
+          "rank": "learning",
+          "requires": ["models-providers"]
         },
         {
           "id": "rag",
           "name": "RAG",
           "rank": "learning",
-          "requires": ["llm-apis"],
           "icon": "rag"
+        },
+        {
+          "id": "vector-databases",
+          "name": "Vector databases",
+          "rank": "learning",
+          "requires": ["rag"]
         },
         {
           "id": "ai-agents",
           "name": "Agentic workflows",
           "rank": "learning",
-          "requires": ["llm-apis"],
           "icon": "ai-agents"
         },
         {
@@ -208,16 +433,97 @@
           "icon": "langgraph"
         },
         {
+          "id": "mcp",
+          "name": "MCP",
+          "rank": "learning",
+          "requires": ["ai-agents"]
+        },
+        {
           "id": "ai-coding",
           "name": "Claude Code & Cursor",
           "rank": "proficient",
           "icon": "ai-coding"
         }
       ]
+    },
+    {
+      "id": "design",
+      "name": "Design",
+      "skills": [
+        {
+          "id": "graphic-design",
+          "name": "Graphic design",
+          "rank": "mastered"
+        },
+        {
+          "id": "photoshop",
+          "name": "Photoshop",
+          "rank": "mastered",
+          "requires": ["graphic-design"]
+        },
+        {
+          "id": "illustrator",
+          "name": "Illustrator",
+          "rank": "mastered",
+          "requires": ["graphic-design"]
+        },
+        {
+          "id": "affinity",
+          "name": "Affinity",
+          "rank": "mastered",
+          "requires": ["graphic-design"]
+        },
+        {
+          "id": "canva",
+          "name": "Canva",
+          "rank": "mastered",
+          "requires": ["graphic-design"]
+        },
+        {
+          "id": "motion-3d",
+          "name": "Motion & 3D",
+          "rank": "mastered"
+        },
+        {
+          "id": "premiere-pro",
+          "name": "Premiere Pro",
+          "rank": "mastered",
+          "requires": ["motion-3d"]
+        },
+        {
+          "id": "after-effects",
+          "name": "After Effects",
+          "rank": "proficient",
+          "requires": ["motion-3d"]
+        },
+        {
+          "id": "blender",
+          "name": "Blender",
+          "rank": "mastered",
+          "requires": ["motion-3d"]
+        },
+        {
+          "id": "ui-diagrams",
+          "name": "UI & diagrams",
+          "rank": "proficient"
+        },
+        {
+          "id": "figma",
+          "name": "Figma",
+          "rank": "proficient",
+          "requires": ["ui-diagrams"]
+        },
+        {
+          "id": "diagramming",
+          "name": "Lucidchart & draw.io",
+          "rank": "mastered",
+          "requires": ["ui-diagrams"]
+        }
+      ]
     }
   ],
   "characterClass": "Forward deployed · Integrations main",
-  "currentlyLearning": ["Agentic workflows", "LangGraph", "RAG"],
+  "currentlyLearning": ["Agentic workflows", "LangGraph", "RAG", "MCP", "Vector databases"],
   "achievements": [
     {
       "value": "40+",
