@@ -137,35 +137,32 @@ export function clampScale(view: MapView, limits: ZoomLimits): MapView {
   return scale === view.scale ? view : { ...view, scale };
 }
 
-/** Pins the start node near the frame's bottom (the World tree, which grows upward). */
+/** Pins the start node near the frame's top (the World tree, which starts there). */
 export interface StartPin {
   /** The frame size. */
   frame: Size;
-  /**
-   * How far the start node's lowest drawn point (its label) reaches below its centre, in map
-   * units.
-   */
-  below: number;
-  /** Space kept between that lowest point and the frame's bottom edge, in CSS px. */
-  bottomPx: number;
+  /** How far the start node's highest drawn point (its label) is above its centre, in map units. */
+  above: number;
+  /** Space kept between that highest point and the frame's top edge, in CSS px. */
+  topPx: number;
 }
 
 /**
  * The view the map opens at (and returns to with Centre), at the fixed {@link DEFAULT_SCALE}
  * however many skills there are: the start node exactly in the middle of the frame, or, with a
- * `pin` (the World tree, which grows upward from it), horizontally centred with its lowest
- * point `pin.bottomPx` above the frame's bottom, so the tree fills the frame upward with no
- * empty space under its root. The rest of the map is a pan away; Full view ({@link fitView})
+ * `pin` (the World tree, which starts at the top), horizontally centred with its highest
+ * point `pin.topPx` below the frame's top, so the tree fills the frame below it with no empty
+ * space above. The rest of the map is a pan away; Full view ({@link fitView})
  * shows it all.
  *
  * @param start - The start node's position, in map units.
  * @param scale - The scale to open at.
- * @param pin - Pin the start node near the bottom instead of centring it.
+ * @param pin - Pin the start node near the top instead of centring it.
  * @returns The start view.
  */
 export function startView(start: Point, scale: number = DEFAULT_SCALE, pin?: StartPin): MapView {
   if (!pin) return { cx: start.x, cy: start.y, scale };
-  const frameY = pin.frame.height - pin.bottomPx - pin.below * scale;
+  const frameY = pin.topPx + pin.above * scale;
   return { cx: start.x, cy: start.y + (pin.frame.height / 2 - frameY) / scale, scale };
 }
 

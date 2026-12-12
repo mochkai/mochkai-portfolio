@@ -110,7 +110,7 @@ export interface SkillMapLink {
 /** The two layouts a visitor can switch between. */
 export const SKILL_MAP_LAYOUTS = ["constellation", "tree"] as const;
 
-/** `constellation` (radial, the default) or `tree` (top-down World tree). */
+/** `constellation` (radial, the default) or `tree` (the World tree, start node at the top). */
 export type SkillMapLayoutKind = (typeof SKILL_MAP_LAYOUTS)[number];
 
 /** An axis-aligned box in map units. */
@@ -181,12 +181,12 @@ export const SKILL_MAP_METRICS = {
   padding: 16,
 } as const;
 
-/** The approved Constellation constants (prototype for #29). */
+/** The approved Constellation constants (prototype for #29; the roomier spacing is from #78). */
 export const CONSTELLATION = {
   /** Distance from the start node to each hub. */
-  hubRadius: 150,
+  hubRadius: 200,
   /** Distance between consecutive skill rings. */
-  step: 94,
+  step: 140,
   /** Widest angle a branch may fan out over, in degrees. */
   wedgeDeg: 84,
   /** Angle of the first hub (top left); the others follow clockwise. */
@@ -198,7 +198,12 @@ export const CONSTELLATION = {
   /** Shares of the circle handed out by branch width to try (see `branchSectors`). */
   sectorWeights: [0, 0.75],
   /** Distance between the lanes a crowded row is staggered over. */
-  laneGap: 72,
+  laneGap: 115,
+  /**
+   * Extra room kept around each node kind while planning, in map units: nodes, connectors and
+   * labels stay this much further from a node than its drawing needs. Drawn sizes do not change.
+   */
+  clearance: { start: 0, hub: 10, skill: 20 },
   /** Most lanes one row may use. */
   maxLanes: 3,
   /** How far a ring moves out per attempt while its content does not fit. */
@@ -207,14 +212,27 @@ export const CONSTELLATION = {
   maxTries: 300,
 } as const;
 
-/** The approved World tree constants (desktop values from the prototype). */
+/**
+ * The approved World tree constants (prototype for #78), in map units. The start node is at the
+ * top; everything else is below it.
+ */
 export const WORLD_TREE = {
-  /** Horizontal room per skill in a branch's widest row. */
-  slot: 120,
-  /** Distance between skill rows. */
-  row: 92,
-  /** Distance from the start node up to the hub row (the tree grows upward). */
-  hubY: 145,
+  /** Distance between rows of skills. */
+  row: 86,
+  /** Distance between skill columns (one per depth). */
+  column: 176,
+  /** Distance from a branch's trunk right to its first skill column. */
+  firstColumn: 100,
+  /** Distance from the start node down to the hub row. */
+  hubY: 170,
+  /** Distance from the hub row down to the first row of skills. */
+  firstRow: 105,
+  /** Distance from the start node down to the horizontal bus that joins the hubs. */
+  busY: 78,
+  /** Where a connector turns: this far left of the child's column, clear of both columns' discs. */
+  elbow: 78,
+  /** Space kept between the labels of neighbouring branches. */
+  branchGap: 80,
 } as const;
 
 /**
@@ -508,21 +526,22 @@ export function radialEdgePath(
 }
 
 /**
- * The World tree connector: down from the parent to a bus line, across, then down into the
- * child (the stepped circuit line from #27).
+ * A stepped circuit line (the World tree's connectors, #27) through a list of corners. Each
+ * corner shares its `x` or its `y` with the one before it; repeated corners are dropped.
  *
- * @param from - Parent position.
- * @param to - Child position.
- * @param busY - Height of the horizontal run.
- * @returns SVG path data.
+ * @param corners - The start, every turn and the end.
+ * @returns SVG path data: one `M`, then `H` and `V` runs.
  */
-export function treeEdgePath(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-  busY: number,
-): string {
-  if (round(from.x) === round(to.x)) return `M${round(from.x)},${round(from.y)}V${round(to.y)}`;
-  return `M${round(from.x)},${round(from.y)}V${round(busY)}H${round(to.x)}V${round(to.y)}`;
+export function steppedPath(corners: readonly { x: number; y: number }[]): string {
+  const [start, ...rest] = corners.map(({ x, y }) => ({ x: round(x), y: round(y) }));
+  let at = start;
+  let d = `M${start.x},${start.y}`;
+  for (const corner of rest) {
+    if (corner.x !== at.x) d += `H${corner.x}`;
+    if (corner.y !== at.y) d += `V${corner.y}`;
+    at = corner;
+  }
+  return d;
 }
 
 /**
@@ -698,12 +717,14 @@ export interface LabelCandidate {
   text: string;
   /** Sides to try, best first; the rest of {@link LABEL_SIDES} are tried after them. */
   prefer: readonly LabelSide[];
+  /** Extra room other labels keep from this node's disc, in map units (none by default). */
+  clearance?: number;
 }
 
 /**
  * Picks each node's label side so no label overlaps another node's disc and ring or another
  * label. Nodes are placed in order; each takes its first preferred side that is clear (with
- * {@link LABEL_CLEARANCE}), else the side with the fewest collisions. Diagonal single-file
+ * {@link LABEL_CLEARANCE} and the other nodes' own `clearance`), else the side with the fewest collisions. Diagonal single-file
  * chains in the Constellation, where the label under one skill would sit on the next, end up
  * with their labels beside the nodes.
  *
@@ -752,7 +773,8 @@ function placeLabelsInOrder(nodes: readonly LabelCandidate[]): {
     };
     let hits = 0;
     for (const other of nodes) {
-      if (other !== node && boxHitsCircle(grown, other, outerRadius(other.kind))) hits++;
+      if (other === node) continue;
+      if (boxHitsCircle(grown, other, outerRadius(other.kind) + (other.clearance ?? 0))) hits++;
     }
     for (const label of placed) if (boxesOverlap(grown, label)) hits++;
     return hits;
@@ -962,15 +984,15 @@ function placePlan(
     const prefer: LabelSide[] = kind === "hub" && Math.sin(at.a) > 1e-6 ? ["above"] : ["below"];
     const x = round(at.r * Math.cos(at.a));
     const y = round(at.r * Math.sin(at.a));
-    return [{ id, kind, text: label, x, y, prefer }];
+    return [{ id, kind, text: label, x, y, prefer, clearance: CONSTELLATION.clearance[kind] }];
   });
   return placeLabels(candidates);
 }
 
 /**
  * Whether everything a plan holds so far has room: no two nodes touch, no connector runs through
- * a node it does not join, and every label is clear of the other nodes and labels. The cheap
- * checks come first, since the planner asks this for every radius it tries.
+ * a node it does not join, and every label is clear of the other nodes and labels. Every node
+ * counts as larger than it is drawn, by its `CONSTELLATION.clearance`. The cheap checks come first, since the planner asks this for every radius it tries.
  *
  * @param nodes - Every node of the map.
  * @param links - From {@link skillMapLinks}.
@@ -988,7 +1010,7 @@ function planFits(
     if (!at) return [];
     const x = at.r * Math.cos(at.a);
     const y = at.r * Math.sin(at.a);
-    return [{ ...node, at, x, y, r: outerRadius(node.kind) }];
+    return [{ ...node, at, x, y, r: outerRadius(node.kind) + CONSTELLATION.clearance[node.kind] }];
   });
   const touching = discs.some((a, i) =>
     discs.slice(i + 1).some((b) => Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + LABEL_CLEARANCE),
@@ -1138,51 +1160,175 @@ export function layoutConstellation(map: SkillMap): SkillMapLayout {
 }
 
 /**
- * The World tree layout, growing upward like a game skill tree: the start node at the bottom,
- * the hubs in a row above it (each branch as wide as its widest row, side by side, centred on
- * the start node), and each branch's skills rising, one row per depth, with stepped circuit
- * connectors. A skill card opens below its node, so it never hides that node's children. The
- * start label sits below the start node so the bus line up to the hubs stays clear; the other
- * labels sit below their nodes.
+ * The skill a World tree skill branches off: its deepest prerequisite, the first one listed when
+ * several are as deep. It is always in the column just before the skill's own.
+ *
+ * @param skill - A skill.
+ * @param byId - The branch's skills by id.
+ * @returns The parent, or `null` for a skill that hangs off the trunk.
+ */
+function treeParent(
+  skill: SkillMapSkill,
+  byId: ReadonlyMap<string, SkillMapSkill>,
+): SkillMapSkill | null {
+  const required = skill.requires.flatMap((id) => byId.get(id) ?? []);
+  return required.reduce<SkillMapSkill | null>(
+    (deepest, next) => (deepest === null || next.depth > deepest.depth ? next : deepest),
+    null,
+  );
+}
+
+/**
+ * The row of each of a branch's skills in the World tree, as a tidy horizontal tree in data
+ * order: skills that nothing branches off take the next free row, and a parent sits at the mean
+ * row of its children. Subtrees never share rows, so nodes of one column are at least a row apart.
+ *
+ * @param skills - One branch's skills.
+ * @returns Skill id -> row, from 0 down; a parent's row may be a fraction.
+ */
+function treeRows(skills: readonly SkillMapSkill[]): Map<string, number> {
+  const byId = new Map(skills.map((skill) => [skill.id, skill]));
+  const children = new Map<string | null, SkillMapSkill[]>();
+  for (const skill of skills) {
+    const parent = treeParent(skill, byId)?.id ?? null;
+    children.set(parent, [...(children.get(parent) ?? []), skill]);
+  }
+  const rows = new Map<string, number>();
+  let nextRow = 0;
+  /** Places a skill after its whole subtree and returns its row. */
+  const place = (skill: SkillMapSkill): number => {
+    const below = (children.get(skill.id) ?? []).map(place);
+    const row = below.length > 0 ? below.reduce((sum, r) => sum + r, 0) / below.length : nextRow++;
+    rows.set(skill.id, row);
+    return row;
+  };
+  children.get(null)?.forEach(place);
+  return rows;
+}
+
+/**
+ * The World tree connector between two skills: right from the parent, along the gap before the
+ * child's column, then right into the child. When the prerequisite is more than one column back,
+ * the line first crosses the columns in between at a height where it meets no skill.
+ *
+ * @param from - The prerequisite's position.
+ * @param to - The child's position.
+ * @param skills - The positions of all the branch's skills.
+ * @returns SVG path data.
+ */
+function treeSkillEdge(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  skills: readonly { x: number; y: number }[],
+): string {
+  const { row, column, elbow } = WORLD_TREE;
+  // The gaps right after the prerequisite's column and right before the child's.
+  const first = from.x + column - elbow;
+  const last = to.x - elbow;
+  const between = skills.filter(({ x }) => x > first && x < last);
+  /** Whether a horizontal line at `y` passes every skill in between. */
+  const clear = (y: number) => between.every((s) => Math.abs(s.y - y) >= outerRadius("skill"));
+  // The child's own height, else the nearest clear one: past the branch's edge there always is.
+  let lane = to.y;
+  for (let tries = 1; !clear(lane); tries++) {
+    const side = tries % 2 === 0 ? 1 : -1;
+    lane = to.y + side * Math.ceil(tries / 2) * (row / 4);
+  }
+  return steppedPath([
+    from,
+    { x: first, y: from.y },
+    { x: first, y: lane },
+    { x: last, y: lane },
+    { x: last, y: to.y },
+    to,
+  ]);
+}
+
+/**
+ * The World tree layout, read from the top: the start node with its label above it, a horizontal
+ * bus to the hubs side by side below it (labels above them too), and under each hub a vertical
+ * trunk. The skills on the hub (the master skills) hang off the trunk to the right, in data order
+ * from top to bottom, and the skills that require them branch further right, one column per depth
+ * ({@link treeRows}). A branch is as wide as its skills and labels. The start node is centred
+ * between the first and the last trunk.
+ *
+ * A skill with several prerequisites is placed beside the deepest one ({@link treeParent}); all
+ * its connectors are drawn.
  *
  * @param map - The derived map.
  * @returns Positions, stepped connectors and the fitted box.
  */
 export function layoutWorldTree(map: SkillMap): SkillMapLayout {
-  const { slot, row, hubY } = WORLD_TREE;
-  const points: Record<string, { x: number; y: number }> = { [START_ID]: { x: 0, y: 0 } };
-  const total = map.branches.reduce((sum, branch) => sum + branch.slots, 0) * slot;
-  // Left edge and width of each branch's column.
-  const columns = new Map<string, { left: number; width: number }>();
-  let left = -total / 2;
+  const { row, column, firstColumn, hubY, firstRow, busY, branchGap } = WORLD_TREE;
+  const trunks: number[] = [];
+  // Skill id -> position relative to its branch's trunk (x) and the start node (y).
+  const local = new Map<string, { x: number; y: number }>();
+  let right = 0;
   for (const branch of map.branches) {
-    const width = branch.slots * slot;
-    columns.set(branch.id, { left, width });
-    points[branch.nodeId] = { x: round(left + width / 2), y: -hubY };
-    left += width;
+    const skills = map.skills.filter((skill) => skill.branchId === branch.id);
+    const rows = treeRows(skills);
+    const boxes = [nodeBox("hub", { x: 0, y: hubY, label: "above" }, branch.name)];
+    for (const skill of skills) {
+      const x = firstColumn + (skill.depth - 1) * column;
+      const y = hubY + firstRow + (rows.get(skill.id) ?? 0) * row;
+      local.set(skill.id, { x, y });
+      boxes.push(nodeBox("skill", { x, y, label: "below" }, skill.name));
+    }
+    const box = fitBoxes(boxes);
+    trunks.push(right - box.x);
+    right += box.width + branchGap;
   }
-  for (const skill of map.skills) {
-    const column = columns.get(skill.branchId) ?? { left: 0, width: slot };
-    points[skill.id] = {
-      x: round(column.left + skill.offset * column.width),
-      y: -(hubY + skill.depth * row),
-    };
-  }
+  const middle = ((trunks[0] ?? 0) + (trunks.at(-1) ?? 0)) / 2;
+  const points: Record<string, { x: number; y: number }> = { [START_ID]: { x: 0, y: 0 } };
+  map.branches.forEach((branch, index) => {
+    const trunk = trunks[index] - middle;
+    points[branch.nodeId] = { x: round(trunk), y: hubY };
+    for (const id of branch.skillIds) {
+      const { x, y } = local.get(id) ?? { x: 0, y: 0 };
+      points[id] = { x: round(trunk + x), y: round(y) };
+    }
+  });
   const positions = placeLabels(
-    labelCandidates(map, (id) => ({
+    labelCandidates(map, (id, kind) => ({
       ...points[id],
-      // Every label goes below its node; the start node's bus line to the hubs runs above it.
-      prefer: ["below"],
+      // Below a skill; above the start node and the hubs, whose lines leave downward.
+      prefer: kind === "skill" ? ["below"] : ["above"],
     })),
   );
+  const branchOf = new Map(map.skills.map((skill) => [skill.id, skill.branchId]));
   const edges = skillMapLinks(map).map((link) => {
-    const from = positions[link.from];
-    const to = positions[link.to];
-    // The bus from the start node runs halfway up; above a hub or skill, half a row up.
-    const busY = link.from === START_ID ? (from.y + to.y) / 2 : from.y - row / 2;
-    return { ...link, d: treeEdgePath(from, to, busY) };
+    const from = points[link.from];
+    const to = points[link.to];
+    let d: string;
+    if (link.from === START_ID) {
+      d = steppedPath([from, { x: from.x, y: busY }, { x: to.x, y: busY }, to]);
+    } else if (!branchOf.has(link.from)) {
+      // Down the trunk, then right to a skill on the hub.
+      d = steppedPath([from, { x: from.x, y: to.y }, to]);
+    } else {
+      const branch = branchOf.get(link.to);
+      const skills = map.skills.filter((skill) => skill.branchId === branch);
+      d = treeSkillEdge(
+        from,
+        to,
+        skills.map(({ id }) => points[id]),
+      );
+    }
+    return { ...link, d };
   });
   return finishLayout(map, "tree", positions, edges);
+}
+
+/**
+ * How far an open skill card reaches right of its node in the World tree, in map units: the rest
+ * of the card hangs to the left, so it never covers the node's children, which are to the right.
+ * A hub's children are the closest (`WORLD_TREE.firstColumn`), so its card stops at the trunk.
+ *
+ * @param kind - The open node's kind.
+ * @returns The distance from the node's centre to the card's right edge.
+ */
+export function treeCardOverhang(kind: SkillMapNodeKind): number {
+  return kind === "hub" ? 12 : 72;
 }
 
 /** Everything the About page passes to the client skill map. */
@@ -1305,31 +1451,77 @@ export function startNodeLabel(branchCount: number): string {
 }
 
 /**
- * Roving focus through the map nodes: the index a key press moves to, wrapping at both ends.
- * The order runs from the start node out to the leaves. ArrowRight moves forward by one and
- * ArrowLeft back by one; the vertical arrows follow the picture: ArrowDown moves forward (away
- * from the start node) and ArrowUp back, except in a map that grows upward (the World tree),
- * where ArrowUp moves away from the start node and ArrowDown back towards it. Home and End jump
- * to the first and last node.
+ * Roving focus through the map nodes in {@link focusOrder}, as the Constellation uses it: the
+ * index a key press moves to, wrapping at both ends. ArrowRight and ArrowDown move forward by one
+ * (away from the start node), ArrowLeft and ArrowUp back by one. Home and End jump to the first
+ * and last node.
  *
  * @param key - `KeyboardEvent.key`.
  * @param index - The current index (an index outside the list counts as before the first).
  * @param length - Number of items.
- * @param growsUp - The map grows upward from the start node (the World tree).
  * @returns The new index, or `null` when the key does not move focus.
  */
-export function rovingIndex(
-  key: string,
-  index: number,
-  length: number,
-  growsUp = false,
-): number | null {
+export function rovingIndex(key: string, index: number, length: number): number | null {
   if (length === 0) return null;
-  const forward = key === "ArrowRight" || key === (growsUp ? "ArrowUp" : "ArrowDown");
-  const backward = key === "ArrowLeft" || key === (growsUp ? "ArrowDown" : "ArrowUp");
+  const forward = key === "ArrowRight" || key === "ArrowDown";
+  const backward = key === "ArrowLeft" || key === "ArrowUp";
   if (key === "Home") return 0;
   if (key === "End") return length - 1;
   if (forward) return index < 0 || index >= length - 1 ? 0 : index + 1;
   if (backward) return index <= 0 || index >= length ? length - 1 : index - 1;
   return null;
+}
+
+/**
+ * Roving focus in the World tree, where the arrows follow the picture:
+ *
+ * - start node: ArrowDown or ArrowRight to the first hub;
+ * - hub: ArrowLeft and ArrowRight to the hubs beside it, ArrowDown to its first skill, ArrowUp to
+ *   the start node;
+ * - skill: ArrowRight to the first skill that branches off it, ArrowLeft to the one it branches
+ *   off (or the hub), ArrowUp and ArrowDown to its neighbours in the same column of the branch;
+ *   ArrowUp from the top of a column goes to the hub.
+ *
+ * Where there is nothing in that direction, focus stays. Home and End go to the first and last
+ * node of {@link focusOrder}. Every node can be reached.
+ *
+ * @param map - The derived map.
+ * @param positions - The World tree's positions.
+ * @param key - `KeyboardEvent.key`.
+ * @param id - The focused node.
+ * @returns The node to focus, or `null` when the key does not move focus.
+ */
+export function treeFocusTarget(
+  map: SkillMap,
+  positions: SkillMapLayout["positions"],
+  key: string,
+  id: string,
+): string | null {
+  const order = focusOrder(map);
+  if (key === "Home") return order[0];
+  if (key === "End") return order[order.length - 1];
+  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return null;
+
+  const hubs = map.branches.map((branch) => branch.nodeId);
+  if (id === START_ID) return key === "ArrowDown" || key === "ArrowRight" ? (hubs[0] ?? id) : id;
+  const byId = new Map(map.skills.map((skill) => [skill.id, skill]));
+  /** The top skill of a list, or the focused node for an empty one. */
+  const top = (skills: readonly SkillMapSkill[]) =>
+    [...skills].sort((a, b) => positions[a.id].y - positions[b.id].y)[0]?.id ?? id;
+  const skill = byId.get(id);
+  if (!skill) {
+    if (key === "ArrowUp") return START_ID;
+    if (key === "ArrowDown") {
+      return top(map.skills.filter((s) => s.depth === 1 && hubNodeId(s.branchId) === id));
+    }
+    return hubs[hubs.indexOf(id) + (key === "ArrowRight" ? 1 : -1)] ?? id;
+  }
+  const hub = hubNodeId(skill.branchId);
+  if (key === "ArrowLeft") return treeParent(skill, byId)?.id ?? hub;
+  if (key === "ArrowRight") return top(map.skills.filter((s) => treeParent(s, byId) === skill));
+  const neighbours = map.skills
+    .filter((s) => s.branchId === skill.branchId && s.depth === skill.depth)
+    .sort((a, b) => positions[a.id].y - positions[b.id].y);
+  const at = neighbours.indexOf(skill);
+  return key === "ArrowDown" ? (neighbours[at + 1]?.id ?? id) : (neighbours[at - 1]?.id ?? hub);
 }
