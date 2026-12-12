@@ -12,7 +12,7 @@ export interface SkillDetailsChipProps {
 }
 
 /**
- * A chip in the details panel ("Unlocks", a hub's skills, the start node's branches) that
+ * A chip in the details panel ("Unlocks", the start node's branches) that
  * selects another node on the map. A list item holding a 44 px button.
  */
 export function SkillDetailsChip({ nodeId, name, icon, onNavigate }: SkillDetailsChipProps) {

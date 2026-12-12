@@ -630,7 +630,8 @@ describe("AboutPage", () => {
   it("shows a skill's quest usage in its card, linked when used", async () => {
     render(await AboutPage());
     // A representative sample keeps this fast (each card open re-renders the whole map): a skill
-    // used by projects, one used by none, a branch hub and the start node.
+    // used by projects, one used by none and the start node. A branch hub has no card: it
+    // collapses its branch.
     const skills = profileData.skillTree.flatMap((branch) => branch.skills);
     const used = skills.find((skill) => projectsUsing(skill.name).length > 0);
     const unused = skills.find((skill) => projectsUsing(skill.name).length === 0);
@@ -654,7 +655,10 @@ describe("AboutPage", () => {
     }
     const branch = profileData.skillTree[0];
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${branch.name} branch,`) }));
-    expect(screen.getByRole("dialog", { name: branch.name })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: new RegExp(`^${branch.name} branch,`) }),
+    ).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(screen.getByRole("button", { name: /^Start, / }));
     expect(screen.getByRole("dialog", { name: profileData.name })).toBeInTheDocument();
   });

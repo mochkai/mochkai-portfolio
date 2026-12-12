@@ -8,6 +8,8 @@ import {
 
 /** Props for {@link SkillMapLabel}. */
 export interface SkillMapLabelProps {
+  /** The node the label names. */
+  id: string;
   kind: SkillMapNodeKind;
   placement: NodePlacement;
   text: string;
@@ -27,9 +29,10 @@ const KIND_CLASSES: Record<SkillMapNodeKind, string> = {
  * (below, above or beside the node) so it never covers another node or label. Labels are drawn in their own
  * layer above every node, with a halo in the frame's colour (`paint-order: stroke`) so lines
  * passing underneath never cut through the text. Decorative for assistive technology: each
- * node's accessible name already includes it.
+ * node's accessible name already includes it. It steps aside while its node is magnified
+ * (`useProximityMagnify`).
  */
-export function SkillMapLabel({ kind, placement, text, lit }: SkillMapLabelProps) {
+export function SkillMapLabel({ id, kind, placement, text, lit }: SkillMapLabelProps) {
   const { fontSize } = SKILL_MAP_METRICS;
   const anchor = labelAnchor(kind, placement);
   return (
@@ -39,6 +42,7 @@ export function SkillMapLabel({ kind, placement, text, lit }: SkillMapLabelProps
       fontSize={fontSize[kind]}
       textAnchor={anchor.textAnchor}
       data-label-side={placement.label}
+      data-magnify-label={id}
       strokeWidth={4}
       strokeLinejoin="round"
       data-testid={kind === "skill" ? "skill-name" : kind === "start" ? "start-name" : undefined}

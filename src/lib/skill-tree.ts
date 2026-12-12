@@ -159,16 +159,18 @@ export interface SkillMapLayout {
  */
 export const SKILL_MAP_METRICS = {
   /**
-   * Disc radius per node kind: for a hub, the circumradius of its hexagonal crest (about 1.5x a
+   * Disc radius per node kind: for a hub, the circumradius of its hexagonal crest (about 1.8x a
    * skill's disc, so branches read as categories); the start node stays the largest.
    */
-  radius: { start: 44, hub: 34, skill: 23 },
+  radius: { start: 52, hub: 42, skill: 23 },
   /** Gap between a skill's disc and its rank ring. */
   ringGap: 5,
   /** How far a hub's outer rune ring (the second hexagon outline) sits outside its crest. */
   hubCrest: 7,
+  /** Icon size per node kind (the start node's emblem fills its disc). */
+  icon: { hub: 37, skill: 22 },
   /** Label font size per node kind. */
-  fontSize: { start: 16, hub: 15, skill: 13 },
+  fontSize: { start: 17, hub: 17, skill: 13 },
   /** Gap between a node's outer edge (ring for skills) and its label's nearest edge. */
   labelGap: 6,
   /** Approximate advance per character as a share of the font size (mono, and display caps). */
@@ -855,6 +857,39 @@ function parentSkill(
 }
 
 /**
+ * The node every skill is placed next to: its deepest prerequisite, or its branch's hub.
+ *
+ * @param map - The derived map.
+ * @returns Skill id -> node id.
+ */
+export function parentNodeIds(map: SkillMap): Map<string, string> {
+  const byId = new Map(map.skills.map((skill) => [skill.id, skill]));
+  return new Map(
+    map.skills.map((skill) => [
+      skill.id,
+      parentSkill(skill, byId)?.id ?? hubNodeId(skill.branchId),
+    ]),
+  );
+}
+
+/**
+ * The map without the skills of collapsed branches: what focus can move through
+ * ({@link focusOrder}, {@link treeFocusTarget}). The hubs stay.
+ *
+ * @param map - The derived map.
+ * @param collapsed - The collapsed branches' ids.
+ * @returns The visible part of the map.
+ */
+export function withoutBranches(map: SkillMap, collapsed: ReadonlySet<string>): SkillMap {
+  return {
+    branches: map.branches.map((branch) =>
+      collapsed.has(branch.id) ? { ...branch, skillIds: [] } : branch,
+    ),
+    skills: map.skills.filter((skill) => !collapsed.has(skill.branchId)),
+  };
+}
+
+/**
  * A branch's skills grouped by the one they are placed next to ({@link parentSkill}).
  *
  * @param skills - One branch's skills.
@@ -1318,14 +1353,8 @@ export function layoutWorldTree(map: SkillMap): SkillMapLayout {
 /**
  * How far an open skill card reaches right of its node in the World tree, in map units: the rest
  * of the card hangs to the left, so it never covers the node's children, which are to the right.
- * A hub's children are the closest (`WORLD_TREE.firstColumn`), so its card stops at the trunk.
- *
- * @param kind - The open node's kind.
- * @returns The distance from the node's centre to the card's right edge.
  */
-export function treeCardOverhang(kind: SkillMapNodeKind): number {
-  return kind === "hub" ? 12 : 72;
-}
+export const TREE_CARD_OVERHANG = 72;
 
 /**
  * How far nodes reach from the start node, to the side and up or down, in map units: each node's
@@ -1508,7 +1537,7 @@ export function rovingIndex(key: string, index: number, length: number): number 
  * Where there is nothing in that direction, focus stays. Home and End go to the first and last
  * node of {@link focusOrder}. Every node can be reached.
  *
- * @param map - The derived map.
+ * @param map - The derived map, without its hidden skills ({@link withoutBranches}).
  * @param positions - The World tree's positions.
  * @param key - `KeyboardEvent.key`.
  * @param id - The focused node.

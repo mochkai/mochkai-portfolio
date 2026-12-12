@@ -14,9 +14,6 @@ export interface SkillConstellationPreviewProps {
   className?: string;
 }
 
-/** Icon size per node kind, in map units (as on the About map). */
-const ICON_SIZE = { hub: 30, skill: 22 } as const;
-
 /**
  * A small, still picture of the real About skill map for the Home "Skills" portal: the same
  * Constellation positions, connectors, hexagonal hub crests, skill icons and rank rings, drawn
@@ -29,7 +26,7 @@ const ICON_SIZE = { hub: 30, skill: 22 } as const;
  * focus; under reduced motion nothing moves and the hover change is instant.
  */
 export function SkillConstellationPreview({ preview, className }: SkillConstellationPreviewProps) {
-  const { radius, hubCrest } = SKILL_MAP_METRICS;
+  const { radius, hubCrest, icon } = SKILL_MAP_METRICS;
 
   return (
     <svg
@@ -91,10 +88,10 @@ export function SkillConstellationPreview({ preview, className }: SkillConstella
               />
               <SkillIcon
                 name={node.iconName}
-                x={-ICON_SIZE.hub / 2}
-                y={-ICON_SIZE.hub / 2}
-                width={ICON_SIZE.hub}
-                height={ICON_SIZE.hub}
+                x={-icon.hub / 2}
+                y={-icon.hub / 2}
+                width={icon.hub}
+                height={icon.hub}
                 className="text-glow"
               />
             </g>
@@ -122,10 +119,10 @@ export function SkillConstellationPreview({ preview, className }: SkillConstella
             </g>
             <SkillIcon
               name={node.iconName}
-              x={-ICON_SIZE.skill / 2}
-              y={-ICON_SIZE.skill / 2}
-              width={ICON_SIZE.skill}
-              height={ICON_SIZE.skill}
+              x={-icon.skill / 2}
+              y={-icon.skill / 2}
+              width={icon.skill}
+              height={icon.skill}
               className="text-glow"
             />
           </g>

@@ -2,7 +2,7 @@
 export interface SkillDetailsHeadingProps {
   /** Id of the `h3`, which names the card's dialog. */
   id: string;
-  /** Small HUD label above the name: the branch, "Branch" or "Start node". */
+  /** Small HUD label above the name: the branch or "Start node". */
   label: string;
   name: string;
 }

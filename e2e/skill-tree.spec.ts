@@ -300,7 +300,7 @@ async function drawnWidth(node: Locator) {
   return (await node.locator("[data-magnify]").boundingBox())!.width;
 }
 
-/** A node's magnification target (its CSS `scale`, 1 when none is set). */
+/** A node's magnification right now (its CSS `scale`, 1 when none is set). */
 function magnifyOf(node: Locator) {
   return node
     .locator("[data-magnify]")
@@ -317,21 +317,30 @@ function magnifiedCount(page: Page) {
 }
 
 /**
- * Nodes whose magnification does not match their screen distance from the pointer at (x, y),
- * by the same falloff as `magnifyScale` (1.25x at the pointer, 1x from 120 px).
+ * Nodes whose magnification does not match their distance from the pointer at (x, y), by the same
+ * falloff as `magnifyScale`: the kind's maximum over the node, 1x from 92 map units past its edge.
  */
 function magnifyMismatches(page: Page, x: number, y: number) {
   return page.evaluate(
-    ({ px, py }) =>
-      Array.from(document.querySelectorAll<SVGElement>("[data-magnify]"))
+    ({ px, py }) => {
+      const svg = document.querySelector<SVGSVGElement>('[data-testid="skill-map"]')!;
+      const unit = svg.getScreenCTM()!.a;
+      const kinds = [
+        { prefix: "@start", max: 1.25, edge: 52 },
+        { prefix: "@hub-", max: 1.35, edge: 49 },
+        { prefix: "", max: 1.5, edge: 28 },
+      ];
+      return Array.from(document.querySelectorAll<SVGElement>("[data-magnify]"))
         .filter((el) => {
+          const { max, edge } = kinds.find(({ prefix }) => el.dataset.magnify!.startsWith(prefix))!;
           const ring = el.querySelector('[data-testid="node-focus-ring"]')!.getBoundingClientRect();
           const distance = Math.hypot(ring.x + ring.width / 2 - px, ring.y + ring.height / 2 - py);
-          const expected =
-            distance < 120 ? 1 + 0.25 * ((Math.cos((Math.PI * distance) / 120) + 1) / 2) : 1;
+          const past = Math.max(0, distance / unit - edge) / 92;
+          const expected = past < 1 ? 1 + (max - 1) * ((Math.cos(Math.PI * past) + 1) / 2) : 1;
           return Math.abs(Number(el.style.scale || 1) - expected) > 0.02;
         })
-        .map((el) => el.getAttribute("data-magnify")),
+        .map((el) => el.getAttribute("data-magnify"));
+    },
     { px: x, py: y },
   );
 }
@@ -399,7 +408,7 @@ async function expectCardUnderNode(page: Page, node: Locator) {
 }
 
 /**
- * A node (skill, hub or the start node) whose whole disc is inside the map frame and clear of
+ * A node with a card (a skill or the start node) whose whole disc is inside the map frame and clear of
  * the open card, its emblem and the toolbar buttons, so a click or tap on it reaches the map
  * (labels take no pointer events, so they may run under the card).
  */
@@ -414,7 +423,9 @@ async function nodeClearOfCard(page: Page): Promise<Locator> {
       ...document.querySelectorAll('[data-testid="skill-map-frame"] button'),
     ].map((element) => element.getBoundingClientRect());
     const gap = 1;
-    for (const node of document.querySelectorAll('[data-node-id][data-selected="false"]')) {
+    for (const node of document.querySelectorAll(
+      '[data-node-id][data-selected="false"]:not([data-testid="skill-hub"])',
+    )) {
       const disc = node.querySelector('[data-testid="node-focus-ring"]')!;
       const box = disc.getBoundingClientRect();
       const inside =
@@ -842,7 +853,7 @@ test.describe("skill map", () => {
       await waitForLiveView(page);
       for (const node of [
         skillNode(page, "Web fundamentals"),
-        skills(page).getByRole("button", { name: /^Back end branch/ }),
+        skillNode(page, "Front end frameworks"),
         skills(page).getByRole("button", { name: /^Start,/ }),
       ]) {
         await node.click();
@@ -1053,7 +1064,7 @@ test.describe("skill map", () => {
           await expect(hub.getByTestId("hub-rune-ring")).toHaveCount(2);
           expect(await hub.getByTestId("node-disc").evaluate((el) => el.tagName)).toBe("path");
           const hubSize = await size(hub);
-          expect(hubSize / skill).toBeGreaterThanOrEqual(1.35);
+          expect(hubSize / skill).toBeGreaterThanOrEqual(1.5);
           expect(hubSize).toBeGreaterThanOrEqual(44);
         }
         // The start node stays the largest.
@@ -1089,27 +1100,251 @@ test.describe("skill map", () => {
       // Far away (outside the map): normal size.
       await page.mouse.move(5, 5);
       await page.mouse.move(at.x + 10, at.y + 10, { steps: 4 });
-      await expect.poll(() => magnifyOf(node)).toBeGreaterThan(1.2);
+      await expect.poll(() => magnifyOf(node)).toBe(1.5);
       // Rendered bigger once the short transition settles, with its centre in place.
-      await expect.poll(() => drawnWidth(node)).toBeGreaterThan(rest * 1.15);
+      await expect.poll(() => drawnWidth(node)).toBeGreaterThan(rest * 1.45);
       const after = await nodeCentre(node);
       expect(Math.abs(after.x - at.x)).toBeLessThan(1);
       expect(Math.abs(after.y - at.y)).toBeLessThan(1);
-      // About 60 px away: about half way (the target scale, not a frame of the transition).
-      await page.mouse.move(at.x + 60, at.y, { steps: 2 });
-      await expect
-        .poll(async () => {
-          const scale = await magnifyOf(node);
-          return scale > 1.08 && scale < 1.17;
-        })
-        .toBe(true);
+      // Half the reach past its edge (28 + 46 px): half way.
+      await page.mouse.move(at.x + 74, at.y, { steps: 2 });
+      await expect.poll(() => magnifyOf(node)).toBeCloseTo(1.25, 1);
       // Every node's size matches its distance from the pointer.
-      await expect.poll(() => magnifyMismatches(page, at.x + 60, at.y)).toEqual([]);
+      await expect.poll(() => magnifyMismatches(page, at.x + 74, at.y)).toEqual([]);
       // Leaving the map returns every node to its size.
       await page.mouse.move(at.x, 2);
       await page.mouse.move(5, 5);
       await expect.poll(() => magnifiedCount(page)).toBe(0);
       await expect.poll(() => drawnWidth(node)).toBeLessThan(rest + 0.5);
+    });
+
+    for (const layout of ["constellation", "tree"] as const) {
+      test(`a skill, a hub and the start node magnify clearly in the ${layout}, on top and off their names`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await page.addInitScript(
+          (value) => localStorage.setItem("mochkai:skill-map-layout:v1", value),
+          layout,
+        );
+        await page.goto("/about");
+        await waitForLiveView(page);
+        await page
+          .getByTestId("skill-map-frame")
+          .evaluate((frame) => frame.scrollIntoView({ block: "center" }));
+        for (const [node, scale] of [
+          [skillNode(page, "Cloud infrastructure"), 1.5],
+          [skills(page).getByRole("button", { name: /^DevOps branch/ }), 1.35],
+          [skills(page).getByRole("button", { name: /^Start,/ }), 1.25],
+        ] as const) {
+          const at = await nodeCentre(node);
+          // Off the exact centre: the whole node is the plateau.
+          await page.mouse.move(at.x + 14, at.y - 8, { steps: 4 });
+          await expect.poll(() => magnifyOf(node)).toBe(scale);
+          const shown = await node.evaluate((el) => {
+            const id = el.getAttribute("data-node-id")!;
+            const disc = el.querySelector('[data-testid="node-disc"]')!.getBoundingClientRect();
+            const label = document
+              .querySelector(`[data-magnify-label="${id}"]`)!
+              .getBoundingClientRect();
+            const top = document.querySelector("[data-magnify-top]")!;
+            return {
+              overlap: Math.min(disc.bottom, label.bottom) - Math.max(disc.top, label.top),
+              topHref: top.getAttribute("href"),
+              drawing: `#${el.querySelector("[data-magnify] > [id]")!.id}`,
+            };
+          });
+          // Above or below its name, never over it, and redrawn above its neighbours.
+          expect(shown.overlap).toBeLessThanOrEqual(1);
+          expect(shown.topHref).toBe(shown.drawing);
+        }
+        // Away from the map everything is back to its size and the copy is gone.
+        await page.mouse.move(5, 5);
+        await expect.poll(() => magnifiedCount(page)).toBe(0);
+        await expect(page.locator("[data-magnify-top]")).not.toHaveAttribute("href");
+      });
+    }
+
+    test("the magnifier's frame loop stops once every size is settled", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      const node = skillNode(page, "Cloud infrastructure");
+      const at = await nodeCentre(node);
+      await page.mouse.move(at.x, at.y, { steps: 3 });
+      await expect.poll(() => magnifyOf(node)).toBe(1.5);
+      const writes = await node.locator("[data-magnify]").evaluate(
+        (el) =>
+          new Promise<number>((resolve) => {
+            let count = 0;
+            const observer = new MutationObserver((records) => (count += records.length));
+            observer.observe((el as SVGElement).ownerSVGElement!, {
+              attributes: true,
+              subtree: true,
+            });
+            setTimeout(() => {
+              observer.disconnect();
+              resolve(count);
+            }, 400);
+          }),
+      );
+      expect(writes).toBe(0);
+    });
+
+    for (const layout of ["constellation", "tree"] as const) {
+      test(`a click on a hub folds its branch and a second one brings it back, in the ${layout}`, async ({
+        page,
+      }) => {
+        await page.addInitScript(
+          (value) => localStorage.setItem("mochkai:skill-map-layout:v1", value),
+          layout,
+        );
+        await page.goto("/about");
+        await waitForLiveView(page);
+        await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+        const hub = skills(page).getByRole("button", { name: /^DevOps branch, 16 skills/ });
+        const git = skills(page).locator('[data-skill-id="git"]');
+        const other = skills(page).locator('[data-skill-id="databases"]');
+        const before = await viewBox(page);
+        await expect(hub).toHaveAttribute("aria-expanded", "true");
+        await hub.click();
+        await expect(hub).toHaveAttribute("aria-expanded", "false");
+        // The Tab stop, with no focus ring after a press with the mouse.
+        await expect(hub).toHaveAttribute("tabindex", "0");
+        await expect(hub.getByTestId("node-focus-ring")).toHaveCSS("opacity", "0");
+        await expect(hub.getByTestId("hub-count")).toHaveText("+16");
+        await expect(card(page)).toHaveCount(0);
+        // Hidden: not visible, not focusable, no name in the accessibility tree.
+        await expect(git).toBeHidden();
+        expect(
+          await git.evaluate((el) => {
+            (el as SVGElement).focus();
+            return document.activeElement === el;
+          }),
+        ).toBe(false);
+        await expect(skillNode(page, "Git")).toHaveCount(0);
+        await expect(page.getByTestId("skill-name").filter({ hasText: /^Git$/ })).toBeHidden();
+        await expect(page.locator('[data-testid="skill-edge"][data-to="git"]')).toBeHidden();
+        // Nothing else moved.
+        await expect(other).toBeVisible();
+        expect(await viewBox(page)).toBe(before);
+        // Focus skips the hidden skills.
+        await hub.focus();
+        await page.keyboard.press("ArrowRight");
+        await expect(skills(page).getByRole("button", { name: /^AI dev branch/ })).toBeFocused();
+        // Enter and Space toggle too.
+        await hub.focus();
+        await page.keyboard.press("Enter");
+        await expect(hub).toHaveAttribute("aria-expanded", "true");
+        await expect(git).toBeVisible();
+        await page.keyboard.press("Space");
+        await expect(hub).toHaveAttribute("aria-expanded", "false");
+        await expect(git).toBeHidden();
+        // The state carries over to the other layout.
+        await page.getByRole("button", { name: /^Switch to/ }).click();
+        await expect(hub).toHaveAttribute("aria-expanded", "false");
+        await expect(git).toBeHidden();
+      });
+    }
+
+    test("a branch folds smoothly, and a second click turns it back half way", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
+      await expect(hub).toBeVisible();
+      // Holds a skill's transition half way (so a slow machine cannot run past it), then clicks
+      // again and reads where the way back starts.
+      const seen = await hub.evaluate(async (el) => {
+        const fold = document.querySelector('[data-skill-id="delivery"]')!.parentElement!;
+        const opacity = () => Number(getComputedStyle(fold).opacity);
+        /** A click, and the moment React takes to render it. */
+        const press = async () => {
+          el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+          await new Promise((resolve) => setTimeout(resolve));
+        };
+        const until = async (done: () => boolean) => {
+          const end = performance.now() + 3000;
+          while (!done() && performance.now() < end) await new Promise(requestAnimationFrame);
+        };
+        /** The running fade of the skill, if any. */
+        const fade = () =>
+          fold
+            .getAnimations()
+            .find((item) => item instanceof CSSTransition && item.transitionProperty === "opacity");
+        await press();
+        const out = fade()!;
+        out.pause();
+        const { delay = 0, duration } = out.effect!.getTiming();
+        out.currentTime = delay + Number(duration) / 2;
+        const half = opacity();
+        await press();
+        const back = fade()!;
+        const from = Number((back.effect as KeyframeEffect).getKeyframes()[0].opacity);
+        await until(() => opacity() === 1);
+        return { half, from, total: delay + Number(duration), end: opacity() };
+      });
+      expect(seen.total).toBeLessThanOrEqual(400);
+      expect(seen.half).toBeGreaterThan(0.1);
+      expect(seen.half).toBeLessThan(0.9);
+      // Back from where it was, not from either end.
+      expect(seen.from).toBeCloseTo(seen.half, 2);
+      expect(seen.end).toBe(1);
+    });
+
+    test("a drag that starts on a hub pans and never folds it", async ({ page }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
+      const before = await viewBox(page);
+      await mouseDrag(page, hub.getByTestId("node-disc"), -120, 60);
+      await expect.poll(() => viewBox(page)).not.toBe(before);
+      await waitForStill(page);
+      await expect(hub).toHaveAttribute("aria-expanded", "true");
+    });
+
+    test("a branch chip in the start card expands the branch and centres its hub", async ({
+      page,
+    }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
+      await hub.click();
+      await expect(hub).toHaveAttribute("aria-expanded", "false");
+      await skills(page)
+        .getByRole("button", { name: /^Start,/ })
+        .click();
+      await card(page).getByRole("button", { name: "DevOps" }).click();
+      await expect(card(page)).toHaveCount(0);
+      await expect(hub).toBeFocused();
+      await expect(hub).toHaveAttribute("aria-expanded", "true");
+      await expect(skillNode(page, "Delivery")).toBeVisible();
+      await waitForStill(page);
+      const frame = (await page.getByTestId("skill-map-frame").boundingBox())!;
+      const at = await nodeCentre(hub);
+      expect(Math.abs(at.x - (frame.x + frame.width / 2))).toBeLessThan(4);
+      expect(Math.abs(at.y - (frame.y + frame.height / 2))).toBeLessThan(4);
+    });
+
+    test("a ?skill= link into a collapsed branch expands it", async ({ page }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      const hub = skills(page).getByRole("button", { name: /^Front end branch/ });
+      await hub.click();
+      await expect(hub).toHaveAttribute("aria-expanded", "false");
+      // Client-side navigation keeps the About page, and what is collapsed on it, mounted.
+      const header = page.getByRole("banner");
+      await header.getByRole("link", { name: "Experience" }).click();
+      await expect(page).toHaveURL(/\/experience/);
+      await page.locator('a[href^="/about?skill=react#"]').first().click();
+      await expect(page).toHaveURL(/skill=react/);
+      await expect(card(page)).toHaveAccessibleName("React");
+      await expect(hub).toHaveAttribute("aria-expanded", "true");
     });
 
     test("magnification follows the map under a still pointer, and stops over the card and toolbars", async ({
@@ -1285,9 +1520,7 @@ test.describe("skill map", () => {
       }
       // A card hangs to the left of its node, so the children to the right stay clear of it,
       // names included. (DevOps is next to the start node; the outer branches are a pan away.)
-      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
       for (const { node, children } of [
-        { node: hub, children: ["Cloud infrastructure", "Delivery"] },
         { node: skillNode(page, "Cloud infrastructure"), children: ["AWS", "Netlify"] },
         { node: skillNode(page, "AWS"), children: ["Terraform & IaC", "CloudWatch monitoring"] },
       ]) {
@@ -1559,14 +1792,41 @@ test.describe("skill map", () => {
       expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
     });
 
+    test("a tap on a hub folds and unfolds its branch; a drag or pinch on it does not", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/about");
+      await waitForLiveView(page);
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
+      const before = await viewBox(page);
+      await hub.tap();
+      await expect(hub).toHaveAttribute("aria-expanded", "false");
+      await expect(skillNode(page, "Delivery")).toHaveCount(0);
+      expect(await viewBox(page)).toBe(before);
+      await hub.tap();
+      await expect(hub).toHaveAttribute("aria-expanded", "true");
+      await expect(skillNode(page, "Delivery")).toBeVisible();
+      const at = await nodeCentre(hub);
+      await touchDrag(page, at.x, at.y, -60, 40);
+      await expect.poll(() => viewBox(page)).not.toBe(before);
+      await expect(hub).toHaveAttribute("aria-expanded", "true");
+      const { scale } = await viewState(page);
+      const now = await nodeCentre(hub);
+      await touchPinch(page, now.x, now.y, 40, 120);
+      expect(await currentScale(page)).toBeGreaterThan(scale * 1.5);
+      await expect(hub).toHaveAttribute("aria-expanded", "true");
+    });
+
     test("a World tree card fits the narrow frame, centred under its node", async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("mochkai:skill-map-layout:v1", "tree"));
       await page.goto("/about");
       await expect(map(page)).toHaveAttribute("data-layout", "tree");
       await waitForLiveView(page);
-      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
-      await hub.tap();
-      await expectCardUnderNode(page, hub);
+      const start = skills(page).getByRole("button", { name: /^Start,/ });
+      await start.tap();
+      await expectCardUnderNode(page, start);
     });
 
     test("Full view fits every node of the World tree too", async ({ page }) => {
@@ -1641,6 +1901,25 @@ test.describe("skill map", () => {
       expect(
         await node.locator("[data-magnify]").evaluate((el) => (el as SVGElement).style.scale),
       ).toBe("");
+    });
+
+    test("a branch folds and unfolds at once", async ({ page }) => {
+      await page.goto("/about");
+      await waitForLiveView(page);
+      const hub = skills(page).getByRole("button", { name: /^DevOps branch/ });
+      await expect(hub).toBeVisible();
+      for (const expected of ["hidden", "visible"]) {
+        // Read in the next frame after the press: no transition, no delay.
+        const states = await hub.evaluate(async (el) => {
+          el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+          await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+          return [...document.querySelectorAll('[data-branch-id="devops"] .skill-fold')].map(
+            (fold) => getComputedStyle(fold).visibility,
+          );
+        });
+        expect(states).toHaveLength(16);
+        expect(new Set(states)).toEqual(new Set([expected]));
+      }
     });
 
     test("zooms are instant, drags do not glide and the lit path is still", async ({ page }) => {

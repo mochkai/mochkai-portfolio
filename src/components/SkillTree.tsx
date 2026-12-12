@@ -23,6 +23,7 @@ import { layoutStore } from "@/lib/skill-map-layout";
 import {
   SKILL_MAP_METRICS,
   START_ID,
+  TREE_CARD_OVERHANG,
   focusOrder,
   haloRadius,
   labelBox,
@@ -30,7 +31,7 @@ import {
   pathToStart,
   reachFromStart,
   rovingIndex,
-  treeCardOverhang,
+  withoutBranches,
   treeFocusTarget,
   type SkillMapData,
   type SkillMapLayout,
@@ -91,7 +92,10 @@ const SIDE_CARD_MIN_FRAME_PX = 656;
  *   Full view fits every node.
  * - Hover previews a node's path back to the start node (so does keyboard focus); hover never
  *   opens anything.
- * - A click, tap, Enter or Space opens the node's skill card (a non-modal dialog): the map
+ * - A click, tap, Enter or Space on a branch's hub folds the whole branch into it, or unfolds it
+ *   (`skillFolds`). Nothing else moves, both layouts share the state, and all branches start
+ *   expanded. Anything that leads to a hidden skill (`?skill=`) expands its branch first.
+ * - On any other node it opens the node's skill card (a non-modal dialog): the map
  *   eases to the default scale (instantly under reduced motion) so the node, drawn above the
  *   card as its emblem, and the card hanging from its centre are centred together between the
  *   toolbar bands. In the World tree, whose children are to the right of their parent, the card
@@ -104,7 +108,7 @@ const SIDE_CARD_MIN_FRAME_PX = 656;
  * - Any pan or zoom while a card is open (a drag past the threshold, a pinch, Ctrl or Cmd +
  *   wheel, the zoom buttons and keys, Full view, Centre, a double tap) closes the card and goes
  *   ahead in the same gesture, from the view on screen; focus is left where it is.
- * - With a hovering mouse or pen, nodes near the pointer magnify a little (dock-style, off under
+ * - With a hovering mouse or pen, nodes near the pointer magnify (dock-style, off under
  *   reduced motion, while dragging and for the open node).
  * - The nodes are one Tab stop (roving tabindex): arrow keys, Home and End move between them, in
  *   reading order in the Constellation (start, then each hub and its skills; `rovingIndex`) and
@@ -134,6 +138,8 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   const [openCount, setOpenCount] = useState(0);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  // Branches folded into their hubs, in both layouts; all expanded on load.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   // The roving Tab stop: the last node focused or opened.
   const [rovingId, setRovingId] = useState<string>(START_ID);
   const nodeRefs = useRef(new Map<string, SVGGElement>());
@@ -175,23 +181,34 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
       closeCard(inCard, inCard);
     },
   });
+  /** The branch a hub or skill belongs to (none for the start node). */
+  const branchOf = (id: string) =>
+    map.branches.find((branch) => branch.nodeId === id || branch.skillIds.includes(id));
   // Dock-style magnification near a hovering mouse or pen; never under reduced motion, on a
   // hover-less (touch) device or while dragging.
   const canHover = useMediaQuery("(hover: hover)");
-  useProximityMagnify(
-    viewport.frameElement,
-    canHover && !reducedMotion && !viewport.dragging,
-    (id) => {
+  useProximityMagnify(viewport.frameElement, {
+    enabled: canHover && !reducedMotion && !viewport.dragging,
+    instant: reducedMotion,
+    locate: (id) => {
       const placement = layout.positions[id];
-      return placement ? viewport.toFrame(placement) : null;
+      const frame = placement && viewport.toFrame(placement);
+      if (!frame || viewport.scale === null || id === openId) return null;
+      const branch = branchOf(id);
+      const isSkill = branch !== undefined && branch.nodeId !== id;
+      if (isSkill && collapsed.has(branch.id)) return null;
+      const kind = isSkill ? "skill" : branch ? "hub" : "start";
+      return { kind, frame, map: placement, scale: viewport.scale };
     },
-    viewport.viewBox,
-  );
+    revision: [layoutKind, viewport.viewBox, openId, ...collapsed].join(" "),
+  });
 
   const dialogId = `${uid}-card`;
   const tracedId = hoveredId ?? openId ?? focusedId;
   const path = useMemo(() => pathToStart(map, tracedId), [map, tracedId]);
-  const order = useMemo(() => focusOrder(map), [map]);
+  // What focus can move through: everything but the skills of collapsed branches.
+  const visibleMap = useMemo(() => withoutBranches(map, collapsed), [map, collapsed]);
+  const order = useMemo(() => focusOrder(visibleMap), [visibleMap]);
   const selection = useMemo(() => selectionFor(data, openId), [data, openId]);
   const anchor = openId === null ? null : viewport.toFrame(layout.positions[openId]);
   const frameHeight = viewport.frameSize?.height ?? 0;
@@ -202,12 +219,73 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   // at the default scale every card opens at.
   const emblemReach = selection === null ? 0 : haloRadius(selection.kind) * DEFAULT_SCALE;
 
+  /** Folds a branch into its hub, or unfolds it. */
+  const setBranchCollapsed = (branchId: string, fold: boolean) => {
+    if (collapsed.has(branchId) === fold) return;
+    const next = new Set(collapsed);
+    if (fold) next.add(branchId);
+    else next.delete(branchId);
+    setCollapsed(next);
+  };
+
+  /**
+   * Moves focus to a hub without panning the map, closing any open card. A card's closing moves
+   * focus once its node is back in the map (`restoreNodeFocus`).
+   */
+  const focusHub = (hubId: string) => {
+    if (openId !== null) {
+      setOpenId(null);
+      setFocusedId(null);
+      focusAfterClose.current = hubId;
+      skipReveal.current = true;
+      return;
+    }
+    const hub = nodeRefs.current.get(hubId);
+    if (!hub || document.activeElement === hub) return;
+    skipReveal.current = true;
+    hub.focus({ preventScroll: true });
+  };
+
+  /**
+   * A press on a hub: folds its branch, or unfolds it. The map stays where it is, and the hub
+   * becomes the Tab stop. An open card closes, and focus left in it or on a skill about to hide
+   * goes to the hub; any other focus stays (a mouse press shows no focus ring).
+   */
+  const toggleBranch = (hubId: string) => {
+    const branch = branchOf(hubId);
+    if (!branch) return;
+    setBranchCollapsed(branch.id, !collapsed.has(branch.id));
+    setHoveredId((id) => (id !== null && branch.skillIds.includes(id) ? null : id));
+    setRovingId(hubId);
+    const active = document.activeElement;
+    const hiding = branch.skillIds.some((id) => nodeRefs.current.get(id) === active);
+    if (hiding || openId !== null) focusHub(hubId);
+  };
+
+  /** Goes to a hub (a branch chip in the start node's card): centred, with its branch expanded. */
+  const showHub = (hubId: string) => {
+    const branch = branchOf(hubId);
+    if (!branch) return;
+    setBranchCollapsed(branch.id, false);
+    focusHub(hubId);
+    viewport.centreOn(layout.positions[hubId], frameHeight / 2, DEFAULT_SCALE);
+  };
+
+  /** Whether a node is a branch's hub. */
+  const isHub = (id: string) => branchOf(id)?.nodeId === id;
+  /** A click, tap, Enter or Space on a node: a hub folds or unfolds, any other opens its card. */
+  const activate = (id: string) => (isHub(id) ? toggleBranch(id) : openCard(id));
+  /** A chip in the card: a branch goes to its hub, a skill opens its card. */
+  const navigate = (id: string) => (isHub(id) ? showHub(id) : openCard(id));
+
   /**
    * Opens a node's card (or re-centres it when it is already open). The node moves into the
    * emblem layer (it is mounted afresh, so it never fires a blur) and focus moves into the card,
    * so no node keeps the focused state that would keep its path lit.
    */
   const openCard = (id: string) => {
+    const branch = branchOf(id);
+    if (branch) setBranchCollapsed(branch.id, false);
     setOpenId(id);
     setFocusedId(null);
     setOpenCount((count) => count + 1);
@@ -381,17 +459,17 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     if (placement) viewport.reveal(placement, REVEAL_RADIUS);
   };
 
-  /** Enter and Space open the card; arrows, Home and End move focus through the nodes. */
+  /** Enter and Space act like a click; arrows, Home and End move focus through the nodes. */
   const onNodeKeyDown = (event: KeyboardEvent<SVGGElement>, id: string) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      openCard(id);
+      activate(id);
       return;
     }
     // In the World tree the arrows follow the picture; elsewhere, the reading order.
     let next: string | null;
     if (layoutKind === "tree") {
-      next = treeFocusTarget(map, layout.positions, event.key, id);
+      next = treeFocusTarget(visibleMap, layout.positions, event.key, id);
     } else {
       const index = rovingIndex(event.key, order.indexOf(id), order.length);
       next = index === null ? null : order[index];
@@ -462,10 +540,10 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
         selection={selection}
         startTitle={startTitle}
         startSubtitle={startSubtitle}
-        onNavigate={openCard}
+        onNavigate={navigate}
         onClose={() => closeCard(true)}
         position={anchor}
-        overhang={sideCard ? treeCardOverhang(selection.kind) * DEFAULT_SCALE : null}
+        overhang={sideCard ? TREE_CARD_OVERHANG * DEFAULT_SCALE : null}
         maxHeight={Math.max(160, frameHeight - CARD_EDGE_RESERVE_PX * 2 - emblemReach)}
         emblemReach={emblemReach}
       />
@@ -482,10 +560,11 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
         path={path}
         tracedId={tracedId}
         selectedId={openId}
+        collapsed={collapsed}
         tabbableId={rovingId}
         idPrefix={uid}
         dialogId={dialogId}
-        onActivate={openCard}
+        onActivate={activate}
         onFocusNode={onFocusNode}
         onBlurNode={() => setFocusedId(null)}
         onHover={setHoveredId}
@@ -494,11 +573,12 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
       />
       <p className="mx-auto w-full max-w-7xl px-4 font-mono text-xs text-muted sm:px-6">
         <span className="pointer-coarse:hidden">
-          Click a skill for details. Drag to pan, Ctrl or ⌘ + scroll to zoom, double-click empty
-          space to recentre.
+          Click a skill for details, or a category to collapse or expand it. Drag to pan, Ctrl or ⌘
+          + scroll to zoom, double-click empty space to recentre.
         </span>
         <span className="hidden pointer-coarse:inline">
-          Tap a skill for details. Drag to pan, pinch to zoom, double-tap empty space to recentre.
+          Tap a skill for details, or a category to collapse or expand it. Drag to pan, pinch to
+          zoom, double-tap empty space to recentre.
         </span>
       </p>
     </div>
@@ -537,20 +617,12 @@ function modalDialogOpen(): boolean {
  *
  * @param data - The derived map.
  * @param id - The open node id, or `null`.
- * @returns The selection, or `null` for nothing (or an unknown id).
+ * @returns The selection, or `null` for nothing (or a hub, or an unknown id).
  */
 function selectionFor({ map }: SkillMapData, id: string | null): SkillMapSelection | null {
   if (id === null) return null;
   if (id === START_ID) return { kind: "start", branches: map.branches };
   const byId = new Map(map.skills.map((skill) => [skill.id, skill]));
-  const hub = map.branches.find((branch) => branch.nodeId === id);
-  if (hub) {
-    return {
-      kind: "hub",
-      branch: hub,
-      skills: hub.skillIds.flatMap((skillId) => byId.get(skillId) ?? []),
-    };
-  }
   const skill = byId.get(id);
   const branch = skill && map.branches.find((item) => item.id === skill.branchId);
   if (!skill || !branch) return null;

@@ -367,6 +367,22 @@
 }
 
 /*
+ * About skill map (#78): a skill, its name and its connector folding into their hub when a branch
+ * collapses, and back. The end states and the delays (outermost first, then the reverse) are
+ * inline styles (src/lib/skill-fold.ts); a second press reverses it from wherever it is. Instant
+ * under reduced motion.
+ */
+@utility skill-fold {
+  /* None, not just unset: the delays would still apply under the baseline below. */
+  transition-property: none;
+  @media (prefers-reduced-motion: no-preference) {
+    transition-property: translate, scale, opacity, visibility;
+    transition-duration: 220ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.3, 1);
+  }
+}
+
+/*
  * Reduced-motion baseline: every transition and animation finishes instantly and smooth
  * scrolling is off. Components also put their animations and transitions under `motion-safe:`
  * (never a base class that `motion-reduce:` must override); JS-driven effects (the backdrop,

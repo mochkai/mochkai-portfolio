@@ -332,7 +332,7 @@ The "Class progression" sidebar (from 1024 px; in the right page margin from 153
 
 ### Editing the skill tree
 
-The About page skill map comes from `skillTree` in `src/data/profile.json`: a list of branches (Front end, Back end, ...), each with skills that grow out from the branch's hub. Every hub hangs off a start node (the logo). Visitors can switch between two layouts, **Constellation** (the default: the start node in the centre, hubs on a ring around it, skills on rings further out) and **World tree** (start node at the top, hubs side by side below it, each branch's skills branching off to the right of a vertical trunk), and pan and zoom the map. Their choice is remembered in `localStorage` (`mochkai:skill-map-layout:v1`).
+The About page skill map comes from `skillTree` in `src/data/profile.json`: a list of branches (Front end, Back end, ...), each with skills that grow out from the branch's hub. Every hub hangs off a start node (the logo). Visitors can switch between two layouts, **Constellation** (the default: the start node in the centre, hubs on a ring around it, skills on rings further out) and **World tree** (start node at the top, hubs side by side below it, each branch's skills branching off to the right of a vertical trunk), and pan and zoom the map. Clicking a branch's hub collapses or expands that branch; clicking a skill opens its card. Their choice of layout is remembered in `localStorage` (`mochkai:skill-map-layout:v1`).
 
 ```json
 "skillTree": [

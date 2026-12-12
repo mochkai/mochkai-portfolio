@@ -9,10 +9,9 @@ import { SkillDetailsHeading } from "./SkillDetailsHeading";
 import { SkillIcon } from "./SkillIcon";
 import { SkillRankPips } from "./SkillRankPips";
 
-/** What the skill card shows: the start node, a hub or a skill. */
+/** What the skill card shows: the start node or a skill (a hub has no card: it folds). */
 export type SkillMapSelection =
   | { kind: "start"; branches: readonly SkillMapBranch[] }
-  | { kind: "hub"; branch: SkillMapBranch; skills: readonly SkillMapSkill[] }
   | {
       kind: "skill";
       skill: SkillMapSkill;
@@ -31,7 +30,7 @@ export interface SkillDetailsProps {
   startTitle: string;
   /** Line under the start node's heading (the character class). */
   startSubtitle: string;
-  /** Opens the card for another node (an Unlocks, skill or branch chip). */
+  /** Opens the card for another node (an Unlocks chip), or goes to a hub (a branch chip). */
   onNavigate: (nodeId: string) => void;
   /** Closes the card (the X button; Escape is handled by the map). */
   onClose: () => void;
@@ -68,8 +67,7 @@ export interface SkillDetailsProps {
  * - a skill: its branch, name, rank (pips plus label), "Builds on ..." (or the first
  *   skill of its branch), "Unlocks ..." chips that open that skill's card, and "Used in N
  *   quests", which links to `/projects?tech=<name>` when N > 0;
- * - a hub: the branch's skill count and a chip per skill;
- * - the start node: the owner's name and class and a chip per branch.
+ * - the start node: the owner's name and class and a chip per branch, which goes to its hub.
  *
  * A labelled X button closes it (Escape is handled by `SkillTree`, for the whole page). The card powers up (opacity and glow, no movement)
  * under `motion-safe:` only.
@@ -136,29 +134,6 @@ export function SkillDetails({
                 nodeId={branch.nodeId}
                 name={branch.name}
                 icon={<SkillIcon name={branch.iconName} className="size-4 shrink-0" />}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </ul>
-        </>
-      )}
-
-      {selection.kind === "hub" && (
-        <>
-          <SkillDetailsHeading id={headingId} label="Branch" name={selection.branch.name} />
-          <p className="text-sm text-muted">
-            <span className="font-semibold text-foreground">
-              {selection.skills.length} {selection.skills.length === 1 ? "skill" : "skills"}
-            </span>{" "}
-            in this branch.
-          </p>
-          <ul aria-label={`${selection.branch.name} skills`} className="flex flex-wrap gap-2">
-            {selection.skills.map((skill) => (
-              <SkillDetailsChip
-                key={skill.id}
-                nodeId={skill.id}
-                name={skill.name}
-                icon={<SkillIcon name={skill.iconName} className="size-4 shrink-0" />}
                 onNavigate={onNavigate}
               />
             ))}

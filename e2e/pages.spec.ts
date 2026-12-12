@@ -560,6 +560,11 @@ test.describe("pages", () => {
     // Arrow to a skill with quests and open its card with Enter (Escape closes one without a
     // link, handing focus back to the node), then Tab moves on to the card's quest link.
     const link = skills.getByRole("dialog").getByRole("link");
+    // The first stop is a branch hub, which has no card (Enter would collapse the branch).
+    await page.keyboard.press("ArrowDown");
+    const hub = skills.getByTestId("skill-hub").first();
+    await expect(hub).toBeFocused();
+    await expect(hub.getByTestId("node-focus-ring")).toHaveCSS("opacity", "1");
     for (let i = 0; i < 30; i++) {
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");

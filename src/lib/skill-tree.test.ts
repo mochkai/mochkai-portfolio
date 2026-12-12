@@ -5,6 +5,7 @@ import {
   CONSTELLATION,
   SKILL_MAP_METRICS,
   START_ID,
+  TREE_CARD_OVERHANG,
   WORLD_TREE,
   buildSkillMap,
   computeDepths,
@@ -40,7 +41,7 @@ import {
   skillNodeLabel,
   startNodeLabel,
   steppedPath,
-  treeCardOverhang,
+  withoutBranches,
   treeFocusTarget,
   type SkillTreeBranchInput,
 } from "./skill-tree";
@@ -427,10 +428,10 @@ describe("connector paths", () => {
 });
 
 describe("node sizes", () => {
-  it("makes hubs read as categories: about 1.5x a skill's disc, the start node the largest", () => {
+  it("makes hubs read as categories: about 1.8x a skill's disc, the start node the largest", () => {
     const { radius } = SKILL_MAP_METRICS;
-    expect(radius.hub / radius.skill).toBeGreaterThanOrEqual(1.35);
-    expect(radius.hub / radius.skill).toBeLessThanOrEqual(1.5);
+    expect(radius.hub / radius.skill).toBeGreaterThanOrEqual(1.7);
+    expect(radius.hub / radius.skill).toBeLessThanOrEqual(1.9);
     expect(radius.start).toBeGreaterThan(radius.hub);
     expect(drawnRadius("start")).toBeGreaterThan(drawnRadius("hub"));
     expect(drawnRadius("hub")).toBeGreaterThan(drawnRadius("skill"));
@@ -937,7 +938,7 @@ describe("layoutConstellation growing to fit", () => {
   });
 
   it("moves only the crowded branch's rings out", () => {
-    const { firstRing, step } = CONSTELLATION;
+    const { hubRadius, firstRing, step } = CONSTELLATION;
     // Names too long for the approved spacing, in one branch.
     const crowded = crowdedBranch("a", 2, 16);
     const long = {
@@ -948,10 +949,13 @@ describe("layoutConstellation growing to fit", () => {
       })),
     };
     const layout = layoutConstellation(deriveSkillMap([long, ...fourBranches.slice(1)]));
-    expect(radiusIn(layout, "a-child-0")).toBeGreaterThan(firstRing + step + 10);
+    // The narrow slices may move the hubs, which share one ring, a little further out.
+    const hubs = radiusIn(layout, "@hub-devops") - hubRadius;
+    expect(hubs).toBeLessThan(50);
+    expect(radiusIn(layout, "a-child-0")).toBeGreaterThan(hubs + firstRing + step + 10);
     // The sparse branches keep the approved rings.
-    expect(radiusIn(layout, "git")).toBeCloseTo(firstRing, 0);
-    expect(radiusIn(layout, "ai-agents")).toBeCloseTo(firstRing + step * 2, 0);
+    expect(radiusIn(layout, "git")).toBeCloseTo(hubs + firstRing, 0);
+    expect(radiusIn(layout, "ai-agents")).toBeCloseTo(hubs + firstRing + step * 2, 0);
   });
 
   it("stops growing for a map that cannot fit", () => {
@@ -1130,15 +1134,17 @@ describe("layoutWorldTree", () => {
   });
 });
 
-describe("treeCardOverhang", () => {
+describe("TREE_CARD_OVERHANG", () => {
   it("ends every card left of its node's children, labels included", () => {
     const map = deriveSkillMap(profileData.skillTree as SkillTreeBranchInput[]);
     const { positions } = layoutWorldTree(map);
     const nodes = new Map(nodeLabels(map).map((node) => [node.id, node]));
     for (const { from, to } of skillMapLinks(map)) {
+      // A hub has no card.
+      if (nodes.get(from)!.kind === "hub") continue;
       const child = nodes.get(to)!;
       const box = nodeBox(child.kind, positions[to], child.label);
-      const right = positions[from].x + treeCardOverhang(nodes.get(from)!.kind);
+      const right = positions[from].x + TREE_CARD_OVERHANG;
       // To the right of the card, or (a hub under the start node) past its left edge.
       const clear = box.x > right || box.x + box.width < right - 320;
       expect(clear, `${from} card over ${to}`).toBe(true);
@@ -1253,6 +1259,35 @@ describe("rovingIndex", () => {
   it("treats an index outside the list as before the first item", () => {
     expect(rovingIndex("ArrowRight", -1, 3)).toBe(0);
     expect(rovingIndex("ArrowLeft", -1, 3)).toBe(2);
+  });
+});
+
+describe("withoutBranches", () => {
+  const map = deriveSkillMap(profileData.skillTree as SkillTreeBranchInput[]);
+  const { positions } = layoutWorldTree(map);
+  const last = map.branches.at(-1)!;
+  const visible = withoutBranches(map, new Set(["devops", last.id]));
+
+  it("keeps every hub and drops the collapsed branches' skills, leaving the map alone", () => {
+    const order = focusOrder(visible);
+    const hidden = map.branches
+      .filter(({ id }) => id === "devops" || id === last.id)
+      .flatMap(({ skillIds }) => skillIds);
+    expect(hidden.length).toBeGreaterThan(20);
+    expect(order).toEqual(focusOrder(map).filter((id) => !hidden.includes(id)));
+    expect(withoutBranches(map, new Set())).toEqual(map);
+  });
+
+  it("gives the World tree arrows no hidden target and no trap", () => {
+    const order = focusOrder(visible);
+    for (const id of order) {
+      for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]) {
+        expect(order, `${id} ${key}`).toContain(treeFocusTarget(visible, positions, key, id));
+      }
+    }
+    expect(treeFocusTarget(visible, positions, "ArrowDown", "@hub-devops")).toBe("@hub-devops");
+    expect(treeFocusTarget(visible, positions, "ArrowRight", "@hub-devops")).toBe("@hub-ai-dev");
+    expect(treeFocusTarget(visible, positions, "End", START_ID)).toBe(last.nodeId);
   });
 });
 
