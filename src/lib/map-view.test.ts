@@ -4,6 +4,7 @@ import {
   DRAG_THRESHOLD_PX,
   MAX_SCALE,
   MIN_LABEL_PX,
+  MIN_START_SCALE,
   boxViewBox,
   cardAnchorY,
   revealScrollDelta,
@@ -21,6 +22,7 @@ import {
   pinchView,
   readableScale,
   sameView,
+  startScale,
   startView,
   viewBoxFor,
   viewWithPointAt,
@@ -86,6 +88,30 @@ describe("fitView and startView", () => {
 
   it("takes another scale when asked", () => {
     expect(startView({ x: 0, y: 0 }, 2)).toEqual({ cx: 0, cy: 0, scale: 2 });
+  });
+});
+
+describe("startScale", () => {
+  const reach = { near: { x: 240, y: 240 }, far: { x: 430, y: 420 } };
+
+  it("keeps the default scale wherever the nearest nodes fit side by side", () => {
+    for (const width of [480, 768, 1280]) {
+      expect(startScale({ width, height: 400 }, reach)).toBe(DEFAULT_SCALE);
+    }
+  });
+
+  it("zooms out just enough to show the far reach on a narrower frame", () => {
+    const area = { width: 400, height: 600 };
+    const scale = startScale(area, reach);
+    expect(scale).toBeCloseTo(400 / 860, 10);
+    // The height decides where it is the tighter side.
+    expect(startScale({ width: 400, height: 350 }, reach)).toBeCloseTo(350 / 840, 10);
+  });
+
+  it("never zooms out past the limit, nor in past the default", () => {
+    expect(startScale({ width: 200, height: 200 }, reach)).toBe(MIN_START_SCALE);
+    const near = { near: { x: 240, y: 10 }, far: { x: 100, y: 10 } };
+    expect(startScale({ width: 400, height: 400 }, near)).toBe(DEFAULT_SCALE);
   });
 });
 

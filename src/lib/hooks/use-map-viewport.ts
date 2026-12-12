@@ -24,6 +24,7 @@ import {
   mapToFrame,
   panBy,
   pinchView,
+  startScale,
   startView,
   viewBoxFor,
   viewWithPointAt,
@@ -33,6 +34,7 @@ import {
   type Point,
   type Size,
   type StartPin,
+  type StartReach,
 } from "@/lib/map-view";
 import type { Box } from "@/lib/skill-tree";
 
@@ -66,6 +68,11 @@ export interface MapViewportOptions {
    * `topPx` CSS px below the frame's top (see `startView`).
    */
   startPin?: Omit<StartPin, "frame"> | null;
+  /**
+   * What the start view should show around the start node: a frame too narrow for it opens zoomed
+   * out (see `startScale`). Left out, the start view is always at `DEFAULT_SCALE`.
+   */
+  startReach?: StartReach | null;
   /**
    * Open at the full view (`fitView` of `bounds`) instead of the start node at `DEFAULT_SCALE`;
    * Centre then returns there too. The image viewer uses it, so a picture opens whole.
@@ -114,7 +121,7 @@ export interface MapViewport {
   zoomOut: () => void;
   /** Fits the whole map (every node), zooming out as far as that needs. */
   fullView: () => void;
-  /** Returns to the start view: the start node at `DEFAULT_SCALE`. */
+  /** Returns to the start view. */
   centre: () => void;
   /** Pans the smallest amount that brings a point (with `radius` around it) into view. */
   reveal: (point: Point, radius: number) => void;
@@ -178,7 +185,8 @@ interface Gesture {
  * - Panning is never constrained: the whole map may be dragged out of view (Centre or a double
  *   tap brings it back), and nothing eases or snaps back after a drag or when a card closes.
  *   Only the scale has limits.
- * - The map opens on the start node at the fixed `DEFAULT_SCALE` (`startView`: centred, or
+ * - The map opens on the start node at `DEFAULT_SCALE`, or zoomed out on a frame too narrow for
+ *   `startReach` (`startView`: centred, or
  *   pinned near the top with `startPin`), or whole with `startAtFit` (the image viewer); Centre
  *   and a double tap (or, with `doubleTap: "zoom"`, a double tap at full zoom) return there and Full view fits every node clear of the toolbar bands (`fitArea`).
  * - Releasing a fast drag glides to a stop, and the buttons animate, unless reduced motion is
@@ -199,6 +207,7 @@ export function useMapViewport({
   edgeInset = 0,
   onInteract,
   startPin = null,
+  startReach = null,
   startAtFit = false,
   doubleTap = "centre",
   wheelZoom = "modifier",
@@ -232,7 +241,13 @@ export function useMapViewport({
   // limits. The position is never constrained.
   /** The view the map opens at and Centre returns to, for a measured frame. */
   const homeView = (frame: Size, inner: Size): MapView =>
-    startAtFit ? fitView(bounds, inner) : startView(start, DEFAULT_SCALE, pinFor(frame));
+    startAtFit
+      ? fitView(bounds, inner)
+      : startView(
+          start,
+          startReach === null ? DEFAULT_SCALE : startScale(inner, startReach),
+          pinFor(frame),
+        );
   const view: MapView | null =
     size === null || limits === null || area === null
       ? null
@@ -498,7 +513,7 @@ export function useMapViewport({
     onInteract?.();
     animateTo(fitView(bounds, area));
   };
-  /** Returns to the start view: the start node at the default scale (or the full view). */
+  /** Returns to the start view (or the full view, with `startAtFit`). */
   const centre = () => {
     onInteract?.();
     if (size === null || area === null) return;

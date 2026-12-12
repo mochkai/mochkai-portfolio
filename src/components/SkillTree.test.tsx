@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_SCALE } from "@/lib/map-view";
+import { DEFAULT_SCALE, fitArea, startScale } from "@/lib/map-view";
 import { LAYOUT_STORAGE_KEY, layoutStore } from "@/lib/skill-map-layout";
 import {
   START_ID,
   buildSkillMap,
   haloRadius,
   labelBox,
+  reachFromStart,
   treeCardOverhang,
   type SkillTreeBranchInput,
 } from "@/lib/skill-tree";
@@ -61,6 +62,14 @@ function svg() {
 /** Width of the current viewBox (smaller means zoomed in). */
 function viewWidth() {
   return Number(svg().getAttribute("viewBox")?.split(" ")[2]);
+}
+
+/** The scale the Constellation opens at in a frame: below the default on a narrow one. */
+function homeScale(width: number, height: number) {
+  const { map, layouts } = data;
+  const reach = (depth: number) => reachFromStart(map, layouts.constellation, depth);
+  // The toolbars' edge bands are 64 px each.
+  return startScale(fitArea({ width, height }, 64), { near: reach(0), far: reach(1) });
 }
 
 /**
@@ -335,9 +344,9 @@ describe("SkillTree", () => {
         ["Zoom in", () => expect(scale()).toBeGreaterThan(DEFAULT_SCALE * 1.2)],
         ["Zoom out", () => expect(scale()).toBeLessThan(DEFAULT_SCALE / 1.2)],
         ["Full view", () => expect(viewWidth()).toBeCloseTo(bounds.width, 0)],
-        ["Centre", () => expect(scale()).toBeCloseTo(DEFAULT_SCALE, 5)],
+        ["Centre", () => expect(scale()).toBeCloseTo(homeScale(340, 560), 5)],
       ] as const) {
-        // Back to the default scale with a card open.
+        // Back to the start, then to the default scale with a card open.
         await user.click(screen.getByRole("button", { name: "Centre" }));
         await user.click(node("React"));
         expect(card()).toHaveAccessibleName("React");
@@ -397,7 +406,7 @@ describe("SkillTree", () => {
         const [x, y, w, h] = (svg().getAttribute("viewBox") ?? "").split(" ").map(Number);
         expect(x + w / 2).toBeCloseTo(start.x, 1);
         expect(y + h / 2).toBeCloseTo(start.y, 1);
-        expect(width / w).toBeCloseTo(DEFAULT_SCALE, 5);
+        expect(width / w).toBeCloseTo(homeScale(width, height), 5);
       });
     }
 
@@ -691,9 +700,9 @@ describe("SkillTree", () => {
       fireEvent.pointerDown(surface, press);
       fireEvent.pointerMove(surface, { ...press, buttons: 1, clientX: 1600, clientY: 100 });
       fireEvent.pointerUp(surface, { ...press, clientX: 1600, clientY: 100 });
-      // 1500 px at the default scale: the whole map is off to the right of the view.
-      expect(before - left()).toBeCloseTo(1500 / DEFAULT_SCALE, 0);
-      expect(left() + 340).toBeLessThan(bounds.x);
+      // 1500 px at the start scale: the whole map is off to the right of the view.
+      expect(before - left()).toBeCloseTo(1500 / homeScale(340, 560), 0);
+      expect(left() + viewWidth()).toBeLessThan(bounds.x);
       fireEvent.click(surface);
       // Opening and closing a card does not pull it back either.
       fireEvent.click(node("React"));
@@ -923,15 +932,16 @@ describe("SkillTree", () => {
   });
 
   describe("pan and zoom", () => {
-    it("opens on the start node at the default scale, whatever the frame", () => {
-      for (const [width, height] of [
-        [340, 560],
-        [1200, 700],
+    it("opens on the start node at the default scale, zoomed out on a phone only", () => {
+      expect(homeScale(340, 560)).toBeLessThan(0.5);
+      for (const [width, height, scale] of [
+        [340, 560, homeScale(340, 560)],
+        [768, 560, DEFAULT_SCALE],
+        [1200, 700, DEFAULT_SCALE],
       ]) {
         mockBrowser({ width, height });
         const { unmount } = render(<Map />);
-        // One map unit per CSS px: the frame's width in map units.
-        expect(width / viewWidth()).toBeCloseTo(DEFAULT_SCALE, 5);
+        expect(width / viewWidth()).toBeCloseTo(scale, 5);
         unmount();
       }
     });
@@ -1075,7 +1085,7 @@ describe("SkillTree", () => {
       expect(viewWidth()).toBeGreaterThan(initial);
       await user.click(screen.getByRole("button", { name: "Centre" }));
       expect(viewWidth()).toBeCloseTo(initial, 1);
-      expect(340 / viewWidth()).toBeCloseTo(DEFAULT_SCALE, 5);
+      expect(340 / viewWidth()).toBeCloseTo(homeScale(340, 560), 5);
     });
 
     it("zooms with Ctrl + wheel but lets a plain wheel scroll the page", () => {

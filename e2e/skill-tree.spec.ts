@@ -253,13 +253,46 @@ async function expectTreeStartAtTop(page: Page) {
   expect(hub.y).toBeLessThan(frame.y + frame.height - 64);
 }
 
+/** Whether a node's whole ring is inside the map frame, between the 64 px toolbar bands. */
+async function clearOfToolbarBands(page: Page, node: Locator) {
+  const [frame, box] = await Promise.all([
+    page.getByTestId("skill-map-frame").boundingBox(),
+    node.getByTestId("node-focus-ring").boundingBox(),
+  ]);
+  if (!frame || !box) return false;
+  // The focus ring measured here is drawn a little outside the node itself.
+  const slack = 3;
+  return (
+    box.x >= frame.x - slack &&
+    box.x + box.width <= frame.x + frame.width + slack &&
+    box.y >= frame.y + 64 - slack &&
+    box.y + box.height <= frame.y + frame.height - 64 + slack
+  );
+}
+
 /**
- * On a phone the map opens on the start node and its hubs only: zooms out one step, which brings
- * the nearest skills on screen too.
+ * Checks the Constellation's start view on a phone: zoomed out, centred on the start node, with
+ * every hub and every skill on a hub (read from the profile) in the clear part of the frame.
  */
-async function showNearestSkills(page: Page) {
-  await page.getByRole("button", { name: "Zoom out" }).tap();
+async function expectPhoneStartView(page: Page) {
   await waitForStill(page);
+  const scale = await currentScale(page);
+  expect(scale).toBeLessThan(DEFAULT_SCALE);
+  expect(scale).toBeGreaterThanOrEqual(0.35);
+  await expectStartCentred(page);
+  const profile: {
+    skillTree: { name: string; skills: { name: string; requires?: string[] }[] }[];
+  } = await (await page.request.get("/api/profile")).json();
+  for (const branch of profile.skillTree) {
+    const hub = skills(page).getByRole("button", {
+      name: new RegExp(`^${escapeRegExp(branch.name)} branch`),
+    });
+    expect(await clearOfToolbarBands(page, hub), branch.name).toBe(true);
+    for (const { name, requires = [] } of branch.skills) {
+      if (requires.length > 0) continue;
+      expect(await clearOfToolbarBands(page, skillNode(page, name)), name).toBe(true);
+    }
+  }
 }
 
 /** The rendered width of a node's magnifying drawing, in CSS px. */
@@ -431,9 +464,7 @@ test.describe("skill map", () => {
     { width: 1280, height: 900 },
   ]) {
     for (const layout of ["constellation", "tree"] as const) {
-      test(`opens the ${layout} map at the default scale with every name readable at ${width} px`, async ({
-        page,
-      }) => {
+      test(`opens the ${layout} map on the start node at ${width} px`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await page.addInitScript(
           (value) => localStorage.setItem("mochkai:skill-map-layout:v1", value),
@@ -442,11 +473,16 @@ test.describe("skill map", () => {
         await page.goto("/about");
         await expect(map(page)).toHaveAttribute("data-layout", layout);
         await waitForLiveView(page);
-        // The same scale on every screen, whatever the number of skills: 1 CSS px per unit.
-        expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
-        const sizes = await labelSizes(page);
-        expect(sizes.length).toBeGreaterThan(10);
-        for (const { name, px } of sizes) expect(px, name ?? "").toBeGreaterThanOrEqual(10);
+        if (layout === "constellation" && width < 480) {
+          // A phone opens zoomed out, to show the hubs and the skills on them.
+          await expectPhoneStartView(page);
+        } else {
+          // The same scale on every screen, whatever the number of skills: 1 CSS px per unit.
+          expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+          const sizes = await labelSizes(page);
+          expect(sizes.length).toBeGreaterThan(10);
+          for (const { name, px } of sizes) expect(px, name ?? "").toBeGreaterThanOrEqual(10);
+        }
         // The Constellation's start node sits exactly in the middle; the World tree's sits near
         // the top, so the tree fills the frame below it.
         if (layout === "tree") await expectTreeStartAtTop(page);
@@ -472,7 +508,6 @@ test.describe("skill map", () => {
         await page.goto("/about");
         await waitForLiveView(page);
         await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
-        if (touch) await showNearestSkills(page);
         const node = skillNode(page, "API design");
         if (touch) await node.tap();
         else await node.click();
@@ -485,7 +520,8 @@ test.describe("skill map", () => {
         await expect(node).toHaveAttribute("data-selected", "false");
         await expect(centre).toBeFocused();
         await waitForStill(page);
-        expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+        if (touch) await expectPhoneStartView(page);
+        else expect(await currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
         await expectStartCentred(page);
       });
     });
@@ -1340,12 +1376,14 @@ test.describe("skill map", () => {
   test.describe("phone", () => {
     test.use({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
 
-    test("opens at the default scale, centred on the start node", async ({ page }) => {
+    test("opens zoomed out on the hubs and first ring, centred on the start node", async ({
+      page,
+    }) => {
       await page.goto("/about");
       await waitForLiveView(page);
       // Poll until the view settles instead of reading it once: under parallel load the first
       // frames after hydration can still be applying the start view.
-      await expect.poll(() => currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+      await expectPhoneStartView(page);
       const startOffset = () =>
         page.evaluate(() => {
           const frame = document
@@ -1357,9 +1395,16 @@ test.describe("skill map", () => {
           return Math.abs(start.x + start.width / 2 - (frame.x + frame.width / 2));
         });
       await expect.poll(startOffset).toBeLessThan(4);
+      // Opening a skill brings the map to the default scale, where every name is readable.
+      await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
+      await skillNode(page, "Databases").tap();
+      await expect(card(page)).toHaveAccessibleName("Databases");
+      await expect.poll(() => currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
       for (const { name, px } of await labelSizes(page)) {
         expect(px, name ?? "").toBeGreaterThanOrEqual(9.9);
       }
+      await page.keyboard.press("Escape");
+      await expect(card(page)).toHaveCount(0);
       // Every skill name is rendered (one round trip for all of them, not one per name).
       const hiddenNames = await page.getByTestId("skill-name").evaluateAll((names) =>
         names
@@ -1413,7 +1458,6 @@ test.describe("skill map", () => {
       await waitForLiveView(page);
       const frame = page.getByTestId("skill-map-frame");
       await frame.scrollIntoViewIfNeeded();
-      await showNearestSkills(page);
       const before = await viewBox(page);
       const node = (await skillNode(page, "API design").boundingBox())!;
       await touchDrag(page, node.x + node.width / 2, node.y + node.height / 2, -60, 90);
@@ -1496,11 +1540,10 @@ test.describe("skill map", () => {
       await page.goto("/about");
       await waitForLiveView(page);
       await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
-      await showNearestSkills(page);
-      await skillNode(page, "API design").tap();
-      await expect(card(page)).toHaveAccessibleName("API design");
-      await expectCardUnderNode(page, skillNode(page, "API design"));
-      const { cardWidth } = await cardGeometry(page, skillNode(page, "API design"));
+      await skillNode(page, "Web fundamentals").tap();
+      await expect(card(page)).toHaveAccessibleName("Web fundamentals");
+      await expectCardUnderNode(page, skillNode(page, "Web fundamentals"));
+      const { cardWidth } = await cardGeometry(page, skillNode(page, "Web fundamentals"));
       expect(cardWidth).toBeLessThanOrEqual(0.9 * 375 + 1);
       // Tapping another node on the map (above the card) swaps it, centred again.
       await waitForStill(page);
@@ -1508,7 +1551,7 @@ test.describe("skill map", () => {
       await other.tap();
       await expect(other).toHaveAttribute("data-selected", "true");
       await expect(card(page)).toHaveCount(1);
-      await expect(skillNode(page, "API design")).toHaveAttribute("data-selected", "false");
+      await expect(skillNode(page, "Web fundamentals")).toHaveAttribute("data-selected", "false");
       await expectCardUnderNode(page, other);
       // A tap outside the card (on the page above the map) closes it.
       await page.getByRole("heading", { level: 2, name: "Skills" }).tap();
@@ -1535,7 +1578,7 @@ test.describe("skill map", () => {
       await expect.poll(() => nodesOutsideFrame(page)).toEqual([]);
     });
 
-    test("Full view fits every node in the frame; Centre returns to the default scale", async ({
+    test("Full view fits every node in the frame; Centre returns to the start view", async ({
       page,
     }) => {
       await page.goto("/about");
@@ -1544,9 +1587,11 @@ test.describe("skill map", () => {
       await page.getByRole("button", { name: "Full view" }).click();
       await expect.poll(() => nodesOutsideFrame(page)).toEqual([]);
       await waitForStill(page);
-      expect(await currentScale(page)).toBeLessThan(DEFAULT_SCALE * 0.6);
+      const full = await currentScale(page);
+      expect(full).toBeLessThan(DEFAULT_SCALE * 0.6);
       await page.getByRole("button", { name: "Centre" }).click();
-      await expect.poll(() => currentScale(page)).toBeCloseTo(DEFAULT_SCALE, 2);
+      await expect.poll(() => currentScale(page)).toBeGreaterThan(full * 1.2);
+      await expectPhoneStartView(page);
     });
 
     test("a pinch or a one-finger drag closes an open card and acts in the same gesture", async ({
@@ -1556,7 +1601,6 @@ test.describe("skill map", () => {
       await page.goto("/about");
       await waitForLiveView(page);
       await page.getByTestId("skill-map-frame").scrollIntoViewIfNeeded();
-      await showNearestSkills(page);
       await skillNode(page, "API design").tap();
       await expect(card(page)).toHaveAccessibleName("API design");
       let g = await cardGeometry(page, skillNode(page, "API design"));
@@ -1566,7 +1610,6 @@ test.describe("skill map", () => {
       expect(await currentScale(page)).toBeGreaterThan(DEFAULT_SCALE * 1.5);
       // A one-finger drag closes it too and pans with the finger.
       await page.getByRole("button", { name: "Centre" }).tap();
-      await showNearestSkills(page);
       await skillNode(page, "API design").tap();
       await expect(card(page)).toHaveAccessibleName("API design");
       g = await cardGeometry(page, skillNode(page, "API design"));

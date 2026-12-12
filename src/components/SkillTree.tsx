@@ -28,6 +28,7 @@ import {
   labelBox,
   nodeLabelText,
   pathToStart,
+  reachFromStart,
   rovingIndex,
   treeCardOverhang,
   treeFocusTarget,
@@ -83,10 +84,11 @@ const SIDE_CARD_MIN_FRAME_PX = 656;
  *
  * - The whole map renders on the server (Constellation, fitted); pan, zoom and the stored
  *   layout are client enhancements applied after hydration, so the markup always matches.
- *   The live map opens on the start node at the fixed default scale (`DEFAULT_SCALE`, the
- *   same whatever the number of skills): centred in the Constellation, near the top and
- *   horizontally centred in the World tree (which starts there); Centre and a double tap return there and Full view fits
- *   every node.
+ *   The live map opens on the start node at the default scale (`DEFAULT_SCALE`, the same
+ *   whatever the number of skills): centred in the Constellation (zoomed out on a phone, enough
+ *   to show the hubs and the skills on them; `startScale`), near the top and horizontally
+ *   centred in the World tree (which starts there); Centre and a double tap return there and
+ *   Full view fits every node.
  * - Hover previews a node's path back to the start node (so does keyboard focus); hover never
  *   opens anything.
  * - A click, tap, Enter or Space opens the node's skill card (a non-modal dialog): the map
@@ -145,6 +147,13 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   // The zoom, Full view and Centre group: a press there is never an outside click (Centre
   // closes the card itself).
   const viewGroupRef = useRef<HTMLDivElement>(null);
+  const startReach = useMemo(
+    () =>
+      layoutKind === "tree"
+        ? null
+        : { near: reachFromStart(map, layout, 0), far: reachFromStart(map, layout, 1) },
+    [map, layout, layoutKind],
+  );
   const viewport = useMapViewport({
     bounds: layout.bounds,
     start: layout.positions[START_ID],
@@ -154,6 +163,8 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     edgeInset: CARD_EDGE_RESERVE_PX,
     // The World tree starts at the top: its start view pins the start node there.
     startPin: layoutKind === "tree" ? treeStartPin(layout) : null,
+    // On a phone the Constellation opens zoomed out, to show the hubs and the skills on them.
+    startReach,
     // Any pan or zoom closes an open card, and the pan or zoom goes ahead in the same gesture.
     // Focus that was inside the closing card goes back to its node, without the reveal pan that
     // would fight the gesture; focus anywhere else (a pressed toolbar button) stays put.
@@ -378,14 +389,13 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
       return;
     }
     // In the World tree the arrows follow the picture; elsewhere, the reading order.
-    const index =
-      layoutKind === "tree" ? null : rovingIndex(event.key, order.indexOf(id), order.length);
-    const next =
-      layoutKind === "tree"
-        ? treeFocusTarget(map, layout.positions, event.key, id)
-        : index === null
-          ? null
-          : order[index];
+    let next: string | null;
+    if (layoutKind === "tree") {
+      next = treeFocusTarget(map, layout.positions, event.key, id);
+    } else {
+      const index = rovingIndex(event.key, order.indexOf(id), order.length);
+      next = index === null ? null : order[index];
+    }
     if (next === null) return;
     event.preventDefault();
     nodeRefs.current.get(next)?.focus({ preventScroll: true });
