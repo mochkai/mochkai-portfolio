@@ -73,14 +73,14 @@ describe("fitView and startView", () => {
     expect(desktop.height / full.scale).toBeGreaterThanOrEqual(bounds.height - 0.01);
   });
 
-  it("pins the start node near the bottom for a map that grows upward", () => {
+  it("pins the start node near the top for a map that starts there", () => {
     const start = { x: 30, y: -80 };
     const frame = { width: 400, height: 600 };
-    const view = startView(start, DEFAULT_SCALE, { frame, below: 60, bottomPx: 88 });
-    // Horizontally centred; its lowest point (60 units below) is 88 px above the bottom.
+    const view = startView(start, DEFAULT_SCALE, { frame, above: 60, topPx: 76 });
+    // Horizontally centred; its highest point (60 units above) is 76 px below the top.
     const at = mapToFrame(view, frame, start);
     expect(at.x).toBe(200);
-    expect(at.y + 60 * DEFAULT_SCALE).toBeCloseTo(600 - 88, 10);
+    expect(at.y - 60 * DEFAULT_SCALE).toBeCloseTo(76, 10);
     expect(view.scale).toBe(DEFAULT_SCALE);
   });
 

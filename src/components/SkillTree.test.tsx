@@ -5,7 +5,14 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SCALE } from "@/lib/map-view";
 import { LAYOUT_STORAGE_KEY, layoutStore } from "@/lib/skill-map-layout";
-import { START_ID, buildSkillMap, haloRadius, type SkillTreeBranchInput } from "@/lib/skill-tree";
+import {
+  START_ID,
+  buildSkillMap,
+  haloRadius,
+  labelBox,
+  treeCardOverhang,
+  type SkillTreeBranchInput,
+} from "@/lib/skill-tree";
 import { isEscapeClaimed } from "@/lib/toast-focus";
 import { makeProject } from "../../tests/fixtures";
 import { CHAT_AVATAR_SRC } from "./ChatAvatar";
@@ -835,7 +842,7 @@ describe("SkillTree", () => {
       expect(node("LangGraph")).toHaveFocus();
     });
 
-    it("opens and recentres the World tree with its root near the bottom", async () => {
+    it("opens and recentres the World tree with its start node near the top", async () => {
       mockBrowser({ width: 340, height: 560 });
       const user = userEvent.setup();
       render(<Map />);
@@ -848,9 +855,10 @@ describe("SkillTree", () => {
         return { x: (start.x - x) * scale, y: (start.y - y) * scale };
       };
       expect(startInFrame().x).toBeCloseTo(170, 1);
-      // Well below the middle: the root sits low, the tree fills the frame upward.
-      expect(startInFrame().y).toBeGreaterThan(560 - 64 - 24 - 80);
-      expect(startInFrame().y).toBeLessThan(560 - 64 - 24);
+      // Just below the top toolbar band, its label clear of it: the tree fills the frame below.
+      const label = labelBox("start", start, "Start");
+      expect(startInFrame().y - (start.y - label.y)).toBeCloseTo(64 + 12, 1);
+      expect(startInFrame().y).toBeLessThan(560 / 3);
       // Centre comes back to the same place after a pan.
       const before = startInFrame();
       await user.click(screen.getByRole("button", { name: "Zoom in" }));
@@ -859,7 +867,7 @@ describe("SkillTree", () => {
       expect(startInFrame().y).toBeCloseTo(before.y, 1);
     });
 
-    it("follows the World tree's upward growth with the vertical arrows", async () => {
+    it("follows the picture with the arrows in the World tree", async () => {
       mockBrowser();
       const user = userEvent.setup();
       render(<Map />);
@@ -867,11 +875,35 @@ describe("SkillTree", () => {
       expect(svg()).toHaveAttribute("data-layout", "tree");
       const start = screen.getByRole("button", { name: /^Start/ });
       act(() => start.focus());
-      // Up climbs away from the root at the bottom; Down comes back.
-      await user.keyboard("{ArrowUp}");
-      expect(screen.getByRole("button", { name: /^Front end branch/ })).toHaveFocus();
+      // Down from the start node at the top, down the trunk, right to a child and back.
+      const hub = screen.getByRole("button", { name: /^Front end branch/ });
       await user.keyboard("{ArrowDown}");
+      expect(hub).toHaveFocus();
+      await user.keyboard("{ArrowDown}");
+      expect(node("TypeScript")).toHaveFocus();
+      await user.keyboard("{ArrowRight}");
+      expect(node("React")).toHaveFocus();
+      await user.keyboard("{ArrowLeft}{ArrowDown}");
+      expect(node("Tailwind CSS")).toHaveFocus();
+      await user.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
       expect(start).toHaveFocus();
+    });
+
+    it("hangs a World tree card to the left of its node, and centres it on a phone", async () => {
+      const user = userEvent.setup();
+      for (const [width, translate, side] of [
+        [1200, `calc(-100% + ${treeCardOverhang("skill")}px)`, "left-2"],
+        [340, "-50%", "right-2"],
+      ] as const) {
+        mockBrowser({ width });
+        act(() => layoutStore.set("tree"));
+        const { unmount } = render(<Map />);
+        await user.click(node("TypeScript"));
+        const details = screen.getByRole("dialog");
+        expect(details.style.translate).toBe(translate);
+        expect(within(details).getByRole("button", { name: "Close" })).toHaveClass(side);
+        unmount();
+      }
     });
 
     it("zooms with + and −, and 0 returns to the start view, while the map has focus", async () => {

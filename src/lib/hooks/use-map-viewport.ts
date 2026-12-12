@@ -32,6 +32,7 @@ import {
   type MapView,
   type Point,
   type Size,
+  type StartPin,
 } from "@/lib/map-view";
 import type { Box } from "@/lib/skill-tree";
 
@@ -60,11 +61,11 @@ export interface MapViewportOptions {
    */
   onInteract?: () => void;
   /**
-   * Pin the start node near the bottom of the start view instead of centring it (the World
-   * tree, which grows upward): its lowest point reaches `below` map units under its centre and
-   * sits `bottomPx` CSS px above the frame's bottom (see `startView`).
+   * Pin the start node near the top of the start view instead of centring it (the World tree,
+   * which starts there): its highest point reaches `above` map units over its centre and sits
+   * `topPx` CSS px below the frame's top (see `startView`).
    */
-  startPin?: { below: number; bottomPx: number } | null;
+  startPin?: Omit<StartPin, "frame"> | null;
   /**
    * Open at the full view (`fitView` of `bounds`) instead of the start node at `DEFAULT_SCALE`;
    * Centre then returns there too. The image viewer uses it, so a picture opens whole.
@@ -178,7 +179,7 @@ interface Gesture {
  *   tap brings it back), and nothing eases or snaps back after a drag or when a card closes.
  *   Only the scale has limits.
  * - The map opens on the start node at the fixed `DEFAULT_SCALE` (`startView`: centred, or
- *   pinned near the bottom with `startPin`), or whole with `startAtFit` (the image viewer); Centre
+ *   pinned near the top with `startPin`), or whole with `startAtFit` (the image viewer); Centre
  *   and a double tap (or, with `doubleTap: "zoom"`, a double tap at full zoom) return there and Full view fits every node clear of the toolbar bands (`fitArea`).
  * - Releasing a fast drag glides to a stop, and the buttons animate, unless reduced motion is
  *   on: then every change is instant and there is no inertia.
@@ -221,7 +222,7 @@ export function useMapViewport({
     lastTap: null,
   });
 
-  /** The start view's pin for a frame size, when the start node is pinned to the bottom. */
+  /** The start view's pin for a frame size, when the start node is pinned to the top. */
   const pinFor = (frame: Size) => (startPin === null ? undefined : { frame, ...startPin });
 
   // Where the full view fits: clear of the toolbar bands.

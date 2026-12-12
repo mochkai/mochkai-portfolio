@@ -332,7 +332,7 @@ The "Class progression" sidebar (from 1024 px; in the right page margin from 153
 
 ### Editing the skill tree
 
-The About page skill map comes from `skillTree` in `src/data/profile.json`: a list of branches (Front end, Back end, ...), each with skills that grow out from the branch's hub. Every hub hangs off a start node (the logo). Visitors can switch between two layouts, **Constellation** (the default: the start node in the centre, hubs on the diagonals, skills on rings further out) and **World tree** (start node at the bottom, hubs in a row above it, branches growing up), and pan and zoom the map. Their choice is remembered in `localStorage` (`mochkai:skill-map-layout:v1`).
+The About page skill map comes from `skillTree` in `src/data/profile.json`: a list of branches (Front end, Back end, ...), each with skills that grow out from the branch's hub. Every hub hangs off a start node (the logo). Visitors can switch between two layouts, **Constellation** (the default: the start node in the centre, hubs on a ring around it, skills on rings further out) and **World tree** (start node at the top, hubs side by side below it, each branch's skills branching off to the right of a vertical trunk), and pan and zoom the map. Their choice is remembered in `localStorage` (`mochkai:skill-map-layout:v1`).
 
 ```json
 "skillTree": [
@@ -341,8 +341,8 @@ The About page skill map comes from `skillTree` in `src/data/profile.json`: a li
     "name": "Front end",
     "icon": "frontend",
     "skills": [
-      { "id": "typescript", "name": "TypeScript", "rank": "mastered", "icon": "typescript" },
-      { "id": "react", "name": "React", "rank": "mastered", "requires": ["typescript"] }
+      { "id": "frontend-frameworks", "name": "Front end frameworks", "rank": "proficient" },
+      { "id": "react", "name": "React", "rank": "mastered", "requires": ["frontend-frameworks"], "icon": "react" }
     ]
   }
 ]
@@ -351,9 +351,9 @@ The About page skill map comes from `skillTree` in `src/data/profile.json`: a li
 - `id`: a lowercase slug (`a-z`, `0-9` and single hyphens, for example `ci-cd`), unique across the whole tree. Branch ids must be unique too.
 - `name`: shown under the node. It is also the `/projects?tech=` filter, so write it exactly as projects list it in their `tech` (compared case-insensitively). Names must be unique.
 - `rank`: `mastered`, `proficient` or `learning` (3, 2 or 1 lit segments of the ring around the node, and 3, 2 or 1 lit pips in the details panel).
-- `requires` (optional): ids of prerequisite skills **in the same branch**. Leave it out, or use `[]`, to hang the skill directly off the branch hub. A skill can require several skills.
+- `requires` (optional): ids of prerequisite skills **in the same branch**. Leave it out, or use `[]`, to hang the skill directly off the branch hub. A skill can require several skills. Branches are grouped under **master skills** (Front end frameworks, Databases, ...): ordinary skills on the hub, or under another one, that their tools require.
 - `icon` (optional, on skills and branches): which icon to draw. Leave it out to use the icon named after the id; an id without an icon gets a neutral rune glyph. The icons are inlined in `src/lib/skill-icons.ts` (no CDN), keyed by these names: `html-css`, `javascript`, `typescript`, `react`, `nextjs`, `tailwind-css`, `python`, `fastapi`, `nodejs`, `postgresql`, `git`, `docker`, `vitest`, `langgraph` (the LangChain logo), `rest-apis`, `sql`, `ci-cd`, `playwright`, `llm-apis`, `prompt-engineering`, `ai-agents`, `angular`, `serverless` (the AWS Lambda logo), `php`, `laravel`, `magento`, `aws`, `terraform`, `cloudwatch`, `schema-driven-llm`, `amazon-bedrock`, `rag`, `ai-coding`, and the hubs `frontend`, `backend`, `devops`, `ai-dev`. An unknown name fails the build with this list. To add an icon, copy its path data from [Simple Icons](https://simpleicons.org) (brand logos) or [Lucide](https://lucide.dev) (line icons) into that file under a new key.
-- No coordinates: a skill's ring (Constellation) or row (World tree) is its longest prerequisite chain, and positions, connector lines and the fitted view box are worked out from that (`src/lib/skill-tree.ts`, unit-tested). Order within a row follows the prerequisites, then the order in the file.
+- No coordinates: a skill's ring (Constellation) or column (World tree) is its longest prerequisite chain, and positions, connector lines and the fitted view box are worked out from that (`src/lib/skill-tree.ts`, unit-tested). Order within a ring follows the prerequisites, then the order in the file. A crowded Constellation makes room by itself: wide branches get a wider slice of the circle, a long row is staggered over up to three lanes and rings move outward only as far as needed, so no node, label or connector covers another node. In the World tree, skills with no children take one row each, in file order from top to bottom, and a parent sits in the middle of its children, so a branch gets taller with every such skill and wider with every level. A skill that requires several skills sits next to the deepest one (the first listed, if equal) and is connected to all of them.
 - "Used in N quests" is counted from the projects, never set by hand.
 
 The data is validated with zod, so `npm run build` (and `npm test`) fail with a message naming the problem on: a duplicate id or name, a `requires` that points to an unknown id, to itself or to a skill in another branch, a cycle (for example `Cycle in skill tree: a -> b -> a`) and an unknown `icon`.

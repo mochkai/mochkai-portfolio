@@ -40,6 +40,12 @@ export interface SkillDetailsProps {
    * frame is measured (it then sits in the middle).
    */
   position: { x: number; y: number } | null;
+  /**
+   * How far the card reaches right of `position`, in CSS px, with the rest of it to the left:
+   * the World tree's card, which leaves the node's children (to its right) visible. `null`
+   * centres the card on `position`.
+   */
+  overhang: number | null;
   /** The most the card may grow, in CSS px, before its content scrolls. */
   maxHeight: number;
   /**
@@ -56,7 +62,8 @@ export interface SkillDetailsProps {
  * the map frame directly below the clicked node and follows the node while the map moves. Its
  * top edge runs through the node's centre: the node itself, drawn in a layer above the card,
  * is the card's emblem, so the card has no icon of its own and its content starts below the
- * node (`emblemReach`). It shows:
+ * node (`emblemReach`). With an `overhang` (the World tree) the node is near the card's right
+ * corner instead of its middle, and the X button moves to the free left corner. It shows:
  *
  * - a skill: its branch, name, rank (pips plus label), "Builds on ..." (or the first
  *   skill of its branch), "Unlocks ..." chips that open that skill's card, and "Used in N
@@ -75,6 +82,7 @@ export function SkillDetails({
   onNavigate,
   onClose,
   position,
+  overhang,
   maxHeight,
   emblemReach,
   ref,
@@ -91,13 +99,14 @@ export function SkillDetails({
       style={{
         left: position?.x ?? "50%",
         top: position?.y ?? "50%",
+        translate: overhang === null ? "-50%" : `calc(-100% + ${overhang}px)`,
         maxHeight,
         // The content starts a little below the emblem's lower half.
         paddingTop: emblemReach + 8,
       }}
       className={cx(
         CARD_PANEL,
-        "absolute z-20 flex w-[min(20rem,90vw)] -translate-x-1/2 flex-col gap-4 overflow-y-auto",
+        "absolute z-20 flex w-[min(20rem,90vw)] flex-col gap-4 overflow-y-auto",
         "bg-radial-[at_50%_0%] from-accent-soft to-surface to-70% px-5 pb-5 shadow-glow-lg",
         "outline-none focus-visible:border-neon motion-safe:animate-palette-in",
       )}
@@ -106,7 +115,10 @@ export function SkillDetails({
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className="absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-lg text-muted hover:bg-neon/10 hover:text-foreground motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out"
+        className={cx(
+          "absolute top-2 z-10 grid size-11 place-items-center rounded-lg text-muted hover:bg-neon/10 hover:text-foreground motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out",
+          overhang === null ? "right-2" : "left-2",
+        )}
       >
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none">
           <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth={1.6} />

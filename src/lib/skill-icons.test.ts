@@ -10,11 +10,58 @@ import {
 } from "./skill-icons";
 
 describe("skill icons", () => {
-  it("has an icon for every skill and branch in profile.json", () => {
-    for (const branch of profileData.skillTree) {
-      expect(isSkillIconName(branch.id), branch.id).toBe(true);
-      for (const skill of branch.skills) expect(isSkillIconName(skill.id), skill.id).toBe(true);
-    }
+  it("has an icon for every skill and branch in profile.json, less the known neutral ones", () => {
+    const nodes: { id: string; icon?: string }[] = profileData.skillTree.flatMap((branch) => [
+      branch,
+      ...branch.skills,
+    ]);
+    const neutral = nodes.filter(({ id, icon }) => resolveSkillIconName(id, icon) === null);
+    // These show the neutral glyph until an icon is added (#78). Anything else here is a typo.
+    expect(neutral.map(({ id }) => id)).toEqual([
+      "web-fundamentals",
+      "frontend-frameworks",
+      "mobile-development",
+      "android",
+      "ios",
+      "programming-languages",
+      "pandas",
+      "java",
+      "spring",
+      "api-design",
+      "databases",
+      "mysql",
+      "nosql",
+      "dynamodb",
+      "mongodb",
+      "cloud-infrastructure",
+      "netlify",
+      "delivery",
+      "github-actions",
+      "automated-testing",
+      "unit-testing",
+      "mocha-chai",
+      "e2e-testing",
+      "models-providers",
+      "anthropic-api",
+      "openai-api",
+      "openrouter",
+      "local-llms",
+      "vector-databases",
+      "mcp",
+      "design",
+      "graphic-design",
+      "photoshop",
+      "illustrator",
+      "affinity",
+      "canva",
+      "motion-3d",
+      "premiere-pro",
+      "after-effects",
+      "blender",
+      "ui-diagrams",
+      "figma",
+      "diagramming",
+    ]);
   });
 
   it("uses brand logos for technologies and line icons for concepts and hubs", () => {

@@ -29,6 +29,8 @@ import {
   nodeLabelText,
   pathToStart,
   rovingIndex,
+  treeCardOverhang,
+  treeFocusTarget,
   type SkillMapData,
   type SkillMapLayout,
 } from "@/lib/skill-tree";
@@ -64,8 +66,14 @@ const CARD_EDGE_RESERVE_PX = 64;
 /** Room (px) kept between an opened card and the sticky header or the bottom of the screen. */
 const PAGE_REVEAL_MARGIN_PX = 16;
 
-/** Space between the World tree's root (and its label) and the bottom toolbar band, in px. */
-const TREE_ROOT_GAP_PX = 24;
+/** Space between the top toolbar band and the World tree's start node (its label), in px. */
+const TREE_START_GAP_PX = 12;
+
+/**
+ * Narrowest frame, in CSS px, where a World tree card hangs to the left of its node. Below this
+ * (phones) the 20 rem card would leave the frame, so it is centred under the node.
+ */
+const SIDE_CARD_MIN_FRAME_PX = 656;
 
 /**
  * The About page skill map: a game-like map of every skill that the visitor can pan and zoom,
@@ -76,15 +84,17 @@ const TREE_ROOT_GAP_PX = 24;
  * - The whole map renders on the server (Constellation, fitted); pan, zoom and the stored
  *   layout are client enhancements applied after hydration, so the markup always matches.
  *   The live map opens on the start node at the fixed default scale (`DEFAULT_SCALE`, the
- *   same whatever the number of skills): centred in the Constellation, low and centred in the
- *   World tree (which grows upward); Centre and a double tap return there and Full view fits
+ *   same whatever the number of skills): centred in the Constellation, near the top and
+ *   horizontally centred in the World tree (which starts there); Centre and a double tap return there and Full view fits
  *   every node.
  * - Hover previews a node's path back to the start node (so does keyboard focus); hover never
  *   opens anything.
  * - A click, tap, Enter or Space opens the node's skill card (a non-modal dialog): the map
  *   eases to the default scale (instantly under reduced motion) so the node, drawn above the
  *   card as its emblem, and the card hanging from its centre are centred together between the
- *   toolbar bands. Focus moves into the card and returns to the node when the X button or
+ *   toolbar bands. In the World tree, whose children are to the right of their parent, the card
+ *   hangs to the left of the node where the frame is wide enough, so it leaves them visible.
+ *   Focus moves into the card and returns to the node when the X button or
  *   Escape closes it; a click or tap outside the card closes it too (not anything inside the
  *   command palette). Another node, or a chip in the card, swaps the card for that node's.
  * - Panning is never constrained: the whole map may be dragged out of view, and Centre brings
@@ -94,9 +104,10 @@ const TREE_ROOT_GAP_PX = 24;
  *   ahead in the same gesture, from the view on screen; focus is left where it is.
  * - With a hovering mouse or pen, nodes near the pointer magnify a little (dock-style, off under
  *   reduced motion, while dragging and for the open node).
- * - The nodes are one Tab stop (roving tabindex): arrow keys, Home and End move between them in
- *   reading order (start, then each hub and its skills; ArrowUp moves outward in the World
- *   tree, which grows upward, and ArrowDown elsewhere), focus pans the node into view, and
+ * - The nodes are one Tab stop (roving tabindex): arrow keys, Home and End move between them, in
+ *   reading order in the Constellation (start, then each hub and its skills; `rovingIndex`) and
+ *   following the picture in the World tree (down the trunk, right to a skill's children, left
+ *   to its parent; `treeFocusTarget`), focus pans the node into view, and
  *   +, − and 0 zoom and reset while focus is in the map.
  * - Motion (the path power-up and flowing dash, ring unlock, card power-up, zoom and centring
  *   animations, the drag glide and the proximity magnification) runs only when the visitor
@@ -141,7 +152,7 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
     viewKey: layoutKind,
     reducedMotion,
     edgeInset: CARD_EDGE_RESERVE_PX,
-    // The World tree grows upward: its start view pins the root near the bottom.
+    // The World tree starts at the top: its start view pins the start node there.
     startPin: layoutKind === "tree" ? treeStartPin(layout) : null,
     // Any pan or zoom closes an open card, and the pan or zoom goes ahead in the same gesture.
     // Focus that was inside the closing card goes back to its node, without the reveal pan that
@@ -173,6 +184,9 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
   const selection = useMemo(() => selectionFor(data, openId), [data, openId]);
   const anchor = openId === null ? null : viewport.toFrame(layout.positions[openId]);
   const frameHeight = viewport.frameSize?.height ?? 0;
+  // In the World tree the card hangs to the left, off the node's children, where it fits.
+  const sideCard =
+    layoutKind === "tree" && (viewport.frameSize?.width ?? 0) >= SIDE_CARD_MIN_FRAME_PX;
   // How far the open node (the card's emblem) reaches below and above its centre, in CSS px,
   // at the default scale every card opens at.
   const emblemReach = selection === null ? 0 : haloRadius(selection.kind) * DEFAULT_SCALE;
@@ -363,11 +377,18 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
       openCard(id);
       return;
     }
-    // The vertical arrows follow the picture: the World tree grows upward.
-    const next = rovingIndex(event.key, order.indexOf(id), order.length, layoutKind === "tree");
+    // In the World tree the arrows follow the picture; elsewhere, the reading order.
+    const index =
+      layoutKind === "tree" ? null : rovingIndex(event.key, order.indexOf(id), order.length);
+    const next =
+      layoutKind === "tree"
+        ? treeFocusTarget(map, layout.positions, event.key, id)
+        : index === null
+          ? null
+          : order[index];
     if (next === null) return;
     event.preventDefault();
-    nodeRefs.current.get(order[next])?.focus({ preventScroll: true });
+    nodeRefs.current.get(next)?.focus({ preventScroll: true });
   };
 
   /** Keeps a node's element for roving focus. */
@@ -434,6 +455,7 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
         onNavigate={openCard}
         onClose={() => closeCard(true)}
         position={anchor}
+        overhang={sideCard ? treeCardOverhang(selection.kind) * DEFAULT_SCALE : null}
         maxHeight={Math.max(160, frameHeight - CARD_EDGE_RESERVE_PX * 2 - emblemReach)}
         emblemReach={emblemReach}
       />
@@ -474,17 +496,17 @@ export function SkillTree({ data, startTitle, startSubtitle }: SkillTreeProps) {
 }
 
 /**
- * Where the World tree's start view pins its root: the start node's lowest point (its label,
- * below it) sits {@link TREE_ROOT_GAP_PX} above the bottom toolbar band.
+ * Where the World tree's start view pins its start node: its highest point (its label, above it)
+ * sits {@link TREE_START_GAP_PX} below the top toolbar band, with the branches under it.
  *
  * @param layout - The World tree layout.
  * @returns The pin for `useMapViewport`'s `startPin`.
  */
-function treeStartPin(layout: SkillMapLayout): { below: number; bottomPx: number } {
+function treeStartPin(layout: SkillMapLayout): { above: number; topPx: number } {
   const start = layout.positions[START_ID];
   const label = labelBox("start", start, nodeLabelText("start", ""));
-  const below = Math.max(label.y + label.height, start.y + haloRadius("start")) - start.y;
-  return { below, bottomPx: CARD_EDGE_RESERVE_PX + TREE_ROOT_GAP_PX };
+  const above = start.y - Math.min(label.y, start.y - haloRadius("start"));
+  return { above, topPx: CARD_EDGE_RESERVE_PX + TREE_START_GAP_PX };
 }
 
 /**
