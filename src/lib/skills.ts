@@ -21,6 +21,11 @@ export function rankLabel(rank: SkillRank): string {
   return rank.charAt(0).toUpperCase() + rank.slice(1);
 }
 
+/** Anything with a list of technology names: a project or an (optionally redacted) role. */
+export interface TechTagged {
+  readonly tech: readonly string[];
+}
+
 /**
  * Whether a project lists a technology in its `tech`, compared case-insensitively after
  * trimming. A blank name never matches.
@@ -29,7 +34,7 @@ export function rankLabel(rank: SkillRank): string {
  * @param name - A skill or technology name.
  * @returns `true` when one of the project's technologies is that name.
  */
-export function projectUsesTech(project: Pick<Project, "tech">, name: string): boolean {
+export function projectUsesTech(project: TechTagged, name: string): boolean {
   const key = toNameKey(name);
   return key !== "" && project.tech.some((tech) => toNameKey(tech) === key);
 }
@@ -49,7 +54,7 @@ export function filterProjectsByTech<T extends Pick<Project, "tech">>(
 }
 
 /**
- * Counts the projects that use a skill: "Used in N quests".
+ * Counts the projects that use a skill: "Used in N projects".
  *
  * @param name - The skill name.
  * @param projects - All projects.
@@ -63,14 +68,65 @@ export function countProjectsUsingSkill(
 }
 
 /**
- * The usage text for a skill: `Used in 1 quest`, `Used in 3 quests`, or `No quests yet` for 0.
+ * Whether an experience entry lists a technology in its `tech`. Same rule as
+ * {@link projectUsesTech}: case-insensitive after trimming, and a blank name never matches.
+ *
+ * @param entry - An experience entry (only `tech` is read).
+ * @param name - A skill or technology name.
+ * @returns `true` when one of the entry's technologies is that name.
+ */
+export function experienceUsesTech(entry: TechTagged, name: string): boolean {
+  return projectUsesTech(entry, name);
+}
+
+/**
+ * The experience entries that use a technology ({@link experienceUsesTech}), in their original
+ * order.
+ *
+ * @param entries - Entries to filter (pass redacted entries on any output path).
+ * @param name - A skill or technology name, for example from `/experience?tech=`.
+ * @returns The matching entries; empty for an unknown or blank name.
+ */
+export function filterExperienceByTech<T extends TechTagged>(
+  entries: readonly T[],
+  name: string,
+): T[] {
+  return entries.filter((entry) => experienceUsesTech(entry, name));
+}
+
+/**
+ * Counts the experience entries (companies) that use a skill: "Used in N companies".
+ *
+ * @param name - The skill name.
+ * @param entries - The published experience entries.
+ * @returns How many entries list the skill in their `tech`.
+ */
+export function countCompaniesUsingSkill(name: string, entries: readonly TechTagged[]): number {
+  return filterExperienceByTech(entries, name).length;
+}
+
+/**
+ * The project usage text for a skill: `Used in 1 project`, `Used in 3 projects`, or
+ * `No projects yet` for 0.
  *
  * @param count - Projects that use the skill.
  * @returns The text to show.
  */
-export function questUsageLabel(count: number): string {
-  if (count === 0) return "No quests yet";
-  return `Used in ${count} ${count === 1 ? "quest" : "quests"}`;
+export function projectUsageLabel(count: number): string {
+  if (count === 0) return "No projects yet";
+  return `Used in ${count} ${count === 1 ? "project" : "projects"}`;
+}
+
+/**
+ * The company usage text for a skill: `Used in 1 company`, `Used in 3 companies`, or
+ * `No companies yet` for 0.
+ *
+ * @param count - Experience entries that use the skill.
+ * @returns The text to show.
+ */
+export function companyUsageLabel(count: number): string {
+  if (count === 0) return "No companies yet";
+  return `Used in ${count} ${count === 1 ? "company" : "companies"}`;
 }
 
 /**
@@ -84,7 +140,17 @@ export function techFilterHref(name: string): string {
 }
 
 /**
- * Reads the `tech` search param of `/projects`.
+ * The `/experience` URL filtered to one technology.
+ *
+ * @param name - The skill name.
+ * @returns `/experience?tech=<name, URL-encoded>`.
+ */
+export function experienceTechFilterHref(name: string): string {
+  return `/experience?tech=${encodeURIComponent(name)}`;
+}
+
+/**
+ * Reads the `tech` search param of `/projects` and `/experience`.
  *
  * @param value - The raw value from `searchParams` (a repeated param arrives as an array).
  * @returns `null` when the param is absent (no filter), else the first value as given; an

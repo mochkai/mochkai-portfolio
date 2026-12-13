@@ -53,6 +53,24 @@
           "icon": "tailwind-css"
         },
         {
+          "id": "flash",
+          "name": "Flash",
+          "rank": "mastered",
+          "requires": ["web-fundamentals"]
+        },
+        {
+          "id": "actionscript",
+          "name": "ActionScript",
+          "rank": "mastered",
+          "requires": ["flash"]
+        },
+        {
+          "id": "ab-testing",
+          "name": "A/B testing",
+          "rank": "proficient",
+          "requires": ["web-fundamentals"]
+        },
+        {
           "id": "frontend-frameworks",
           "name": "Front end frameworks",
           "rank": "proficient"
@@ -175,6 +193,12 @@
           "icon": "magento"
         },
         {
+          "id": "codeigniter",
+          "name": "CodeIgniter",
+          "rank": "proficient",
+          "requires": ["php"]
+        },
+        {
           "id": "api-design",
           "name": "API design",
           "rank": "mastered"
@@ -187,11 +211,23 @@
           "icon": "rest-apis"
         },
         {
+          "id": "identity-ciam",
+          "name": "Identity & CIAM",
+          "rank": "proficient",
+          "requires": ["rest-apis"]
+        },
+        {
           "id": "serverless",
           "name": "Serverless",
           "rank": "mastered",
           "requires": ["api-design"],
           "icon": "serverless"
+        },
+        {
+          "id": "headless-cms",
+          "name": "Headless CMS",
+          "rank": "mastered",
+          "requires": ["api-design"]
         },
         {
           "id": "databases",
@@ -235,6 +271,12 @@
           "name": "MongoDB",
           "rank": "proficient",
           "requires": ["nosql"]
+        },
+        {
+          "id": "data-migration",
+          "name": "Data migration",
+          "rank": "mastered",
+          "requires": ["databases"]
         }
       ]
     },
@@ -263,6 +305,12 @@
           "icon": "terraform"
         },
         {
+          "id": "aws-cdk",
+          "name": "AWS CDK",
+          "rank": "proficient",
+          "requires": ["terraform"]
+        },
+        {
           "id": "cloudwatch",
           "name": "CloudWatch monitoring",
           "rank": "proficient",
@@ -270,8 +318,20 @@
           "icon": "cloudwatch"
         },
         {
+          "id": "amazon-sqs",
+          "name": "Amazon SQS",
+          "rank": "proficient",
+          "requires": ["aws"]
+        },
+        {
           "id": "netlify",
           "name": "Netlify",
+          "rank": "proficient",
+          "requires": ["cloud-infrastructure"]
+        },
+        {
+          "id": "incident-response",
+          "name": "Incident response & DR",
           "rank": "proficient",
           "requires": ["cloud-infrastructure"]
         },
@@ -294,6 +354,12 @@
           "requires": ["ci-cd"]
         },
         {
+          "id": "jenkins",
+          "name": "Jenkins",
+          "rank": "proficient",
+          "requires": ["ci-cd"]
+        },
+        {
           "id": "git",
           "name": "Git",
           "rank": "mastered",
@@ -306,6 +372,30 @@
           "rank": "proficient",
           "requires": ["delivery"],
           "icon": "docker"
+        },
+        {
+          "id": "monorepos",
+          "name": "Monorepos",
+          "rank": "proficient",
+          "requires": ["delivery"]
+        },
+        {
+          "id": "agile",
+          "name": "Agile",
+          "rank": "mastered",
+          "requires": ["delivery"]
+        },
+        {
+          "id": "technical-documentation",
+          "name": "Technical documentation",
+          "rank": "mastered",
+          "requires": ["delivery"]
+        },
+        {
+          "id": "team-leadership",
+          "name": "Team leadership",
+          "rank": "proficient",
+          "requires": ["delivery"]
         },
         {
           "id": "automated-testing",
@@ -516,6 +606,12 @@
         {
           "id": "diagramming",
           "name": "Lucidchart & draw.io",
+          "rank": "mastered",
+          "requires": ["ui-diagrams"]
+        },
+        {
+          "id": "prototyping",
+          "name": "Prototyping",
           "rank": "mastered",
           "requires": ["ui-diagrams"]
         }

@@ -5,6 +5,7 @@ const MAIN_IDS = ["bigpanda", "sap-gigya", "eve-sleep", "born-group"];
 
 interface ApiEntry {
   id: string;
+  tech: string[];
   role: string;
   company: string;
   featured: boolean;
@@ -334,5 +335,48 @@ test.describe("experience page (#41)", () => {
         .map((a) => String((a as CSSAnimation).animationName ?? "transition")),
     );
     expect(running).toEqual([]);
+  });
+
+  test.describe("?tech filter (#82)", () => {
+    test("shows only the matching roles; Show all roles clears the filter", async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      const all = await entries(page);
+      // The tag used by the most roles, so the filter keeps several but not all of them.
+      const counts = new Map<string, number>();
+      for (const entry of all) {
+        for (const tech of entry.tech) counts.set(tech, (counts.get(tech) ?? 0) + 1);
+      }
+      const [tech] = [...counts].sort((a, b) => b[1] - a[1])[0];
+      const key = tech.trim().toLowerCase();
+      const matching = all.filter((e) => e.tech.some((t) => t.trim().toLowerCase() === key));
+
+      await page.goto(`/experience?tech=${encodeURIComponent(tech.toUpperCase())}`);
+      const filter = page.getByRole("region", { name: `Roles using ${tech}` });
+      await expect(filter).toBeVisible();
+      const roles = page.getByTestId("quest-log").locator('li[id^="quest-role-"]');
+      expect(await roles.evaluateAll((items) => items.map((li) => li.id))).toEqual(
+        matching.map((e) => `quest-role-${e.id}`),
+      );
+      // Key achievements describe the whole career, so they are hidden while filtering; the
+      // Class progression lists only the matching roles.
+      await expect(page.getByTestId("key-achievements")).toHaveCount(0);
+      await expect(page.getByTestId("class-step")).toHaveCount(matching.length);
+
+      await filter.getByRole("link", { name: "Show all roles" }).click();
+      await expect(page).toHaveURL(/\/experience$/);
+      await expect(roles).toHaveCount(all.length);
+      await expect(page.getByTestId("key-achievements")).toBeVisible();
+    });
+
+    test("an unknown ?tech value shows the empty state without echoing it", async ({ page }) => {
+      const response = await page.goto("/experience?tech=does-not-exist");
+      expect(response?.status()).toBe(200);
+      await expect(
+        page.getByRole("heading", { level: 2, name: "No matching roles" }),
+      ).toBeVisible();
+      await expect(page.getByText("No roles use that technology yet.")).toBeVisible();
+      await expect(page.getByTestId("quest-log")).toHaveCount(0);
+      await expect(page.locator("main")).not.toContainText("does-not-exist");
+    });
   });
 });

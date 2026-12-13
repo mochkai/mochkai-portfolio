@@ -1,13 +1,19 @@
-import Link from "next/link";
 import type { Ref } from "react";
 import { CARD_PANEL } from "@/components/ui/Card";
 import { cx } from "@/lib/cx";
 import { joinNames, type SkillMapBranch, type SkillMapSkill } from "@/lib/skill-tree";
-import { questUsageLabel, rankLabel, techFilterHref } from "@/lib/skills";
+import {
+  companyUsageLabel,
+  experienceTechFilterHref,
+  projectUsageLabel,
+  rankLabel,
+  techFilterHref,
+} from "@/lib/skills";
 import { SkillDetailsChip } from "./SkillDetailsChip";
 import { SkillDetailsHeading } from "./SkillDetailsHeading";
 import { SkillIcon } from "./SkillIcon";
 import { SkillRankPips } from "./SkillRankPips";
+import { SkillUsageLine } from "./SkillUsageLine";
 
 /** What the skill card shows: the start node or a skill (a hub has no card: it folds). */
 export type SkillMapSelection =
@@ -65,8 +71,9 @@ export interface SkillDetailsProps {
  * corner instead of its middle, and the X button moves to the free left corner. It shows:
  *
  * - a skill: its branch, name, rank (pips plus label), "Builds on ..." (or the first
- *   skill of its branch), "Unlocks ..." chips that open that skill's card, and "Used in N
- *   quests", which links to `/projects?tech=<name>` when N > 0;
+ *   skill of its branch), "Unlocks ..." chips that open that skill's card, "Used in N
+ *   projects", which links to `/projects?tech=<name>` when N > 0, and "Used in N companies",
+ *   which links to `/experience?tech=<name>` when N > 0;
  * - the start node: the owner's name and class and a chip per branch, which goes to its hub.
  *
  * A labelled X button closes it (Escape is handled by `SkillTree`, for the whole page). The card powers up (opacity and glow, no movement)
@@ -187,20 +194,20 @@ export function SkillDetails({
               </ul>
             </div>
           )}
-          <p className="text-sm">
-            {selection.skill.questCount > 0 ? (
-              <Link
-                href={techFilterHref(selection.skill.name)}
-                className="text-neon underline-offset-4 hover:underline"
-              >
-                {/* The skill name tells the links apart for screen readers. */}
-                {questUsageLabel(selection.skill.questCount)}{" "}
-                <span className="sr-only">({selection.skill.name})</span>
-              </Link>
-            ) : (
-              <span className="text-muted">{questUsageLabel(selection.skill.questCount)}</span>
-            )}
-          </p>
+          <div className="flex flex-col gap-1" data-testid="skill-usage">
+            <SkillUsageLine
+              count={selection.skill.projectCount}
+              label={projectUsageLabel(selection.skill.projectCount)}
+              href={techFilterHref(selection.skill.name)}
+              skillName={selection.skill.name}
+            />
+            <SkillUsageLine
+              count={selection.skill.companyCount}
+              label={companyUsageLabel(selection.skill.companyCount)}
+              href={experienceTechFilterHref(selection.skill.name)}
+              skillName={selection.skill.name}
+            />
+          </div>
         </>
       )}
     </div>

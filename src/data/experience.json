@@ -19,15 +19,26 @@
     ],
     "tech": [
       "TypeScript",
+      "JavaScript",
       "React",
       "Node.js",
+      "Python",
       "Serverless",
       "AWS",
+      "Amazon SQS",
       "Terraform & IaC",
       "CloudWatch monitoring",
       "REST & OAuth",
+      "DynamoDB",
+      "PostgreSQL",
+      "Git",
+      "Monorepos",
+      "Incident response & DR",
       "LLM integration",
-      "Schema-driven generation"
+      "Schema-driven generation",
+      "Prototyping",
+      "Lucidchart & draw.io",
+      "Technical documentation"
     ]
   },
   {
@@ -47,7 +58,20 @@
       "Built proofs of concept and reference implementations to validate technical approaches and speed up customer adoption.",
       "Mentored consultants and delivered technical training, strengthening the team's skills and helping new consultants get up to speed faster."
     ],
-    "tech": ["SAP Customer Data Cloud", "JavaScript", "REST & OAuth", "Solution architecture"]
+    "tech": [
+      "JavaScript",
+      "Node.js",
+      "Java",
+      "Spring",
+      "SQL",
+      "REST & OAuth",
+      "Identity & CIAM",
+      "Data migration",
+      "Prototyping",
+      "Lucidchart & draw.io",
+      "Technical documentation",
+      "Team leadership"
+    ]
   },
   {
     "id": "eve-sleep",
@@ -66,7 +90,23 @@
       "Established Agile practices, mentored developers and ran code reviews while staying hands-on with frontend architecture and implementation.",
       "Worked with design and marketing to find and fix UX issues across the storefront, including the checkout."
     ],
-    "tech": ["PHP", "Magento", "JavaScript", "HTML & CSS", "SQL"]
+    "tech": [
+      "PHP",
+      "Laravel",
+      "Magento",
+      "JavaScript",
+      "HTML & CSS",
+      "SQL",
+      "MySQL",
+      "Headless CMS",
+      "A/B testing",
+      "Git",
+      "CI/CD",
+      "Jenkins",
+      "Agile",
+      "Technical documentation",
+      "Team leadership"
+    ]
   },
   {
     "id": "born-group",
@@ -83,7 +123,7 @@
       "Led hands-on frontend development across SAP Hybris and Magento commerce projects for enterprise retail clients, managing project-based offshore teams of 1–3 developers.",
       "Set frontend architecture standards, reusable component patterns and coding conventions for a national toy retailer's storefront, mentoring developers and running code reviews."
     ],
-    "tech": ["JavaScript", "HTML & CSS", "Magento", "PHP", "SAP Hybris"]
+    "tech": ["JavaScript", "HTML & CSS", "Magento", "PHP", "Java", "Agile", "Team leadership"]
   },
   {
     "id": "wide-digital",
@@ -98,7 +138,16 @@
       "Cut new-client setup from about a month to a couple of days and reduced operational errors.",
       "Introduced Agile sprints that covered both the rebuild and maintenance of the old system, so the rebuild never disrupted day-to-day work."
     ],
-    "tech": []
+    "tech": [
+      "HTML & CSS",
+      "PHP",
+      "CodeIgniter",
+      "MySQL",
+      "Flash",
+      "ActionScript",
+      "Agile",
+      "Team leadership"
+    ]
   },
   {
     "id": "contractor",
@@ -111,7 +160,7 @@
       "Added new payment methods to the platform's checkout.",
       "Fixed bugs in the mobile app's player and shipped a new release to the Apple App Store."
     ],
-    "tech": ["iOS", "Android", "JavaScript", "HTML & CSS"]
+    "tech": ["iOS (Objective-C)", "Android (Java)", "JavaScript", "HTML & CSS", "PHP", "MySQL"]
   },
   {
     "id": "digital-infinity",
@@ -125,7 +174,19 @@
       "Grew from one pilot firm to up to ten architecture firms, personally running the product demos.",
       "Set the technology strategy and introduced Agile development practices."
     ],
-    "tech": []
+    "tech": [
+      "iOS (Objective-C)",
+      "Android (Java)",
+      "JavaScript",
+      "HTML & CSS",
+      "PHP",
+      "MySQL",
+      "Prototyping",
+      "Lucidchart & draw.io",
+      "Technical documentation",
+      "Agile",
+      "Team leadership"
+    ]
   },
   {
     "id": "cvs-comunicacao",
@@ -139,6 +200,18 @@
       "Set the coding standards and project structure used across client projects.",
       "Built client presentations with the agency's executives, explaining the technical side and sometimes co-presenting."
     ],
-    "tech": ["HTML & CSS", "JavaScript", "PHP"]
+    "tech": [
+      "HTML & CSS",
+      "JavaScript",
+      "PHP",
+      "MySQL",
+      "Photoshop",
+      "Illustrator",
+      "Blender",
+      "Premiere Pro",
+      "After Effects",
+      "Lucidchart & draw.io",
+      "Team leadership"
+    ]
   }
 ]

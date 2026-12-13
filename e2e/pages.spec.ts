@@ -489,7 +489,7 @@ test.describe("pages", () => {
     await expect(page.locator("progress, meter")).toHaveCount(0);
   });
 
-  test("a skill's quest link opens the filtered quest board", async ({ page, request }) => {
+  test("a skill's project link opens the filtered quest board", async ({ page, request }) => {
     const projects: { title: string; tech: string[] }[] = await (
       await request.get("/api/projects")
     ).json();
@@ -508,7 +508,7 @@ test.describe("pages", () => {
     const skills = page.getByRole("region", { name: "Skills" });
     await skills.getByRole("button", { name: new RegExp(`^${escapeRegExp(name!)},`) }).click();
     const link = skills.getByRole("dialog").getByRole("link", {
-      name: new RegExp(`^Used in \\d+ quests? \\(${escapeRegExp(name!)}\\)$`),
+      name: new RegExp(`^Used in \\d+ projects? \\(${escapeRegExp(name!)}\\)$`),
     });
     await link.click();
     await expect(page).toHaveURL(`/projects?tech=${encodeURIComponent(name!)}`);
@@ -517,6 +517,37 @@ test.describe("pages", () => {
     await filter.getByRole("link", { name: "Show all quests" }).click();
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByTestId("project-card")).toHaveCount(projects.length);
+  });
+
+  test("a skill's company link opens the filtered quest log", async ({ page, request }) => {
+    const experience: { id: string; tech: string[] }[] = await (
+      await request.get("/api/experience")
+    ).json();
+    const profile: { skillTree: { skills: { name: string }[] }[] } = await (
+      await request.get("/api/profile")
+    ).json();
+    const usedAt = (name: string) =>
+      experience
+        .filter((e) => e.tech.some((t) => t.trim().toLowerCase() === name.toLowerCase()))
+        .map((e) => `quest-role-${e.id}`);
+    // The first skill (in the first branch, so it is visible at any width) used at a company.
+    const name = profile.skillTree[0].skills.map((s) => s.name).find((n) => usedAt(n).length > 0);
+    expect(name).toBeDefined();
+    const expected = usedAt(name!);
+    await page.goto("/about");
+    const skills = page.getByRole("region", { name: "Skills" });
+    await skills.getByRole("button", { name: new RegExp(`^${escapeRegExp(name!)},`) }).click();
+    const link = skills.getByRole("dialog").getByRole("link", {
+      name: new RegExp(`^Used in ${expected.length} compan(y|ies) \\(${escapeRegExp(name!)}\\)$`),
+    });
+    await link.click();
+    await expect(page).toHaveURL(`/experience?tech=${encodeURIComponent(name!)}`);
+    await expect(
+      page.getByRole("region", { name: `Roles using ${name}` }).getByRole("heading"),
+    ).toBeVisible();
+    const roles = page.getByTestId("quest-log").locator('li[id^="quest-role-"]');
+    await expect(roles).toHaveCount(expected.length);
+    expect(await roles.evaluateAll((items) => items.map((li) => li.id))).toEqual(expected);
   });
 
   test("an unknown ?tech value shows the empty state", async ({ page }) => {
