@@ -1,7 +1,12 @@
 import { toNameKey } from "@/lib/names";
 import type { Project, SkillRank } from "@/lib/schemas";
 import { resolveSkillIconName, type SkillIconName } from "@/lib/skill-icons";
-import { countProjectsUsingSkill, rankLabel } from "@/lib/skills";
+import {
+  countCompaniesUsingSkill,
+  countProjectsUsingSkill,
+  rankLabel,
+  type TechTagged,
+} from "@/lib/skills";
 
 /*
  * The About page skill map: validation, depth derivation, the two layouts (Constellation and
@@ -74,8 +79,10 @@ export interface SkillMapSkill {
   unlocks: string[];
   /** Longest prerequisite chain: 1 for a skill on the hub, 2 for one that requires it, ... */
   depth: number;
-  /** Projects whose `tech` lists the skill name ("Used in N quests"). */
-  questCount: number;
+  /** Projects whose `tech` lists the skill name ("Used in N projects"). */
+  projectCount: number;
+  /** Published experience entries whose `tech` lists the skill name ("Used in N companies"). */
+  companyCount: number;
 }
 
 /** A branch after derivation: its hub and the ids of its skills. */
@@ -366,15 +373,17 @@ export function computeDepths(skills: readonly SkillTreeSkillInput[]): Map<strin
 }
 
 /**
- * Derives the map from the validated tree: depths, icons, "Unlocks" and quest counts.
+ * Derives the map from the validated tree: depths, icons, "Unlocks" and usage counts.
  *
  * @param tree - The validated `profile.skillTree`.
- * @param questCount - "Used in N quests" for a skill name.
+ * @param projectCount - "Used in N projects" for a skill name.
+ * @param companyCount - "Used in N companies" for a skill name.
  * @returns The branches and skills, in data order. The input is not mutated.
  */
 export function deriveSkillMap(
   tree: readonly SkillTreeBranchInput[],
-  questCount: (name: string) => number = () => 0,
+  projectCount: (name: string) => number = () => 0,
+  companyCount: (name: string) => number = () => 0,
 ): SkillMap {
   const branches: SkillMapBranch[] = [];
   const skills: SkillMapSkill[] = [];
@@ -403,7 +412,8 @@ export function deriveSkillMap(
           .filter((other) => other.requires?.includes(skill.id))
           .map((other) => other.id),
         depth: depths.get(skill.id) ?? 1,
-        questCount: questCount(skill.name),
+        projectCount: projectCount(skill.name),
+        companyCount: companyCount(skill.name),
       });
     }
   }
@@ -930,7 +940,11 @@ interface RadialBranch {
  * children, in data order, side by side in that same slice. So each group stays together and no
  * connector between a skill and its parent ever leaves the group's slice: none can cross another.
  *
- * Neighbouring skills with no children alternate over `lanes`, which leaves room for their names.
+ * Skills with no children (past the hub's ring) alternate over `lanes`, which leaves room for
+ * their names: along each ring, clockwise across every branch, a leaf takes the lane after its
+ * neighbour's, and a skill with children stays on the ring itself (lane 0). So a leaf next to a
+ * skill with children, or next to a leaf of the neighbouring branch, is never on the same lane
+ * as it, however narrow the slots get on a big map.
  *
  * @param map - The derived map.
  * @returns One entry per branch, in data order.
@@ -954,11 +968,12 @@ function radialBranches(map: SkillMap): RadialBranch[] {
   const turn = (Math.PI * 2) / branches.reduce((sum, { slots }) => sum + slots, 0);
   const slot = Math.min(turn, radians(maxSlotDeg));
   let edge = radians(firstHubDeg) - ((branches[0]?.slots ?? 0) * turn) / 2;
-  return branches.map(({ hub, children, widths, slots }) => {
+  // Skills that something is placed next to; every other skill is a leaf.
+  const parents = new Set(branches.flatMap(({ children }) => [...children.keys()]));
+  const radial = branches.map(({ hub, children, widths, slots }): RadialBranch => {
     const middle = edge + (slots * turn) / 2;
     edge += slots * turn;
     const spots: RadialSpot[] = [];
-    let leaves = 0;
     /** Places the children of a skill (or of the hub) side by side, centred on its angle. */
     const place = (parent: string | null, centre: number) => {
       const group = children.get(parent) ?? [];
@@ -966,8 +981,7 @@ function radialBranches(map: SkillMap): RadialBranch[] {
       let from = centre - (total * slot) / 2;
       for (const { id, depth } of group) {
         const width = (widths.get(id) ?? 1) * slot;
-        const leaf = depth > 1 && !children.has(id);
-        spots.push({ id, depth, a: from + width / 2, lane: leaf ? leaves++ % lanes : 0 });
+        spots.push({ id, depth, a: from + width / 2, lane: 0 });
         place(id, from + width / 2);
         from += width;
       }
@@ -975,6 +989,36 @@ function radialBranches(map: SkillMap): RadialBranch[] {
     place(null, middle);
     return { hub, a: middle, spots };
   });
+  assignLanes(radial, lanes, (spot) => spot.depth > 1 && !parents.has(spot.id));
+  return radial;
+}
+
+/**
+ * Sets the lane of every leaf, ring by ring: walking each ring clockwise across all branches, a
+ * leaf takes the lane after the previous skill's on that ring (wrapping after the last lane), and
+ * any other skill keeps lane 0. Mutates the spots' `lane`.
+ *
+ * @param branches - The planned branches; their spots' angles increase clockwise.
+ * @param lanes - How many lanes a leaf may use.
+ * @param isLeaf - Whether a spot alternates (a skill with no children, past the hub's ring).
+ */
+function assignLanes(
+  branches: readonly RadialBranch[],
+  lanes: number,
+  isLeaf: (spot: RadialSpot) => boolean,
+): void {
+  const rows = new Map<number, RadialSpot[]>();
+  for (const spot of branches.flatMap((branch) => branch.spots)) {
+    rows.set(spot.depth, [...(rows.get(spot.depth) ?? []), spot]);
+  }
+  for (const row of rows.values()) {
+    // With no neighbour yet, the first leaf of a ring starts on the ring itself.
+    let previous = lanes - 1;
+    for (const spot of [...row].sort((p, q) => p.a - q.a)) {
+      spot.lane = isLeaf(spot) ? (previous + 1) % lanes : 0;
+      previous = spot.lane;
+    }
+  }
 }
 
 /**
@@ -1281,7 +1325,8 @@ function treeSkillEdge(
  * trunk. The skills on the hub (the master skills) hang off the trunk to the right, in data order
  * from top to bottom, and the skills that require them branch further right, one column per depth
  * ({@link treeRows}). A branch is as wide as its skills and labels. The start node is centred
- * between the first and the last trunk.
+ * between the first and the last trunk, or as close to that as its open card allows without
+ * covering a hub ({@link startOffset}).
  *
  * A skill with several prerequisites is placed beside the deepest one ({@link parentSkill}); all
  * its connectors are drawn.
@@ -1309,7 +1354,9 @@ export function layoutWorldTree(map: SkillMap): SkillMapLayout {
     trunks.push(right - box.x);
     right += box.width + branchGap;
   }
-  const middle = ((trunks[0] ?? 0) + (trunks.at(-1) ?? 0)) / 2;
+  const middle = startOffset(
+    map.branches.map((branch, index) => ({ trunk: trunks[index], name: branch.name })),
+  );
   const points: Record<string, { x: number; y: number }> = { [START_ID]: { x: 0, y: 0 } };
   map.branches.forEach((branch, index) => {
     const trunk = trunks[index] - middle;
@@ -1357,6 +1404,47 @@ export function layoutWorldTree(map: SkillMap): SkillMapLayout {
 export const TREE_CARD_OVERHANG = 72;
 
 /**
+ * The width of an open card in the World tree, in map units at the default scale: the 20 rem of
+ * `SkillDetails` (`w-[min(20rem,90vw)]`).
+ */
+export const TREE_CARD_WIDTH = 320;
+
+/** Space kept between the start node's open card and a hub beside it, in map units. */
+const START_CARD_CLEARANCE = 8;
+
+/**
+ * Where the World tree's start node goes along the hub row: centred between the first and the
+ * last trunk, unless its open card (which hangs to the left, {@link TREE_CARD_OVERHANG}) would
+ * then cover a hub. Then it moves the shortest way to a spot where the card fits between the
+ * hubs. On a map with a hub near the middle this is a small step off centre.
+ *
+ * @param hubs - Each branch's trunk x (left to right) and name, for its hub's box.
+ * @returns The start node's x, in the same units as the trunks.
+ */
+function startOffset(hubs: readonly { trunk: number; name: string }[]): number {
+  const { hubY } = WORLD_TREE;
+  const centre = ((hubs[0]?.trunk ?? 0) + (hubs.at(-1)?.trunk ?? 0)) / 2;
+  const boxes = hubs.map(({ trunk, name }) =>
+    nodeBox("hub", { x: trunk, y: hubY, label: "above" }, name),
+  );
+  /** Whether the card of a start node at `x` clears every hub, with room to spare. */
+  const fits = (x: number) =>
+    boxes.every(
+      (box) =>
+        box.x >= x + TREE_CARD_OVERHANG + START_CARD_CLEARANCE ||
+        box.x + box.width <= x + TREE_CARD_OVERHANG - TREE_CARD_WIDTH - START_CARD_CLEARANCE,
+    );
+  if (fits(centre)) return centre;
+  // The card's right edge just left of a hub, or its left edge just right of one.
+  const spots = boxes.flatMap((box) => [
+    box.x - TREE_CARD_OVERHANG - START_CARD_CLEARANCE,
+    box.x + box.width - TREE_CARD_OVERHANG + TREE_CARD_WIDTH + START_CARD_CLEARANCE,
+  ]);
+  const best = spots.filter(fits).sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre))[0];
+  return best ?? centre;
+}
+
+/**
  * How far nodes reach from the start node, to the side and up or down, in map units: each node's
  * whole drawing, without its label.
  *
@@ -1390,17 +1478,25 @@ export interface SkillMapData {
 }
 
 /**
- * Derives the map and both layouts for the About page, with quest counts from the projects.
+ * Derives the map and both layouts for the About page, with usage counts from the projects and
+ * the experience entries.
  *
  * @param tree - The validated `profile.skillTree`.
  * @param projects - All projects (only `tech` is read).
+ * @param experience - The published (redacted) experience entries (only `tech` is read); omit
+ *   when the company counts are not shown.
  * @returns The map and its Constellation and World tree layouts. The input is not mutated.
  */
 export function buildSkillMap(
   tree: readonly SkillTreeBranchInput[],
   projects: readonly Pick<Project, "tech">[],
+  experience: readonly TechTagged[] = [],
 ): SkillMapData {
-  const map = deriveSkillMap(tree, (name) => countProjectsUsingSkill(name, projects));
+  const map = deriveSkillMap(
+    tree,
+    (name) => countProjectsUsingSkill(name, projects),
+    (name) => countCompaniesUsingSkill(name, experience),
+  );
   return {
     map,
     layouts: { constellation: layoutConstellation(map), tree: layoutWorldTree(map) },

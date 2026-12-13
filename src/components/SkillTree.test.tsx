@@ -16,7 +16,7 @@ import {
   type SkillTreeBranchInput,
 } from "@/lib/skill-tree";
 import { isEscapeClaimed } from "@/lib/toast-focus";
-import { makeProject } from "../../tests/fixtures";
+import { makeExperience, makeProject } from "../../tests/fixtures";
 import { CHAT_AVATAR_SRC } from "./ChatAvatar";
 import { SkillTree } from "./SkillTree";
 
@@ -40,10 +40,16 @@ const tree: SkillTreeBranchInput[] = [
   },
 ];
 
-const data = buildSkillMap(tree, [
-  makeProject({ tech: ["React", "Tailwind CSS"] }),
-  makeProject({ tech: ["React"] }),
-]);
+const data = buildSkillMap(
+  tree,
+  [makeProject({ tech: ["React", "Tailwind CSS"] }), makeProject({ tech: ["React"] })],
+  // React at one company, TypeScript at three; nothing else.
+  [
+    makeExperience({ id: "a", tech: ["React", "TypeScript"] }),
+    makeExperience({ id: "b", tech: ["TypeScript"] }),
+    makeExperience({ id: "c", tech: [" typescript "] }),
+  ],
+);
 
 /** The component under test with fixed start-node text. */
 function Map() {
@@ -307,8 +313,12 @@ describe("SkillTree", () => {
       expect(details).toHaveTextContent("First skill in the Front end branch");
       const unlocks = within(details).getByRole("list", { name: "Unlocked by TypeScript" });
       expect(within(unlocks).getByRole("button", { name: "React" })).toBeVisible();
-      expect(details).toHaveTextContent("No quests yet");
-      expect(within(details).queryByRole("link")).toBeNull();
+      expect(details).toHaveTextContent("No projects yet");
+      // Only the company line links: TypeScript is used at three companies.
+      expect(within(details).getAllByRole("link")).toHaveLength(1);
+      expect(
+        within(details).getByRole("link", { name: "Used in 3 companies (TypeScript)" }),
+      ).toHaveAttribute("href", "/experience?tech=TypeScript");
       expect(screen.queryByTestId("skill-details-status")).toBeNull();
       expect(document.querySelector("[aria-live]")).toBeNull();
 
@@ -318,8 +328,17 @@ describe("SkillTree", () => {
       expect(card()).toHaveAccessibleName("React");
       expect(card()).toHaveTextContent("Builds on TypeScript");
       expect(node("TypeScript")).toHaveAttribute("data-selected", "false");
-      const link = within(card()).getByRole("link", { name: "Used in 2 quests (React)" });
+      const link = within(card()).getByRole("link", { name: "Used in 2 projects (React)" });
       expect(link).toHaveAttribute("href", "/projects?tech=React");
+      expect(
+        within(card()).getByRole("link", { name: "Used in 1 company (React)" }),
+      ).toHaveAttribute("href", "/experience?tech=React");
+
+      // Neither count links when nothing uses the skill.
+      await user.click(node("LLM APIs"));
+      expect(card()).toHaveTextContent("No projects yet");
+      expect(card()).toHaveTextContent("No companies yet");
+      expect(within(card()).queryByRole("link")).toBeNull();
     });
 
     it("opens with Enter or Space; Escape closes it and focus returns to the node", async () => {

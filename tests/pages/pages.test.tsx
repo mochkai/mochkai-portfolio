@@ -65,10 +65,59 @@ async function renderProjects(search: Record<string, string | string[]> = {}) {
   return result;
 }
 
+/**
+ * Renders the Experience page and waits for its Suspense-wrapped log to resolve.
+ *
+ * @param search - The URL's search params, e.g. `{ tech: "React" }`.
+ * @returns The Testing Library render result.
+ */
+async function renderExperience(search: Record<string, string | string[]> = {}) {
+  const props = {
+    params: Promise.resolve({}),
+    searchParams: Promise.resolve(search),
+  } as Parameters<typeof ExperiencePage>[0];
+  const result = await act(async () => render(ExperiencePage(props)));
+  expect(screen.queryByText("Loading quest log…")).not.toBeInTheDocument();
+  return result;
+}
+
 /** Projects whose `tech` contains `name`, compared case-insensitively after trimming. */
 function projectsUsing(name: string) {
   const key = name.trim().toLowerCase();
   return projectsData.filter((p) => p.tech.some((t) => t.trim().toLowerCase() === key));
+}
+
+/** Experience entries whose `tech` contains `name`, compared case-insensitively after trimming. */
+function companiesUsing(name: string) {
+  const key = name.trim().toLowerCase();
+  return experienceData.filter((e) => e.tech.some((t) => t.trim().toLowerCase() === key));
+}
+
+/**
+ * Checks one usage line of an open skill card: a link to `href` named "<label> (<skill>)" when
+ * `count > 0`, otherwise the muted `empty` text and no such link.
+ */
+function expectUsageLine(
+  details: HTMLElement,
+  skill: string,
+  count: number,
+  noun: [singular: string, plural: string],
+  href: string,
+) {
+  const label = `Used in ${count} ${count === 1 ? noun[0] : noun[1]}`;
+  if (count > 0) {
+    expect(within(details).getByRole("link", { name: `${label} (${skill})` })).toHaveAttribute(
+      "href",
+      href,
+    );
+  } else {
+    expect(
+      within(details).queryByRole("link", {
+        name: new RegExp(`^Used in \\d+ (${noun[0]}|${noun[1]}) `),
+      }),
+    ).toBeNull();
+    expect(within(details).getByText(`No ${noun[1]} yet`, { selector: "span" })).toBeVisible();
+  }
 }
 
 /** Escapes RegExp metacharacters so `text` matches literally inside a pattern. */
@@ -464,7 +513,7 @@ describe("ProjectPage", () => {
 
 describe("ExperiencePage", () => {
   it("renders one heading per role: featured roles as h2, the others as h3", async () => {
-    render(await ExperiencePage());
+    await renderExperience();
     expect(screen.getByRole("heading", { level: 1, name: "Experience" })).toBeInTheDocument();
     const h2 = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     const h3 = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
@@ -476,7 +525,7 @@ describe("ExperiencePage", () => {
 
   // Only roles with showDates publish dates (docs/DESIGN.md "Content and privacy", #41).
   it("renders dates for showDates roles only, with the real content data", async () => {
-    const { container } = render(await ExperiencePage());
+    const { container } = await renderExperience();
     const html = container.innerHTML;
     for (const entry of experienceData) {
       const months = [entry.startDate, entry.endDate].filter(
@@ -627,31 +676,40 @@ describe("AboutPage", () => {
     }
   });
 
-  it("shows a skill's quest usage in its card, linked when used", async () => {
+  it("shows a skill's project and company usage in its card, linked when used", async () => {
     render(await AboutPage());
-    // A representative sample keeps this fast (each card open re-renders the whole map): a skill
-    // used by projects, one used by none and the start node. A branch hub has no card: it
-    // collapses its branch.
+    // A representative sample keeps this fast (each card open re-renders the whole map): skills
+    // used and unused by projects and by companies, and the start node. A branch hub has no
+    // card: it collapses its branch.
     const skills = profileData.skillTree.flatMap((branch) => branch.skills);
-    const used = skills.find((skill) => projectsUsing(skill.name).length > 0);
-    const unused = skills.find((skill) => projectsUsing(skill.name).length === 0);
-    expect(used).toBeDefined();
-    for (const skill of [used, unused]) {
+    const sample = [
+      skills.find((skill) => projectsUsing(skill.name).length > 0),
+      skills.find((skill) => projectsUsing(skill.name).length === 0),
+      skills.find((skill) => companiesUsing(skill.name).length > 0),
+      skills.find((skill) => companiesUsing(skill.name).length === 0),
+    ];
+    expect(sample[0]).toBeDefined();
+    for (const skill of new Set(sample)) {
       if (!skill) continue;
       fireEvent.click(
         screen.getByRole("button", { name: new RegExp(`^${escapeRegExp(skill.name)},`) }),
       );
       const details = screen.getByRole("dialog", { name: skill.name });
-      const count = projectsUsing(skill.name).length;
-      if (count > 0) {
-        const label = `Used in ${count} ${count === 1 ? "quest" : "quests"}`;
-        expect(
-          within(details).getByRole("link", { name: `${label} (${skill.name})` }),
-        ).toHaveAttribute("href", `/projects?tech=${encodeURIComponent(skill.name)}`);
-      } else {
-        expect(within(details).queryByRole("link")).not.toBeInTheDocument();
-        expect(within(details).getByText("No quests yet", { selector: "span" })).toBeVisible();
-      }
+      const encoded = encodeURIComponent(skill.name);
+      expectUsageLine(
+        details,
+        skill.name,
+        projectsUsing(skill.name).length,
+        ["project", "projects"],
+        `/projects?tech=${encoded}`,
+      );
+      expectUsageLine(
+        details,
+        skill.name,
+        companiesUsing(skill.name).length,
+        ["company", "companies"],
+        `/experience?tech=${encoded}`,
+      );
     }
     const branch = profileData.skillTree[0];
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${branch.name} branch,`) }));

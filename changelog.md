@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Skill map grows and links to experience (#82):
+  - 16 new skills in `src/data/profile.json`, each with an icon: Flash, ActionScript, A/B testing, CodeIgniter, Headless CMS, Identity & CIAM, Data migration, Amazon SQS, AWS CDK, Incident response & DR, Jenkins, Monorepos, Agile, Technical documentation, Team leadership and Prototyping. The map now has 92 skills.
+  - Every experience role's technologies now list skills from the map, so the map shows where each one was used.
+  - The skill card says "Used in N projects" (was quests) and adds "Used in N companies", linking to the new `/experience?tech=<name>` filter. While a filter is active the page shows a "Roles using <name>" bar, hides Key achievements, and the Class progression lists only the matching roles.
+  - Constellation lanes are now assigned ring by ring across all branches, so names of neighbouring skills no longer land on the same lane.
+  - In the World tree the start node moves slightly off centre when needed, so its open card never covers a hub.
 - Skill map icons (#80): all 42 skills that showed the neutral glyph, and the Design hub, now have an icon of their own in `src/lib/skill-icons.ts`: brand logos for tools (Simple Icons) and line icons for master skills and concepts (Lucide). Only React and React Native share one (the same official logo). MySQL shows just the dolphin of its logo, which stays readable at node size. SQL now has a table icon, since Databases takes the cylinder. Unit tests now fail on a skill without an icon or with a repeated one.
 - Skill map filled in (#78), in `src/data/profile.json`: 50 new skills with owner-set ranks, and SQL raised to mastered.
   - Each branch is now grouped under **master skills** that lead to their tools (for example Automated testing > Unit testing > Vitest): 16 new ones, such as Web fundamentals, Databases, Cloud infrastructure and Graphic design, next to existing skills that lead their own group (LLM integration, RAG, Agentic workflows, SQL). Prerequisites across groups are gone (React no longer hangs off TypeScript).

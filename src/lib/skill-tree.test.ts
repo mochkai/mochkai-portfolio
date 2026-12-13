@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import profileData from "@/data/profile.json";
-import { makeProject } from "../../tests/fixtures";
+import { makeExperience, makeProject } from "../../tests/fixtures";
 import {
   CONSTELLATION,
   SKILL_MAP_METRICS,
   START_ID,
   TREE_CARD_OVERHANG,
+  TREE_CARD_WIDTH,
   WORLD_TREE,
   buildSkillMap,
   computeDepths,
@@ -290,7 +291,11 @@ describe("computeDepths", () => {
 });
 
 describe("deriveSkillMap", () => {
-  const map = deriveSkillMap([frontEnd, backEnd], (name) => (name === "React" ? 2 : 0));
+  const map = deriveSkillMap(
+    [frontEnd, backEnd],
+    (name) => (name === "React" ? 2 : 0),
+    (name) => (name === "React" ? 3 : 0),
+  );
 
   it("derives branches with hub ids, depth and resolved icons", () => {
     expect(
@@ -301,7 +306,7 @@ describe("deriveSkillMap", () => {
     ]);
   });
 
-  it("derives each skill's prerequisites, unlocks, quest count and icon", () => {
+  it("derives each skill's prerequisites, unlocks, usage counts and icon", () => {
     const html = map.skills.find((skill) => skill.id === "html-css");
     expect(html).toMatchObject({
       branchId: "frontend",
@@ -314,7 +319,14 @@ describe("deriveSkillMap", () => {
     expect(rest).toMatchObject({ requiresNames: ["Python", "Node.js"], unlocks: [] });
     // "rest" and "tailwind" are not icon keys: they fall back to the neutral glyph.
     expect(rest?.iconName).toBeNull();
-    expect(map.skills.find((skill) => skill.id === "react")?.questCount).toBe(2);
+    expect(map.skills.find((skill) => skill.id === "react")).toMatchObject({
+      projectCount: 2,
+      companyCount: 3,
+    });
+    expect(map.skills.find((skill) => skill.id === "html-css")).toMatchObject({
+      projectCount: 0,
+      companyCount: 0,
+    });
   });
 
   it("uses an icon override from the data and ignores unknown names", () => {
@@ -937,6 +949,39 @@ describe("layoutConstellation growing to fit", () => {
     radii.forEach((r, i) => expect(r).toBeCloseTo(firstRing + step + (i % 2) * laneGap, 0));
   });
 
+  it("puts a leaf on the other lane from its neighbour on the ring, across branches too", () => {
+    const { firstRing, step, laneGap } = CONSTELLATION;
+    /** How many lanes out of its ring a skill sits. */
+    const laneOf = (drawn: SkillMapLayout, id: string, depth: number) =>
+      Math.round((radiusIn(drawn, id) - (firstRing + (depth - 1) * step)) / laneGap);
+    // Two neighbouring branches of leaves: the second continues where the first left off.
+    const pair = layoutConstellation(
+      deriveSkillMap([crowdedBranch("a", 1, 3), crowdedBranch("b", 1, 3)]),
+    );
+    expect(
+      ["a-child-0", "a-child-1", "a-child-2", "b-child-0", "b-child-1", "b-child-2"].map((id) =>
+        laneOf(pair, id, 2),
+      ),
+    ).toEqual([0, 1, 0, 1, 0, 1]);
+    // A leaf right after a skill with children (which stays on the ring) takes the outer lane,
+    // whatever leaves came before it further out.
+    const mixed = deriveSkillMap([
+      {
+        id: "m",
+        name: "Mixed",
+        skills: [
+          { id: "root", name: "Root", rank: "mastered" },
+          { id: "leaf", name: "Leaf", rank: "learning", requires: ["root"] },
+          { id: "parent", name: "Parent", rank: "learning", requires: ["root"] },
+          { id: "grandchild", name: "Grandchild", rank: "learning", requires: ["parent"] },
+          { id: "after", name: "After", rank: "learning", requires: ["root"] },
+        ],
+      },
+    ]);
+    const drawn = layoutConstellation(mixed);
+    expect(["leaf", "parent", "after"].map((id) => laneOf(drawn, id, 2))).toEqual([0, 0, 1]);
+  });
+
   it("moves only the crowded branch's rings out", () => {
     const { hubRadius, firstRing, step } = CONSTELLATION;
     // Names too long for the approved spacing, in one branch.
@@ -997,10 +1042,29 @@ describe("layoutWorldTree", () => {
     expect(layout.positions[START_ID]).toEqual({ x: 0, y: 0, label: "above" });
     const hubs = map.branches.map((branch) => layout.positions[branch.nodeId]);
     for (const hub of hubs) expect(hub).toMatchObject({ y: hubY, label: "above" });
-    // Side by side in data order, the start node midway between the first and the last.
+    // Side by side in data order, the start node midway between the first and the last, or
+    // (when its open card would cover a hub there) less than a card's width off midway.
     const xs = hubs.map((hub) => hub.x);
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
-    expect(xs[0] + xs.at(-1)!).toBeCloseTo(0, 0);
+    expect(Math.abs(xs[0] + xs.at(-1)!) / 2).toBeLessThan(TREE_CARD_WIDTH);
+    // Off midway only to keep the start node's card off the hubs: for this map and a small one,
+    // the card clears every hub, and the start node stays near midway.
+    for (const tree of [profileData.skillTree as SkillTreeBranchInput[], fourBranches]) {
+      const drawn = deriveSkillMap(tree);
+      const { positions } = layoutWorldTree(drawn);
+      const boxes = nodeLabels(drawn)
+        .filter(({ kind }) => kind === "hub")
+        .map(({ id, label }) => nodeBox("hub", positions[id], label));
+      const clearAt = (x: number) =>
+        boxes.every(
+          (box) =>
+            box.x > x + TREE_CARD_OVERHANG ||
+            box.x + box.width < x + TREE_CARD_OVERHANG - TREE_CARD_WIDTH,
+        );
+      expect(clearAt(0)).toBe(true);
+      const hubXs = boxes.map((box) => box.x + box.width / 2);
+      expect(Math.abs(hubXs[0] + hubXs.at(-1)!) / 2).toBeLessThan(TREE_CARD_WIDTH);
+    }
     // Every other node is below the hubs, its label below it.
     for (const skill of map.skills) {
       const at = layout.positions[skill.id];
@@ -1146,21 +1210,33 @@ describe("TREE_CARD_OVERHANG", () => {
       const box = nodeBox(child.kind, positions[to], child.label);
       const right = positions[from].x + TREE_CARD_OVERHANG;
       // To the right of the card, or (a hub under the start node) past its left edge.
-      const clear = box.x > right || box.x + box.width < right - 320;
+      const clear = box.x > right || box.x + box.width < right - TREE_CARD_WIDTH;
       expect(clear, `${from} card over ${to}`).toBe(true);
     }
   });
 });
 
 describe("buildSkillMap", () => {
-  it("counts quests and lays out both layouts without mutating the input", () => {
+  it("counts no companies when no experience is given", () => {
+    const data = buildSkillMap([frontEnd], [makeProject({ tech: ["React"] })]);
+    expect(data.map.skills.find((skill) => skill.id === "react")?.companyCount).toBe(0);
+  });
+
+  it("counts projects and companies and lays out both layouts without mutating the input", () => {
     const tree = structuredClone([frontEnd]);
-    const data = buildSkillMap(tree, [
-      makeProject({ tech: ["React", "TypeScript"] }),
-      makeProject({ tech: ["react"] }),
-    ]);
-    expect(data.map.skills.find((skill) => skill.id === "react")?.questCount).toBe(2);
-    expect(data.map.skills.find((skill) => skill.id === "nextjs")?.questCount).toBe(0);
+    const data = buildSkillMap(
+      tree,
+      [makeProject({ tech: ["React", "TypeScript"] }), makeProject({ tech: ["react"] })],
+      [makeExperience({ id: "a", tech: [" REACT "] }), makeExperience({ id: "b", tech: ["Go"] })],
+    );
+    expect(data.map.skills.find((skill) => skill.id === "react")).toMatchObject({
+      projectCount: 2,
+      companyCount: 1,
+    });
+    expect(data.map.skills.find((skill) => skill.id === "nextjs")).toMatchObject({
+      projectCount: 0,
+      companyCount: 0,
+    });
     expect(data.layouts.constellation.kind).toBe("constellation");
     expect(data.layouts.tree.kind).toBe("tree");
     expect(tree).toEqual([frontEnd]);

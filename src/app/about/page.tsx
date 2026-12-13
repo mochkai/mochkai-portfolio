@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { StatGrid } from "@/components/ui/StatGrid";
 import { StatTile } from "@/components/ui/StatTile";
 import { getRepository } from "@/lib/data";
+import { toPublicExperience } from "@/lib/experience";
 import { isSvgImage } from "@/lib/images";
 import { SKILLS_ANCHOR } from "@/lib/skill-preview";
 import { buildSkillMap } from "@/lib/skill-tree";
@@ -43,8 +44,8 @@ const SECTION_HEADING = "mb-5 font-display text-2xl font-semibold tracking-tight
  *   portal and the command palette link to): the RPG skill map (`profile.skillTree`, both
  *   layouts computed on the server by `buildSkillMap`), a frameless, pannable map of round skill
  *   nodes around a start node that bleeds to the full viewport width. Each skill shows its
- *   owner-set rank and, in the card a click opens, how many projects use it, linking to
- *   `/projects?tech=<name>`.
+ *   owner-set rank and, in the card a click opens, how many projects use it (linking to
+ *   `/projects?tech=<name>`) and how many companies (linking to `/experience?tech=<name>`).
  *
  * Every value comes from the content data. Nothing is date-derived: no years, no ages, no
  * percentages (docs/DESIGN.md "Content and privacy").
@@ -57,7 +58,8 @@ export default async function AboutPage() {
     repository.getExperience(),
   ]);
   const stats = getAboutStats({ profile, projects, experience });
-  const skillMap = buildSkillMap(profile.skillTree, projects);
+  // Company counts read only the published (redacted) entries.
+  const skillMap = buildSkillMap(profile.skillTree, projects, toPublicExperience(experience));
   // Count tiles share one row of the 6-column grid from `sm`; two text tiles share the next row
   // where the panel is wide enough, otherwise each takes the full width.
   const countSpan =
