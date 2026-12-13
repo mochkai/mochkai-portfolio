@@ -94,7 +94,13 @@ export const achievementSchema = z.object({
 export const profileSchema = z.object({
   name: z.string().min(1),
   title: z.string().min(1),
+  /** The short intro on Home, also the site's meta description. */
   bio: z.string().min(1),
+  /**
+   * The longer About "Backstory", one string per paragraph (#84). The About page shows `bio`
+   * when it is unset or empty.
+   */
+  about: z.array(z.string().regex(/\S/, "About paragraphs must not be empty")).optional(),
   avatar: imageSrcSchema,
   socials: z.array(socialLinkSchema),
   skillTree: skillTreeSchema,

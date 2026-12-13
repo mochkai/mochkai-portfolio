@@ -367,7 +367,7 @@ A read-only JSON API for other projects. All endpoints use `GET` (and `OPTIONS` 
 | Endpoint               | Returns                                                                                                                 |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `/api/health`          | `{ "status": "ok" }` (liveness check)                                                                                   |
-| `/api/profile`         | The profile object (name, title, bio, avatar, socials, skill tree, scoreboard fields; no email or location)             |
+| `/api/profile`         | The profile object (name, title, bio, about, avatar, socials, skill tree, scoreboard fields; no email or location)      |
 | `/api/projects`        | Array of projects in display order (see `order`), without dates (each has a `status`). Optional `?featured=true\|false` |
 | `/api/projects/[slug]` | A single project, without dates                                                                                         |
 | `/api/experience`      | Array of experience entries, most recent first; `startDate`/`endDate` only on `showDates` roles                         |
