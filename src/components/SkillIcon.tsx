@@ -9,7 +9,8 @@ export interface SkillIconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
 
 /**
  * A skill or branch icon from the inlined icon map: a filled Simple Icons logo or a stroked
- * Lucide line icon, both in `currentColor` in a 24-unit box. Decorative (`aria-hidden`): the
+ * Lucide line icon, both in `currentColor` in a 24-unit box (a logo may set a
+ * square `viewBox` to crop it). Decorative (`aria-hidden`): the
  * name is always given as text. Works on its own in HTML and nested inside the map's SVG
  * (pass `x`, `y`, `width` and `height`).
  */
@@ -17,7 +18,7 @@ export function SkillIcon({ name, ...props }: SkillIconProps) {
   const icon = skillIcon(name);
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={(icon.kind === "brand" && icon.viewBox) || "0 0 24 24"}
       aria-hidden="true"
       focusable="false"
       data-icon={icon.source}

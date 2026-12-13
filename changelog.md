@@ -8,11 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Skill map icons (#80): all 42 skills that showed the neutral glyph, and the Design hub, now have an icon of their own in `src/lib/skill-icons.ts`: brand logos for tools (Simple Icons) and line icons for master skills and concepts (Lucide). Only React and React Native share one (the same official logo). MySQL shows just the dolphin of its logo, which stays readable at node size. SQL now has a table icon, since Databases takes the cylinder. Unit tests now fail on a skill without an icon or with a repeated one.
 - Skill map filled in (#78), in `src/data/profile.json`: 50 new skills with owner-set ranks, and SQL raised to mastered.
   - Each branch is now grouped under **master skills** that lead to their tools (for example Automated testing > Unit testing > Vitest): 16 new ones, such as Web fundamentals, Databases, Cloud infrastructure and Graphic design, next to existing skills that lead their own group (LLM integration, RAG, Agentic workflows, SQL). Prerequisites across groups are gone (React no longer hangs off TypeScript).
   - Front end gains mobile (React Native, Android, iOS); Back end gains Java, Spring, FastAPI, pandas and four databases; DevOps gains Docker, CI/CD, GitHub Actions, Netlify and the testing tools; AI dev gains prompt engineering, the Anthropic and OpenAI APIs, OpenRouter, local LLMs, vector databases and MCP.
   - New **Design** branch, the map's fifth: design, video, 3D and diagramming tools.
-  - "Currently learning" adds MCP and Vector databases. Skills without an icon show the neutral glyph.
+  - "Currently learning" adds MCP and Vector databases.
   - Constellation is now grouped: every skill sits in the middle of its own slice with the skills it leads to fanned out behind it, so related skills stay together and the connectors of different groups never cross. Hubs and rings sit further apart (node sizes unchanged), and rings still move outward when content does not fit.
   - On phones the Constellation opens (and Centre returns) zoomed out enough to show all hubs and the first ring of skills; opening a skill zooms in to the default scale.
   - The five category hubs (and the start node) are bigger. Clicking one now collapses its branch into it, with a count badge, or expands it again; it no longer opens a card. A Collapse all / Expand all button beside the layout switch does it for every branch.

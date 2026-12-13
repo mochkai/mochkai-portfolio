@@ -10,58 +10,25 @@ import {
 } from "./skill-icons";
 
 describe("skill icons", () => {
-  it("has an icon for every skill and branch in profile.json, less the known neutral ones", () => {
-    const nodes: { id: string; icon?: string }[] = profileData.skillTree.flatMap((branch) => [
-      branch,
-      ...branch.skills,
-    ]);
+  const nodes: { id: string; icon?: string }[] = profileData.skillTree.flatMap((branch) => [
+    branch,
+    ...branch.skills,
+  ]);
+
+  it("has an icon for every skill and branch in profile.json", () => {
     const neutral = nodes.filter(({ id, icon }) => resolveSkillIconName(id, icon) === null);
-    // These show the neutral glyph until an icon is added (#78). Anything else here is a typo.
-    expect(neutral.map(({ id }) => id)).toEqual([
-      "web-fundamentals",
-      "frontend-frameworks",
-      "mobile-development",
-      "android",
-      "ios",
-      "programming-languages",
-      "pandas",
-      "java",
-      "spring",
-      "api-design",
-      "databases",
-      "mysql",
-      "nosql",
-      "dynamodb",
-      "mongodb",
-      "cloud-infrastructure",
-      "netlify",
-      "delivery",
-      "github-actions",
-      "automated-testing",
-      "unit-testing",
-      "mocha-chai",
-      "e2e-testing",
-      "models-providers",
-      "anthropic-api",
-      "openai-api",
-      "openrouter",
-      "local-llms",
-      "vector-databases",
-      "mcp",
-      "design",
-      "graphic-design",
-      "photoshop",
-      "illustrator",
-      "affinity",
-      "canva",
-      "motion-3d",
-      "premiere-pro",
-      "after-effects",
-      "blender",
-      "ui-diagrams",
-      "figma",
-      "diagramming",
-    ]);
+    expect(neutral.map(({ id }) => id)).toEqual([]);
+  });
+
+  it("gives no two skills or branches the same icon, except React Native (React's logo)", () => {
+    /** What is drawn, whatever its key or source is called. */
+    const drawing = ({ id, icon }: (typeof nodes)[number]) => {
+      const drawn = skillIcon(resolveSkillIconName(id, icon));
+      return drawn.kind === "brand" ? drawn.path : JSON.stringify(drawn.shapes);
+    };
+    const idsByDrawing = Map.groupBy(nodes, drawing);
+    const shared = [...idsByDrawing.values()].filter((group) => group.length > 1);
+    expect(shared.map((group) => group.map(({ id }) => id))).toEqual([["react", "react-native"]]);
   });
 
   it("uses brand logos for technologies and line icons for concepts and hubs", () => {
