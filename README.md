@@ -296,6 +296,32 @@ A project can show a "Media" section after its details: diagrams, screenshots an
 - No customer names, PII or dates in captions, titles, alt text or the media themselves (docs/DESIGN.md "Content and privacy").
 - Another embed provider needs a new `provider` value and URL schemas in `src/lib/schemas/media.ts`, its origin in `FRAME_SRC_ORIGINS` (`src/lib/embed-origins.ts`, which feeds the CSP `frame-src`) and a name in `PROVIDER_NAMES` (`src/components/mediaStyles.ts`).
 
+### Writing a project case study
+
+Every project page follows the same structure (#98). All of these fields are optional; each section renders only when its field is set, in this order, so a project can grow one section at a time. Text is plain: it is rendered as text, never as Markdown or HTML, and text containing an HTML element (such as `<b>`, `<script` or `<!--`) fails validation, while code-like brackets such as `Promise<void>` or `<slug>` are fine. The top sections take 1 to 4 paragraphs of at most 1200 characters each. Aim for a top of the page a reader can skim in about 30 seconds: short paragraphs, and the depth in `documentation`.
+
+```json
+"problem": ["Who had the problem and why it mattered."],
+"role": ["What I owned."],
+"team": "Team of four",
+"approach": ["How it works."],
+"approachMedia": ["architecture"],
+"keyDecisions": [{ "title": "A queue over direct calls", "explanation": "Why, and what it cost." }],
+"outcome": ["What changed."],
+"outcomeStats": [{ "value": "40%", "label": "Less manual work" }],
+"doDifferently": ["What I would change next time."],
+"demo": { "key": "my-demo", "kind": "simulation", "caption": "What it shows." },
+"documentation": [
+  { "heading": "Architecture", "paragraphs": ["The deeper write-up."], "media": ["screens"] }
+]
+```
+
+- **Top of the page** (under the description): Problem, My role, Approach (with up to two diagrams), Key decisions (1 to 4 trade-offs), Outcome (up to 4 stat tiles, then the text) and What I'd do differently. `team` shows as "Team" in the details panel.
+- **`media` references**: give a media item an `id` (a lowercase, hyphenated slug, unique within the project) and list it in `approachMedia` or a documentation section's `media` to show it there; it then leaves the closing "Media" section. A reference must name an existing item, and each item can be shown in one place only.
+- **`demo`**: `key` names a component registered in `DEMO_REGISTRY` (`src/components/demos/registry.ts`); `kind` is `rebuild` or `simulation`. The page wraps it in a frame labelled "Rebuild with made-up data" or "Simulation with made-up data". Demos use made-up data only. A key that is not registered renders nothing.
+- **`documentation`**: up to 12 sections, each a `heading` and 1 to 12 `paragraphs`, plus optional `media` ids. It sits in a "Documentation" section in a closed disclosure ("Read the full write-up", listing the headings) that opens without JavaScript.
+- `outcomeStats` are real numbers only, never invented, and no field may name a customer or carry a date (docs/DESIGN.md "Content and privacy").
+
 ### Editing the experience
 
 Each entry in `src/data/experience.json` is one role:
@@ -364,13 +390,13 @@ Icon licences: brand logos come from Simple Icons (CC0 1.0; the logos remain tra
 
 A read-only JSON API for other projects. All endpoints use `GET` (and `OPTIONS` for preflight). `/api/chat` is not part of it: it is same-origin only (see "Chat").
 
-| Endpoint               | Returns                                                                                                                 |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `/api/health`          | `{ "status": "ok" }` (liveness check)                                                                                   |
-| `/api/profile`         | The profile object (name, title, bio, about, avatar, socials, skill tree, scoreboard fields; no email or location)      |
-| `/api/projects`        | Array of projects in display order (see `order`), without dates (each has a `status`). Optional `?featured=true\|false` |
-| `/api/projects/[slug]` | A single project, without dates                                                                                         |
-| `/api/experience`      | Array of experience entries, most recent first; `startDate`/`endDate` only on `showDates` roles                         |
+| Endpoint               | Returns                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/api/health`          | `{ "status": "ok" }` (liveness check)                                                                                                                        |
+| `/api/profile`         | The profile object (name, title, bio, about, avatar, socials, skill tree, scoreboard fields; no email or location)                                           |
+| `/api/projects`        | Array of projects in display order (see `order`), without dates (each has a `status`, plus its case-study fields when set). Optional `?featured=true\|false` |
+| `/api/projects/[slug]` | A single project, without dates (with its case-study fields, when set)                                                                                       |
+| `/api/experience`      | Array of experience entries, most recent first; `startDate`/`endDate` only on `showDates` roles                                                              |
 
 Errors are JSON `{ "error": "<message>" }`:
 

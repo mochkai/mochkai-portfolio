@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeProject, projectFixtures } from "../../tests/fixtures";
+import { caseStudyFields, makeProject, projectFixtures } from "../../tests/fixtures";
 import { toPublicProject, toPublicProjects } from "./projects";
 
 describe("toPublicProject", () => {
@@ -34,6 +34,18 @@ describe("toPublicProject", () => {
     ];
     expect(toPublicProject(makeProject({ media })).media).toEqual(media);
     expect(toPublicProject(makeProject())).not.toHaveProperty("media");
+  });
+
+  it("passes the case-study fields through and leaves out the ones that are not set (#98)", () => {
+    const result = toPublicProject(makeProject(caseStudyFields));
+    for (const [key, value] of Object.entries(caseStudyFields)) {
+      expect(result).toHaveProperty(key, value);
+    }
+    const partial = toPublicProject(makeProject({ problem: ["Only a problem."] }));
+    expect(partial.problem).toEqual(["Only a problem."]);
+    for (const key of ["role", "team", "keyDecisions", "demo", "documentation"]) {
+      expect(partial).not.toHaveProperty(key);
+    }
   });
 
   it("marks an open-ended project as active and a finished one as complete", () => {

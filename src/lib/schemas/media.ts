@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LUCID_ORIGIN } from "../embed-origins";
+import { plainTextSchema, slugSchema } from "./common";
 
 /** Escapes RegExp metacharacters so an origin matches literally. */
 const LUCID = LUCID_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -38,6 +39,14 @@ export const mediaImageSrcSchema = z
   .regex(/^\/images\/[A-Za-z0-9_-][A-Za-z0-9._/-]*$/, "Expected a local /images/... path")
   .refine((path) => !path.split("/").includes(".."), "Expected a path without '..' segments");
 
+/**
+ * Optional id for a media item, unique within its project (a lowercase, hyphenated slug such as
+ * `architecture`). A project's case-study sections (`approachMedia`, a documentation section's
+ * `media`) reference items by it, which shows them inline there instead of in the closing
+ * "Media" section.
+ */
+export const mediaIdSchema = slugSchema;
+
 /** Text shown under every media item. */
 const captionSchema = z.string().trim().min(1);
 
@@ -55,24 +64,19 @@ export const MEDIA_DESCRIPTION_MAX_PARAGRAPHS = 8;
  * render.
  */
 export const mediaDescriptionSchema = z
-  .array(
-    z
-      .string()
-      .trim()
-      .min(1)
-      .max(MEDIA_PARAGRAPH_MAX)
-      .refine((text) => !/<\/?[a-z!][^>]*>/i.test(text), "Plain text only, no HTML"),
-  )
+  .array(plainTextSchema(MEDIA_PARAGRAPH_MAX))
   .min(1)
   .max(MEDIA_DESCRIPTION_MAX_PARAGRAPHS);
 
 /**
  * An interactive document from a third-party viewer, loaded behind a click-to-load facade.
  * `provider` names the viewer (only `lucid` today); `src` is its embed URL, `openUrl` its full
- * viewer and `title` the iframe's accessible name. `description` is optional explanation text.
+ * viewer and `title` the iframe's accessible name. `id` (optional) lets a case-study section
+ * reference it; `description` is optional explanation text.
  */
 export const mediaEmbedSchema = z.object({
   type: z.literal("embed"),
+  id: mediaIdSchema.optional(),
   provider: z.literal("lucid"),
   src: lucidEmbedUrlSchema,
   openUrl: lucidLinkSchema,
@@ -84,10 +88,12 @@ export const mediaEmbedSchema = z.object({
 /**
  * A screenshot or diagram image served from `public/images/`. `alt` is required (describe what
  * it shows); `width` and `height` are its intrinsic size, so the page reserves the right space
- * and the viewer knows the image's extent. `description` is optional explanation text.
+ * and the viewer knows the image's extent. `id` (optional) lets a case-study section reference it;
+ * `description` is optional explanation text.
  */
 export const mediaImageSchema = z.object({
   type: z.literal("image"),
+  id: mediaIdSchema.optional(),
   src: mediaImageSrcSchema,
   alt: z.string().trim().min(1),
   width: z.number().int().positive(),

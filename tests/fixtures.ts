@@ -202,3 +202,63 @@ export const SHOWN_DATES = ["nova-staff", "nova-senior", "orbit", "pixel"];
 export function expectedDateRange(startDate: string, endDate: string | null): string {
   return `${formatMonth(startDate)} – ${endDate ? formatMonth(endDate) : "Present"}`;
 }
+
+/**
+ * The case-study fields (#98) of a project, filled with made-up text, plus two media items with
+ * ids (`flow`, referenced by the approach, and `screen`, referenced by the first documentation
+ * section) and one without an id, which stays in the closing Media section.
+ */
+export const caseStudyFields = {
+  media: [
+    {
+      type: "image",
+      id: "flow",
+      src: "/images/projects/fixture/flow.png",
+      alt: "A request flows from the form to the queue",
+      width: 800,
+      height: 600,
+      caption: "Request flow",
+    },
+    {
+      type: "image",
+      id: "screen",
+      src: "/images/projects/fixture/screen.png",
+      alt: "The settings screen",
+      width: 800,
+      height: 600,
+      caption: "Settings screen",
+    },
+    {
+      type: "image",
+      src: "/images/projects/fixture/extra.png",
+      alt: "An extra screenshot",
+      width: 800,
+      height: 600,
+      caption: "Extra screenshot",
+    },
+  ],
+  problem: ["Support agents retyped the same form every day."],
+  role: ["I owned the back end and the rollout."],
+  team: "Team of four",
+  approach: ["A queue sits between the form and the workers."],
+  approachMedia: ["flow"],
+  keyDecisions: [
+    { title: "A queue over direct calls", explanation: "Retries without losing requests." },
+    { title: "One schema for both sides", explanation: "The form and the API never drift." },
+  ],
+  outcome: ["Agents stopped retyping forms."],
+  outcomeStats: [{ value: "3x", label: "Faster handling" }],
+  doDifferently: ["Add tracing from day one."],
+  demo: { key: "fixture-demo", kind: "simulation", caption: "It replays a sample day." },
+  documentation: [
+    {
+      heading: "Architecture",
+      paragraphs: ["The workers scale on queue depth."],
+      media: ["screen"],
+    },
+    {
+      heading: "Testing",
+      paragraphs: ["Contract tests guard the schema.", "Load tests run nightly."],
+    },
+  ],
+} satisfies Partial<Project>;
