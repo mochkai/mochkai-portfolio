@@ -38,7 +38,7 @@
     "slug": "ai-integration-builder",
     "title": "AI-assisted integration builder",
     "summary": "A no-code builder that turns a plain-language request into a visual integration workflow you can review and adjust.",
-    "description": "Enterprise customers wanted new integrations faster than custom code could deliver them. I designed and built the frontend and the schema-driven interaction model for an AI-assisted, no-code integration builder at BigPanda. A large language model answers a natural-language request with JSON generated against a strict schema, and the builder renders that JSON as a configurable visual workflow. Constraining the model to a schema keeps every answer valid, inspectable and editable instead of a black box. The proof of concept progressed into the BigPanda product and reduced integration technical debt by an estimated 40–50%.",
+    "description": "Enterprise customers wanted new integrations faster than custom code could deliver them. I designed and built the frontend and the schema-driven interaction model for an AI-assisted, no-code integration builder at an AI observability company. A large language model answers a natural-language request with JSON generated against a strict schema, and the builder renders that JSON as a configurable visual workflow. Constraining the model to a schema keeps every answer valid, inspectable and editable instead of a black box. The proof of concept progressed into the company's product and reduced integration technical debt by an estimated 40–50%.",
     "tech": ["React", "TypeScript", "LLM integration", "Schema-driven generation"],
     "links": {},
     "featured": true,
@@ -87,25 +87,33 @@
   {
     "slug": "serverless-integration-platform",
     "title": "Serverless integration platform",
-    "summary": "40+ serverless integrations connecting enterprise customers' tools to BigPanda, then 20+ of them moved to one codebase configured by JSON.",
-    "description": "The integrations that connect BigPanda to enterprise customers' monitoring, ticketing and collaboration tools. I built more than 40 of them as serverless services on AWS, first one by one, then moving 20+ of them to one codebase shared by every customer and configured by JSON, which cut the setup of an integration from 2–3 days to 1–2 hours.",
-    "tech": ["Node.js", "Serverless", "AWS", "REST & OAuth", "CloudWatch monitoring"],
+    "summary": "40+ serverless integrations connecting enterprise customers' tools to an observability platform, then 20+ of them moved to one codebase configured by JSON.",
+    "description": "The integrations that connect an observability platform to enterprise customers' monitoring, ticketing and collaboration tools. I built more than 40 of them as serverless services on AWS, first one by one, then moving 20+ of them to one codebase shared by every customer and configured by JSON, which cut the setup of an integration from 2–3 days to 1–2 hours.",
+    "tech": [
+      "Node.js",
+      "Serverless",
+      "AWS",
+      "Amazon SQS",
+      "DynamoDB",
+      "REST & OAuth",
+      "CloudWatch monitoring"
+    ],
     "links": {},
     "featured": true,
     "image": "/images/projects/serverless-integration-platform.svg",
     "status": "complete",
     "order": 4,
     "problem": [
-      "Large enterprises run many operational tools that all need to work with BigPanda: PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems. Each customer needed its own integrations.",
+      "Large enterprises run many operational tools that all need to work with the observability platform: PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems. Each customer needed its own integrations.",
       "At first every new integration was a copy of an earlier one, tweaked for the next customer. That was slow and risky, and every customer-specific change meant a code edit and a deployment."
     ],
     "role": [
-      "I was BigPanda's forward deployed engineer for custom solutions. I designed and deployed more than 40 production serverless integrations, then designed and built the JSON configuration framework that 20+ of them moved to."
+      "I was the forward deployed engineer for custom solutions at an AI observability company. I designed and deployed more than 40 production serverless integrations, then designed and built the JSON configuration framework that 20+ of them moved to."
     ],
     "approach": [
-      "Each integration is a small serverless service on AWS. In the most common flow, an incident event in BigPanda sends a webhook through API Gateway to a Lambda function. The function reshapes the payload, signs in to the customer's tool with OAuth or an API key, and calls it, for example to create or update a ticket.",
-      "After a few customers I spotted the pattern, so I moved 20+ integrations to one codebase shared by every customer. A JSON configuration decides how it behaves. The configuration is stored in BigPanda as a header on the webhook, so it travels with each request.",
-      "The function saves a record only when the workflow needs one, such as the ticket id linked to an incident. Logs and alerts go to CloudWatch. Some outlier integrations were much more complex than this flow."
+      "Each integration is a serverless service on AWS. In the most common flow, an incident event in the observability platform sends a webhook to API Gateway. The payload is stored in S3, then SNS and SQS hand it to a Lambda function. The function reshapes the payload, signs in to the customer's tool with OAuth or an API key, and calls it, for example to create or update a ticket.",
+      "After a few customers I spotted the pattern, so I moved 20+ integrations to one codebase shared by every customer. A JSON configuration decides how it behaves. The configuration is stored in the observability platform as a header on the webhook, so it travels with each request, and the function reads the configuration that came with the webhook.",
+      "The function uses DynamoDB to track payloads and as a cache, and an OAuth token is normally stored back in S3. Logs and alerts go to CloudWatch. Some outlier integrations were much more complex than this flow."
     ],
     "keyDecisions": [
       {
@@ -114,7 +122,7 @@
       },
       {
         "title": "The configuration travels in the webhook header",
-        "explanation": "The configuration lives in BigPanda, on the webhook that calls the integration, and the function reads it from each request. Changing how an integration behaves meant editing the webhook, with nothing to redeploy."
+        "explanation": "The configuration lives in the observability platform, on the webhook that calls the integration, and the function reads the configuration that came with each webhook. Changing how an integration behaves meant editing the webhook, with nothing to redeploy."
       },
       {
         "title": "Pilot with one customer first",
@@ -151,12 +159,13 @@
         "heading": "Request lifecycle",
         "paragraphs": [
           "This is the most common flow. Some outlier integrations were much more complex.",
-          "An incident event in BigPanda triggers a webhook. The webhook carries the integration's JSON configuration in a header.",
-          "AWS API Gateway receives the webhook and invokes the integration's Lambda function.",
-          "The function reads the configuration from the header and uses it to reshape the incident payload into what the third-party tool expects.",
-          "It authenticates with the tool: with OAuth, reusing a cached token, or with an API key.",
+          "An incident event in the observability platform triggers a webhook. The webhook carries the integration's JSON configuration in a header.",
+          "AWS API Gateway receives the webhook, and the payload is stored in S3.",
+          "SNS and SQS then hand it to the integration's Lambda function.",
+          "The function reads the configuration that came with the webhook and uses it to reshape the incident payload into what the third-party tool expects.",
+          "It authenticates with the tool: with OAuth or with an API key. An OAuth token is normally stored back in S3 as a standalone object, so later runs can reuse it.",
           "It calls the tool's API, for example to create or update a ticket.",
-          "If the workflow needs it, it saves a record, such as the ticket id linked to the incident.",
+          "Along the way the function uses DynamoDB to track payloads and as a cache.",
           "Each run writes logs to CloudWatch, and CloudWatch alerts cover the integrations."
         ]
       },
@@ -164,14 +173,14 @@
         "heading": "From copies to one codebase",
         "paragraphs": [
           "The platform grew in two chapters. In the first, I built more than 40 integrations, each one started from a similar integration for an earlier customer and tweaked.",
-          "In the second, I built the JSON-driven configuration framework: one codebase shared by every customer, where a JSON configuration stored in BigPanda decides how each integration behaves. I piloted it with one customer, then moved 20+ integrations for 8 enterprise customers to it."
+          "In the second, I built the JSON-driven configuration framework: one codebase shared by every customer, where a JSON configuration stored in the observability platform decides how each integration behaves. I piloted it with one customer, then moved 20+ integrations for 8 enterprise customers to it."
         ]
       },
       {
         "heading": "Authentication, data and monitoring",
         "paragraphs": [
-          "Authentication is customer-specific: OAuth or API keys, depending on the tool. OAuth tokens are cached, so a request does not sign in again while its token is still valid.",
-          "Data is kept only where a workflow needs it, and every integration is monitored in AWS CloudWatch."
+          "Authentication is customer-specific: OAuth or API keys, depending on the tool. OAuth tokens are cached: a token is normally stored back in S3 as a standalone object, so a request does not sign in again while it is still valid.",
+          "DynamoDB tracks payloads and works as a cache, and every integration is monitored in AWS CloudWatch."
         ]
       }
     ]
