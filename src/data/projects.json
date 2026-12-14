@@ -111,7 +111,7 @@
       "I was the forward deployed engineer for custom solutions at an AI observability company. I designed and deployed more than 40 production serverless integrations, then designed and built the JSON configuration framework that 20+ of them moved to."
     ],
     "approach": [
-      "Each integration is a serverless service on AWS. In the most common flow, an incident event in the observability platform sends a webhook to API Gateway. The payload is stored in S3, then SNS and SQS hand it to a Lambda function. The function reshapes the payload, signs in to the customer's tool with OAuth or an API key, and calls it, for example to create or update a ticket.",
+      "Each integration is a serverless service on AWS. In the most common flow, an incident event in the observability platform sends a webhook to API Gateway. The payload is stored in S3, then SNS and SQS hand it to a Lambda function. The configuration from the webhook header travels to the function in the SNS and SQS message, not in S3 with the payload. The function reshapes the payload, signs in to the customer's tool with OAuth or an API key, and calls it, for example to create or update a ticket.",
       "After a few customers I spotted the pattern, so I moved 20+ integrations to one codebase shared by every customer. A JSON configuration decides how it behaves. The configuration is stored in the observability platform as a header on the webhook, so it travels with each request, and the function reads the configuration that came with the webhook.",
       "The function uses DynamoDB to track payloads and as a cache, and an OAuth token is normally stored back in S3. Logs and alerts go to CloudWatch. Some outlier integrations were much more complex than this flow."
     ],
@@ -161,7 +161,7 @@
           "This is the most common flow. Some outlier integrations were much more complex.",
           "An incident event in the observability platform triggers a webhook. The webhook carries the integration's JSON configuration in a header.",
           "AWS API Gateway receives the webhook, and the payload is stored in S3.",
-          "SNS and SQS then hand it to the integration's Lambda function.",
+          "SNS and SQS then hand it to the integration's Lambda function. The configuration from the header is passed along in that message, not stored in S3 with the payload.",
           "The function reads the configuration that came with the webhook and uses it to reshape the incident payload into what the third-party tool expects.",
           "It authenticates with the tool: with OAuth or with an API key. An OAuth token is normally stored back in S3 as a standalone object, so later runs can reuse it.",
           "It calls the tool's API, for example to create or update a ticket.",
