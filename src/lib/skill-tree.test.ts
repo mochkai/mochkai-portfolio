@@ -757,6 +757,18 @@ describe("layoutConstellation", () => {
     }
   });
 
+  it("gives every skill on a hub at least rootArc along the first ring, however big the map (#84)", () => {
+    const roots = map.skills
+      .filter(({ depth }) => depth === 1)
+      .map(({ id }) => angleIn(layout, id))
+      .sort((a, b) => a - b);
+    // Neighbours on the first ring, the last one wrapping round to the first.
+    const gaps = roots.map((angle, i) => angleBetween(angle, roots[(i + 1) % roots.length]));
+    for (const gap of gaps) {
+      expect((gap * Math.PI * firstRing) / 180).toBeGreaterThanOrEqual(CONSTELLATION.rootArc - 0.5);
+    }
+  });
+
   it("keeps groups together: children side by side in their parent's slice, in data order", () => {
     /** Angle clockwise from a direction, between -180 and 180 degrees. */
     const from = (middle: number, id: string) => ((angleIn(layout, id) - middle + 540) % 360) - 180;

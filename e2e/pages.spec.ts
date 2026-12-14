@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import profileData from "../src/data/profile.json";
 
 /** The `Main` navigation landmark in the site header. */
 function mainNav(page: Page) {
@@ -406,9 +407,13 @@ test.describe("pages", () => {
       // Two equal columns, side by side (#67).
       expect(Math.abs(panel.width - story.width)).toBeLessThan(2);
       expect(story.x).toBeGreaterThan(panel.x + panel.width);
-      // The paragraph keeps a readable measure (max-w-prose, 65ch).
-      const text = (await backstory.locator("p").boundingBox())!;
-      expect(text.width).toBeLessThanOrEqual(65 * 11 + 1);
+      // The paragraphs keep a readable measure (max-w-prose, 65ch).
+      const paragraphs = await backstory.locator("p").all();
+      expect(paragraphs.length).toBeGreaterThan(0);
+      for (const paragraph of paragraphs) {
+        const text = (await paragraph.boundingBox())!;
+        expect(text.width).toBeLessThanOrEqual(65 * 11 + 1);
+      }
       // Every stat tile stays inside the panel; the three counts share one row.
       const tiles = await page
         .getByLabel("Character stats")
@@ -426,6 +431,18 @@ test.describe("pages", () => {
       expect(new Set(tiles.slice(0, 3).map((tile) => Math.round(tile.top))).size).toBe(1);
     });
   }
+
+  test("about shows the long About text as paragraphs, Home only the short intro (#84)", async ({
+    page,
+  }) => {
+    await page.goto("/about");
+    const paragraphs = page.getByRole("region", { name: "Backstory" }).locator("p");
+    await expect(paragraphs).toHaveText(profileData.about);
+    await page.goto("/");
+    const intro = page.getByRole("region", { name: profileData.name });
+    await expect(intro.getByText(profileData.bio)).toBeVisible();
+    await expect(intro.getByText(profileData.about[0])).toHaveCount(0);
+  });
 
   test("about stacks the character sheet above Backstory on tablets", async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
@@ -590,7 +607,8 @@ test.describe("pages", () => {
     await expect(start.getByTestId("node-focus-ring")).toHaveCSS("opacity", "1");
     // Arrow to a skill with quests and open its card with Enter (Escape closes one without a
     // link, handing focus back to the node), then Tab moves on to the card's quest link.
-    const link = skills.getByRole("dialog").getByRole("link");
+    // The first link in the card ("Used in N projects"; a card may also link to companies).
+    const link = skills.getByRole("dialog").getByRole("link").first();
     // The first stop is a branch hub, which has no card (Enter would collapse the branch).
     await page.keyboard.press("ArrowDown");
     const hub = skills.getByTestId("skill-hub").first();

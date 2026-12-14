@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Separate Home intro and About text, and game engines on the skill map (#84):
+  - `profile.bio` in `src/data/profile.json` is now a short intro, shown on Home and used as the site's meta description and by the static chatbot.
+  - New optional `profile.about` field (a list of paragraphs): the longer About text, shown under "Backstory" on the About page as one paragraph each. The page falls back to the bio when it is unset.
+  - Unity (proficient), Unreal Engine (proficient) and Godot (learning) join Design > Motion & 3D, each with its own Simple Icons logo. The map now has 95 skills.
+  - Constellation: each skill on a hub now gets at least 96 map units of the first ring (`rootArc`), so on a bigger map the first ring keeps its names apart and stays at its approved radius.
 - Skill map grows and links to experience (#82):
   - 16 new skills in `src/data/profile.json`, each with an icon: Flash, ActionScript, A/B testing, CodeIgniter, Headless CMS, Identity & CIAM, Data migration, Amazon SQS, AWS CDK, Incident response & DR, Jenkins, Monorepos, Agile, Technical documentation, Team leadership and Prototyping. The map now has 92 skills.
   - Every experience role's technologies now list skills from the map, so the map shows where each one was used.

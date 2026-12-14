@@ -198,6 +198,12 @@ export const CONSTELLATION = {
   firstHubDeg: -135,
   /** Share of the circle a skill on a hub gets at least; a skill further out gets at least 1. */
   rootSlots: 2,
+  /**
+   * Arc a skill on a hub gets at least along the first ring, in map units, however many skills
+   * share the circle (#84): slots narrow as the map grows, and without this the names on the
+   * first ring would collide and push it out.
+   */
+  rootArc: 96,
   /** Widest angle of one slot, in degrees, so a small map stays grouped. */
   maxSlotDeg: 30,
   /** Lanes the skills that nothing branches off alternate over, from the second ring on. */
@@ -925,6 +931,9 @@ interface RadialSpot {
   lane: number;
 }
 
+/** Rounds {@link radialBranches} may take to settle the width of the skills on the hubs. */
+const ROOT_ROUNDS = 50;
+
 /** One branch's slice of the circle: the hub's angle and the spot of every skill. */
 interface RadialBranch {
   /** The hub's node id. */
@@ -935,7 +944,8 @@ interface RadialBranch {
 
 /**
  * Shares the circle out as a tidy radial tree. A skill is as wide as its children together, and
- * at least one slot (`rootSlots` on the hub); a branch is as wide as its skills on the hub.
+ * at least one slot (on the hub `rootSlots`, and on a big map enough slots for `rootArc` along the
+ * first ring); a branch is as wide as its skills on the hub.
  * Branches follow each other clockwise, and every skill sits in the middle of its slice with its
  * children, in data order, side by side in that same slice. So each group stays together and no
  * connector between a skill and its parent ever leaves the group's slice: none can cross another.
@@ -950,23 +960,50 @@ interface RadialBranch {
  * @returns One entry per branch, in data order.
  */
 function radialBranches(map: SkillMap): RadialBranch[] {
-  const { firstHubDeg, rootSlots, maxSlotDeg, lanes } = CONSTELLATION;
-  const branches = map.branches.map((branch) => {
-    const children = childSkills(map.skills.filter((skill) => skill.branchId === branch.id));
-    const widths = new Map<string, number>();
-    /** A skill's width in slots, from its children up. */
-    const measure = (skill: SkillMapSkill): number => {
-      const inner = (children.get(skill.id) ?? []).reduce((sum, c) => sum + measure(c), 0);
-      const width = Math.max(skill.depth === 1 ? rootSlots : 1, inner);
-      widths.set(skill.id, width);
-      return width;
-    };
-    const slots = (children.get(null) ?? []).reduce((sum, skill) => sum + measure(skill), 0);
-    // A branch with no skills still needs room for its hub.
-    return { hub: branch.nodeId, children, widths, slots: Math.max(slots, rootSlots) };
-  });
-  const turn = (Math.PI * 2) / branches.reduce((sum, { slots }) => sum + slots, 0);
-  const slot = Math.min(turn, radians(maxSlotDeg));
+  const { firstHubDeg, rootSlots, rootArc, firstRing, maxSlotDeg, lanes } = CONSTELLATION;
+  const childrenByBranch = map.branches.map((branch) =>
+    childSkills(map.skills.filter((skill) => skill.branchId === branch.id)),
+  );
+  /** Every branch's widths in slots, when a skill on the hub needs at least `rootMin` slots. */
+  const measureAll = (rootMin: number) =>
+    map.branches.map((branch, index) => {
+      const children = childrenByBranch[index];
+      const widths = new Map<string, number>();
+      /** A skill's width in slots, from its children up. */
+      const measure = (skill: SkillMapSkill): number => {
+        const inner = (children.get(skill.id) ?? []).reduce((sum, c) => sum + measure(c), 0);
+        const width = Math.max(skill.depth === 1 ? rootMin : 1, inner);
+        widths.set(skill.id, width);
+        return width;
+      };
+      const slots = (children.get(null) ?? []).reduce((sum, skill) => sum + measure(skill), 0);
+      // A branch with no skills still needs room for its hub.
+      return { hub: branch.nodeId, children, widths, slots: Math.max(slots, rootMin) };
+    });
+  /** One slot's angle and the circle's share per slot, for the measured branches. */
+  const angles = (measured: readonly { slots: number }[]) => {
+    const turn = (Math.PI * 2) / measured.reduce((sum, { slots }) => sum + slots, 0);
+    return { turn, slot: Math.min(turn, radians(maxSlotDeg)) };
+  };
+  const plain = measureAll(rootSlots);
+  let branches = plain;
+  let { turn, slot } = angles(plain);
+  // On a big map, widen the skills on the hubs until each has `rootArc` along the first ring.
+  // Wider roots narrow every slot, so repeat until the width settles. When it never does (the
+  // first ring cannot hold every root at that arc), keep `rootSlots` and let the rings grow.
+  let rootMin: number = rootSlots;
+  for (let round = 0; ; round++) {
+    const wanted = Math.max(rootSlots, rootArc / (firstRing * slot));
+    if (Math.abs(wanted - rootMin) < 1e-6) break;
+    if (round === ROOT_ROUNDS) {
+      branches = plain;
+      ({ turn, slot } = angles(plain));
+      break;
+    }
+    rootMin = wanted;
+    branches = measureAll(rootMin);
+    ({ turn, slot } = angles(branches));
+  }
   let edge = radians(firstHubDeg) - ((branches[0]?.slots ?? 0) * turn) / 2;
   // Skills that something is placed next to; every other skill is a leaf.
   const parents = new Set(branches.flatMap(({ children }) => [...children.keys()]));

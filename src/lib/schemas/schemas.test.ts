@@ -286,6 +286,15 @@ describe("profileSchema", () => {
     }
   });
 
+  it("accepts optional About paragraphs and rejects a blank one (#84)", () => {
+    const about = ["First paragraph.", "Second paragraph."];
+    expect(profileSchema.parse(makeProfile({ about })).about).toEqual(about);
+    expect(profileSchema.parse(makeProfile()).about).toBeUndefined();
+    for (const bad of [[""], ["Fine.", "   "]]) {
+      expect(profileSchema.safeParse(makeProfile({ about: bad })).success).toBe(false);
+    }
+  });
+
   it("rejects an invalid social URL, avatar, empty tree or empty branch", () => {
     expect(
       profileSchema.safeParse(makeProfile({ socials: [{ label: "X", url: "x.com" }] })).success,

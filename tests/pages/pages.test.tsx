@@ -181,6 +181,8 @@ describe("HomePage", () => {
     expect(within(hero).getByText(profileData.title).tagName).toBe("P");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(within(hero).getByText(profileData.bio)).toBeInTheDocument();
+    // Home shows only the short intro, never the long About text (#84).
+    for (const paragraph of profileData.about) expect(hero).not.toHaveTextContent(paragraph);
     expect(within(hero).getByRole("link", { name: "Press Start: view projects" })).toHaveAttribute(
       "href",
       "/projects",
@@ -584,7 +586,11 @@ describe("AboutPage", () => {
     // No location or other personal contact details (#37).
     expect(within(identity).queryByText(/^Region ·/)).toBeNull();
     const backstory = screen.getByRole("region", { name: "Backstory" });
-    expect(within(backstory).getByText(profileData.bio)).toBeInTheDocument();
+    // The long About text, one paragraph each, rather than the Home intro (#84).
+    expect(Array.from(backstory.querySelectorAll("p"), (p) => p.textContent)).toEqual(
+      profileData.about,
+    );
+    expect(within(backstory).queryByText(profileData.bio)).toBeNull();
   });
 
   it("shows the character stats computed from the content data", async () => {

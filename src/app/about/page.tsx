@@ -39,7 +39,8 @@ const SECTION_HEADING = "mb-5 font-display text-2xl font-semibold tracking-tight
  *   tiles share one row from 640 px; the two text tiles (Class, Currently learning) sit side by
  *   side where the panel is wide (640 to 1023 px, and from 1280 px), full width otherwise. The
  *   class appears once, as its large tile.
- * - Beside it: the bio as "Backstory", at a readable line length.
+ * - Beside it: "Backstory", the paragraphs of `profile.about` (or the bio when it is unset), at
+ *   a readable line length.
  * - Full width below, the last section on the page (`id="skills"`, the anchor the Home Skills
  *   portal and the command palette link to): the RPG skill map (`profile.skillTree`, both
  *   layouts computed on the server by `buildSkillMap`), a frameless, pannable map of round skill
@@ -57,6 +58,8 @@ export default async function AboutPage() {
     repository.getProjects(),
     repository.getExperience(),
   ]);
+  // The long About text, one paragraph per entry; the short Home intro when it is unset (#84).
+  const backstory = profile.about?.length ? profile.about : [profile.bio];
   const stats = getAboutStats({ profile, projects, experience });
   // Company counts read only the published (redacted) entries.
   const skillMap = buildSkillMap(profile.skillTree, projects, toPublicExperience(experience));
@@ -127,7 +130,11 @@ export default async function AboutPage() {
             <h2 id="backstory-heading" className={SECTION_HEADING}>
               Backstory
             </h2>
-            <p className="max-w-prose text-lg leading-relaxed text-muted">{profile.bio}</p>
+            <div className="flex max-w-prose flex-col gap-5 text-lg leading-relaxed text-muted">
+              {backstory.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
+              ))}
+            </div>
           </section>
         </div>
       </div>

@@ -1,7 +1,12 @@
 {
   "name": "Thiago Amerssonis",
   "title": "Senior Forward Deployed Engineer",
-  "bio": "I'm a senior software engineer, at my best when I'm close to the people using what I build, most often enterprise teams with messy, real-world problems. Colleagues tend to describe me as creative and calm under pressure: when something is going wrong for a customer, I dive in hands-on, get to the root of it and fix it properly. I pick up unfamiliar tools quickly, keep things clear and well documented, and I'm always looking for patterns and processes worth improving. Co-founding a start-up as its CTO gave me an owner's mindset that I bring to every role. These days I'm most excited about agentic AI that works with real tools and data.",
+  "bio": "I'm a forward deployed engineer who turns messy enterprise problems into working software. These days I'm most excited about agentic AI that works with real tools and data.",
+  "about": [
+    "I'm a senior software engineer, at my best when I'm close to the people using what I build, most often enterprise teams with messy, real-world problems. Colleagues tend to describe me as creative and calm under pressure: when something is going wrong for a customer, I dive in hands-on, get to the root of it and fix it properly.",
+    "I'm always on the lookout for more efficient ways to work and to automate processes. I pick up unfamiliar tools quickly, keep things clear and well documented, and co-founding a start-up as its CTO gave me an owner's mindset that I bring to every role. These days I'm most excited about agentic AI that works with real tools and data.",
+    "Away from work I'm a gamer. I play all sorts, from RPGs to shooters, but metroidvanias are my favourite. I also make games as side projects: I've built tests and prototypes in both Unity and Unreal, and now I'm learning Godot."
+  ],
   "avatar": "/images/portrait.jpg",
   "socials": [
     {
@@ -590,6 +595,24 @@
           "id": "blender",
           "name": "Blender",
           "rank": "mastered",
+          "requires": ["motion-3d"]
+        },
+        {
+          "id": "unity",
+          "name": "Unity",
+          "rank": "proficient",
+          "requires": ["motion-3d"]
+        },
+        {
+          "id": "unreal-engine",
+          "name": "Unreal Engine",
+          "rank": "proficient",
+          "requires": ["motion-3d"]
+        },
+        {
+          "id": "godot",
+          "name": "Godot",
+          "rank": "learning",
           "requires": ["motion-3d"]
         },
         {
