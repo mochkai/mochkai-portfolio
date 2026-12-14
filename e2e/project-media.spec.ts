@@ -20,14 +20,8 @@ const MEDIA: Record<string, { caption: string; src: string }[]> = {
       caption: "Builder application workflow — what each user action does",
       src: "/images/projects/diagrams/builder-application-workflow.png",
     },
-  ],
-  [PLATFORM]: [
     {
-      caption: "Reference architecture — my redesign of the concept",
-      src: "/images/projects/diagrams/reference-architecture.png",
-    },
-    {
-      caption: "Webhook and integration processing — step by step",
+      caption: "Webhook and integration processing — from my redesign of the builder",
       src: "/images/projects/diagrams/integration-processing.png",
     },
   ],
@@ -139,13 +133,13 @@ test.describe("project media", () => {
   });
 
   test("a click on the inline image opens it; the Close button returns focus", async ({ page }) => {
-    await page.goto(PLATFORM);
-    const frame = page.getByTestId("media-image-frame").nth(1);
+    await page.goto(BUILDER);
+    const frame = page.getByTestId("media-image-frame").nth(2);
     await frame.click();
-    await expect(viewer(page)).toHaveAccessibleName(MEDIA[PLATFORM][1].caption);
+    await expect(viewer(page)).toHaveAccessibleName(MEDIA[BUILDER][2].caption);
     await viewer(page).getByRole("button", { name: "Close viewer" }).click();
     await expect(viewer(page)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "View full size" }).nth(1)).toBeFocused();
+    await expect(page.getByRole("button", { name: "View full size" }).nth(2)).toBeFocused();
   });
 
   test("the page behind does not scroll while the viewer is open", async ({ page }) => {
@@ -289,7 +283,7 @@ test.describe("project media", () => {
   for (const width of [375, 768, 1280, 1920]) {
     test(`fits ${width} px without horizontal scrolling`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      for (const path of [BUILDER, PLATFORM]) {
+      for (const path of [PLATFORM, BUILDER]) {
         await page.goto(path);
         for (const frame of await page.getByTestId("media-image-frame").all()) {
           const box = (await frame.boundingBox())!;
@@ -305,10 +299,27 @@ test.describe("project media", () => {
     });
   }
 
-  test("projects without media have no media section", async ({ page }) => {
-    await page.goto("/projects/mochkai-portfolio");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Media" })).toHaveCount(0);
+  for (const path of ["/projects/mochkai-portfolio", PLATFORM]) {
+    test(`${path} has no media section`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Media" })).toHaveCount(0);
+      // Its old diagrams describe the AI builder, not the platform (#87).
+      await expect(page.locator("img[src*='diagrams']")).toHaveCount(0);
+    });
+  }
+
+  test("the retired configuration framework URL redirects to the platform page", async ({
+    page,
+  }) => {
+    const response = await page.goto("/projects/integration-config-framework");
+    expect(response?.status()).toBe(200);
+    await expect(page).toHaveURL(new RegExp(`${PLATFORM}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Serverless integration platform",
+    );
+    // The second chapter lives in the closed Documentation disclosure, so not in the a11y tree yet.
+    await expect(page.locator("h3", { hasText: "From copies to one codebase" })).toBeAttached();
   });
 
   test("the media pages keep the Lucid frame-src (embeds stay supported) and frame-ancestors 'none'", async ({

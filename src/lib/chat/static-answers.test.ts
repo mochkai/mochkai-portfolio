@@ -193,6 +193,23 @@ describe("answerStatically", () => {
   });
 });
 
+describe("answerStatically for merged projects (#87)", () => {
+  it.each([
+    "Tell me about the configuration framework",
+    "What was the config framework?",
+    "JSON-driven configuration framework",
+    "integration-config-framework",
+  ])("answers %j with the serverless integration platform", (question) => {
+    const answer = answerStatically(question, content);
+    expect(answer.intent).toBe("project");
+    expect(answer.sources[0]).toEqual({
+      kind: "project",
+      title: "Serverless integration platform",
+      href: "/projects/serverless-integration-platform",
+    });
+  });
+});
+
 describe("unknownAnswer", () => {
   it("works without any content", () => {
     const answer = unknownAnswer();
