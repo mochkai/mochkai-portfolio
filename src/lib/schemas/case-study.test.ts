@@ -35,8 +35,15 @@ describe("projectSchema case study (#98)", () => {
     expect(result.data?.demo).toEqual(caseStudyFields.demo);
   });
 
-  it("still accepts the bundled projects, none of which uses the new fields yet", () => {
-    expect(projectListSchema.safeParse(projectsData).success).toBe(true);
+  it("accepts the bundled projects, including the platform's full case study (#87)", () => {
+    const result = projectListSchema.safeParse(projectsData);
+    expect(result.success).toBe(true);
+    const platform = result.data?.find((p) => p.slug === "serverless-integration-platform");
+    expect(platform?.problem).toBeDefined();
+    expect(platform?.keyDecisions?.length).toBeGreaterThanOrEqual(2);
+    expect(platform?.documentation).toBeDefined();
+    // The configuration was never validated, so the page must not claim it was.
+    expect(JSON.stringify(platform)).not.toMatch(/\bvalidated\b/i);
   });
 
   it("trims paragraphs and rejects blank or empty sections", () => {

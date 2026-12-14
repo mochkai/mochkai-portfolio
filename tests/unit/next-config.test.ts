@@ -22,3 +22,14 @@ describe("next.config security headers", () => {
     expect((await securityHeaders())["X-Frame-Options"]).toBe("DENY");
   });
 });
+
+describe("next.config redirects", () => {
+  it("sends the retired configuration framework page to the platform page (#87)", async () => {
+    const rules = (await nextConfig.redirects?.()) ?? [];
+    expect(rules).toContainEqual({
+      source: "/projects/integration-config-framework",
+      destination: "/projects/serverless-integration-platform",
+      permanent: true,
+    });
+  });
+});

@@ -69,20 +69,112 @@
           "How the builder's frontend handles each user action. New, Load, Save, Generate and Edit code all end in the ReactFlow workflow editor, converting between the stored integration JSON and the canvas's nodes in both directions.",
           "Generating sends the prompt (with the current configuration appended, if there is one), polls until the model's answer is ready and validates it before anything reaches the canvas. On the canvas itself, adding, configuring, moving and linking nodes keeps the workflow configuration in step."
         ]
+      },
+      {
+        "type": "image",
+        "src": "/images/projects/diagrams/integration-processing.png",
+        "alt": "Two swimlane diagrams. Webhook processing: a client sends a JSON webhook to Amazon API Gateway, which rejects an invalid API key with a 401 error and otherwise invokes the webhook processor. The processor saves the payload to an S3 bucket and sends a message to the SQS payload queue, answering with a 500 error if either step fails and a 200 JSON response on success. Integration processing: the SQS queue triggers the orchestrator processor, which reads the current state from the DynamoDB state tracker, the webhook payload from S3 and the integration configuration from DynamoDB, then invokes the action processor for the current step. On success it updates the tracker with the step's status and continues while there are more steps.",
+        "width": 3680,
+        "height": 2020,
+        "caption": "Webhook and integration processing — from my redesign of the builder",
+        "description": [
+          "Part of my redesign of the builder: how the integrations it builds would run. Webhook processing accepts a JSON webhook only with a valid API key, stores the payload in S3 and queues it in SQS, then answers with a 401, a 500 that names the step that failed, or a 200.",
+          "Integration processing then works step by step: the orchestrator loads the run's state, the stored payload and the integration's configuration, invokes the action processor for the current step, records the result in the state tracker and moves on while steps remain."
+        ]
       }
     ]
   },
   {
-    "slug": "integration-config-framework",
-    "title": "JSON-driven configuration framework",
-    "summary": "One configuration layer for 20+ integrations that cut setup from 2–3 days to 1–2 hours.",
-    "description": "Every customer-specific change to an integration used to mean a code edit and a deployment. I designed and implemented a JSON-driven configuration framework used across 20+ integrations for 8 enterprise customers. Behaviour now lives in validated configuration rather than code, so changes no longer depend on a deployment. Configuration and maintenance effort dropped from 2–3 days to 1–2 hours.",
-    "tech": ["Node.js", "Serverless", "AWS"],
+    "slug": "serverless-integration-platform",
+    "title": "Serverless integration platform",
+    "summary": "40+ serverless integrations connecting enterprise customers' tools to BigPanda, then 20+ of them moved to one codebase configured by JSON.",
+    "description": "The integrations that connect BigPanda to enterprise customers' monitoring, ticketing and collaboration tools. I built more than 40 of them as serverless services on AWS, first one by one, then moving 20+ of them to one codebase shared by every customer and configured by JSON, which cut the setup of an integration from 2–3 days to 1–2 hours.",
+    "tech": ["Node.js", "Serverless", "AWS", "REST & OAuth", "CloudWatch monitoring"],
     "links": {},
-    "featured": false,
-    "image": "/images/projects/integration-config-framework.svg",
+    "featured": true,
+    "image": "/images/projects/serverless-integration-platform.svg",
     "status": "complete",
-    "order": 4
+    "order": 4,
+    "problem": [
+      "Large enterprises run many operational tools that all need to work with BigPanda: PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems. Each customer needed its own integrations.",
+      "At first every new integration was a copy of an earlier one, tweaked for the next customer. That was slow and risky, and every customer-specific change meant a code edit and a deployment."
+    ],
+    "role": [
+      "I was BigPanda's forward deployed engineer for custom solutions. I designed and deployed more than 40 production serverless integrations, then designed and built the JSON configuration framework that 20+ of them moved to."
+    ],
+    "approach": [
+      "Each integration is a small serverless service on AWS. In the most common flow, an incident event in BigPanda sends a webhook through API Gateway to a Lambda function. The function reshapes the payload, signs in to the customer's tool with OAuth or an API key, and calls it, for example to create or update a ticket.",
+      "After a few customers I spotted the pattern, so I moved 20+ integrations to one codebase shared by every customer. A JSON configuration decides how it behaves. The configuration is stored in BigPanda as a header on the webhook, so it travels with each request.",
+      "The function saves a record only when the workflow needs one, such as the ticket id linked to an incident. Logs and alerts go to CloudWatch. Some outlier integrations were much more complex than this flow."
+    ],
+    "keyDecisions": [
+      {
+        "title": "One codebase, configured by JSON",
+        "explanation": "Instead of a copy per customer, one shared codebase reads a JSON configuration. A new integration or a customer-specific change became a configuration edit instead of new code."
+      },
+      {
+        "title": "The configuration travels in the webhook header",
+        "explanation": "The configuration lives in BigPanda, on the webhook that calls the integration, and the function reads it from each request. Changing how an integration behaves meant editing the webhook, with nothing to redeploy."
+      },
+      {
+        "title": "Pilot with one customer first",
+        "explanation": "These were high-profile enterprise customers, so I piloted the framework with one customer, with full QA and deployments in low-traffic windows, before moving the rest."
+      }
+    ],
+    "outcome": [
+      "More than 40 integrations ran in production. The 20+ on the shared codebase served 8 enterprise customers, setting one up went from 2–3 days to 1–2 hours, and configuration changes no longer needed a deployment.",
+      "The framework also led to the next step: the AI-assisted integration builder, which generates an integration's JSON configuration from a plain-language request."
+    ],
+    "outcomeStats": [
+      {
+        "value": "40+",
+        "label": "Production integrations"
+      },
+      {
+        "value": "20+",
+        "label": "On one codebase"
+      },
+      {
+        "value": "8",
+        "label": "Enterprise customers"
+      },
+      {
+        "value": "1–2 h",
+        "label": "Setup, down from 2–3 days"
+      }
+    ],
+    "doDifferently": [
+      "The configuration had no validation: nothing checked the JSON before it reached the function. Today I would define a schema for it and check every configuration against it before it is saved, so a mistake is caught before it reaches a live integration."
+    ],
+    "documentation": [
+      {
+        "heading": "Request lifecycle",
+        "paragraphs": [
+          "This is the most common flow. Some outlier integrations were much more complex.",
+          "An incident event in BigPanda triggers a webhook. The webhook carries the integration's JSON configuration in a header.",
+          "AWS API Gateway receives the webhook and invokes the integration's Lambda function.",
+          "The function reads the configuration from the header and uses it to reshape the incident payload into what the third-party tool expects.",
+          "It authenticates with the tool: with OAuth, reusing a cached token, or with an API key.",
+          "It calls the tool's API, for example to create or update a ticket.",
+          "If the workflow needs it, it saves a record, such as the ticket id linked to the incident.",
+          "Each run writes logs to CloudWatch, and CloudWatch alerts cover the integrations."
+        ]
+      },
+      {
+        "heading": "From copies to one codebase",
+        "paragraphs": [
+          "The platform grew in two chapters. In the first, I built more than 40 integrations, each one started from a similar integration for an earlier customer and tweaked.",
+          "In the second, I built the JSON-driven configuration framework: one codebase shared by every customer, where a JSON configuration stored in BigPanda decides how each integration behaves. I piloted it with one customer, then moved 20+ integrations for 8 enterprise customers to it."
+        ]
+      },
+      {
+        "heading": "Authentication, data and monitoring",
+        "paragraphs": [
+          "Authentication is customer-specific: OAuth or API keys, depending on the tool. OAuth tokens are cached, so a request does not sign in again while its token is still valid.",
+          "Data is kept only where a workflow needs it, and every integration is monitored in AWS CloudWatch."
+        ]
+      }
+    ]
   },
   {
     "slug": "terraform-provisioning",
@@ -97,44 +189,6 @@
     "order": 5
   },
   {
-    "slug": "serverless-integration-platform",
-    "title": "Serverless integration platform",
-    "summary": "40+ production-grade serverless integrations connecting enterprise customers' monitoring, ticketing and collaboration tools.",
-    "description": "Large enterprises run dozens of operational tools that all need to feed one observability platform. I designed and deployed more than 40 production-grade serverless integration microservices connecting PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems. Each one handles customer-specific authentication with OAuth or API keys, caches OAuth tokens, keeps dedicated data persistence where a workflow needs it, and is monitored in AWS CloudWatch.",
-    "tech": ["Node.js", "Serverless", "AWS", "REST & OAuth", "CloudWatch monitoring"],
-    "links": {},
-    "featured": true,
-    "image": "/images/projects/serverless-integration-platform.svg",
-    "status": "complete",
-    "order": 6,
-    "media": [
-      {
-        "type": "image",
-        "src": "/images/projects/diagrams/reference-architecture.png",
-        "alt": "AWS reference architecture in six layers. An authenticated user reaches the frontend through Route 53, CloudFront, AWS WAF and Amplify. The frontend calls an API Gateway application endpoint whose Lambda services generate integrations, read templates, and get or set integrations. Generation requests go through an SQS queue to a generation handler Lambda that calls Claude on Amazon Bedrock. DynamoDB tables store generations, templates and integrations. A separate processing layer receives JSON webhooks over HTTPS at a processor endpoint: a webhook processor saves payloads to S3 and queues them in SQS, and an orchestration processor runs one action Lambda per step, tracking state in DynamoDB. Amazon CloudWatch with X-Ray, logs, metrics, RUM, alarms and SNS notifications covers observability.",
-        "width": 2440,
-        "height": 2340,
-        "caption": "Reference architecture — my redesign of the concept",
-        "description": [
-          "The reference architecture from my redesign of the concept; the integrations run in its processing layer, on the right. A JSON webhook arrives over HTTPS at an API Gateway endpoint, and a webhook processor stores the payload in S3 and queues it in SQS.",
-          "An orchestration processor then works through the integration's steps, invoking one action Lambda per step and tracking progress in a DynamoDB state table. CloudWatch logs and metrics, X-Ray traces, alarms and SNS notifications cover monitoring."
-        ]
-      },
-      {
-        "type": "image",
-        "src": "/images/projects/diagrams/integration-processing.png",
-        "alt": "Two swimlane diagrams. Webhook processing: a client sends a JSON webhook to Amazon API Gateway, which rejects an invalid API key with a 401 error and otherwise invokes the webhook processor. The processor saves the payload to an S3 bucket and sends a message to the SQS payload queue, answering with a 500 error if either step fails and a 200 JSON response on success. Integration processing: the SQS queue triggers the orchestrator processor, which reads the current state from the DynamoDB state tracker, the webhook payload from S3 and the integration configuration from DynamoDB, then invokes the action processor for the current step. On success it updates the tracker with the step's status and continues while there are more steps.",
-        "width": 3680,
-        "height": 2020,
-        "caption": "Webhook and integration processing — step by step",
-        "description": [
-          "The two halves of a run. Webhook processing accepts a JSON webhook only with a valid API key, stores the payload in S3 and queues it in SQS, then answers with a 401, a 500 that names the step that failed, or a 200.",
-          "Integration processing then works step by step: the orchestrator loads the run's state, the stored payload and the integration's configuration, invokes the action processor for the current step, records the result in the state tracker and moves on while steps remain."
-        ]
-      }
-    ]
-  },
-  {
     "slug": "headless-cms-sleep-brand",
     "title": "Headless CMS for a sleep brand",
     "summary": "A custom headless CMS on Magento that took campaign changes from 1–2 weeks to same day.",
@@ -144,7 +198,7 @@
     "featured": false,
     "image": "/images/projects/headless-cms-sleep-brand.svg",
     "status": "complete",
-    "order": 7
+    "order": 6
   },
   {
     "slug": "travel-commerce-storefront",
@@ -156,6 +210,6 @@
     "featured": false,
     "image": "/images/projects/travel-commerce-storefront.svg",
     "status": "complete",
-    "order": 8
+    "order": 7
   }
 ]

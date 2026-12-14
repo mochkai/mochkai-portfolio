@@ -45,6 +45,20 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  /**
+   * Permanent redirects for retired project URLs. They run before Proxy, so a retired slug
+   * reaches its new page instead of the 404 Proxy gives unknown slugs.
+   */
+  async redirects() {
+    return [
+      // The configuration framework is now the second chapter of the platform's page (#87).
+      {
+        source: "/projects/integration-config-framework",
+        destination: "/projects/serverless-integration-platform",
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

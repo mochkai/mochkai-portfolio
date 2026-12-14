@@ -68,12 +68,12 @@ describe("mediaImageSrcSchema (adversarial)", () => {
 });
 
 describe("shipped project data", () => {
-  it("parses, and only the two expected projects carry media", () => {
+  it("parses, and only the expected project carries media", () => {
     const withMedia = projects
       .map((p) => projectSchema.parse(p))
       .filter((p) => p.media)
       .map((p) => p.slug)
       .sort();
-    expect(withMedia).toEqual(["ai-integration-builder", "serverless-integration-platform"]);
+    expect(withMedia).toEqual(["ai-integration-builder"]);
   });
 });
