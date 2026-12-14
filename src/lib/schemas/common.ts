@@ -30,6 +30,161 @@ export const sitePathSchema = z
  */
 export const imageSrcSchema = sitePathSchema;
 
+/**
+ * Matches anything that looks like an HTML tag (`<b>`, `</p>`, `<!-- -->`). Content text is
+ * rendered as plain text and never parsed, so text containing a tag is rejected: nobody should
+ * write markup expecting it to render.
+ */
+export const HTML_TAG_PATTERN = /<\/?[a-z!][^>]*>/i;
+
+/** Message used when content text contains something that looks like HTML. */
+export const PLAIN_TEXT_MESSAGE = "Plain text only, no HTML";
+
+/** HTML element names {@link HTML_ELEMENT_PATTERN} looks for. */
+const HTML_ELEMENT_NAMES = [
+  "a",
+  "abbr",
+  "address",
+  "area",
+  "article",
+  "aside",
+  "audio",
+  "b",
+  "base",
+  "bdi",
+  "bdo",
+  "blockquote",
+  "body",
+  "br",
+  "button",
+  "canvas",
+  "caption",
+  "cite",
+  "code",
+  "col",
+  "colgroup",
+  "data",
+  "datalist",
+  "dd",
+  "del",
+  "details",
+  "dfn",
+  "dialog",
+  "div",
+  "dl",
+  "dt",
+  "em",
+  "embed",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "font",
+  "footer",
+  "form",
+  "frame",
+  "frameset",
+  "h[1-6]",
+  "head",
+  "header",
+  "hr",
+  "html",
+  "i",
+  "iframe",
+  "img",
+  "input",
+  "ins",
+  "kbd",
+  "label",
+  "legend",
+  "li",
+  "link",
+  "main",
+  "map",
+  "mark",
+  "marquee",
+  "math",
+  "menu",
+  "meta",
+  "meter",
+  "nav",
+  "noscript",
+  "object",
+  "ol",
+  "optgroup",
+  "option",
+  "output",
+  "p",
+  "param",
+  "picture",
+  "pre",
+  "progress",
+  "q",
+  "rp",
+  "rt",
+  "ruby",
+  "s",
+  "samp",
+  "script",
+  "section",
+  "select",
+  "slot",
+  "small",
+  "source",
+  "span",
+  "strong",
+  "style",
+  "sub",
+  "summary",
+  "sup",
+  "svg",
+  "table",
+  "tbody",
+  "td",
+  "template",
+  "textarea",
+  "tfoot",
+  "th",
+  "thead",
+  "time",
+  "title",
+  "tr",
+  "track",
+  "u",
+  "ul",
+  "var",
+  "video",
+  "wbr",
+];
+
+/**
+ * Matches the start of a real HTML element (`<b>`, `</p>`, `<img src=x`, `<br/>`), a comment or a
+ * doctype, but not other angle-bracket text such as `Promise<void>`, `<slug>` or `a < b`. Used
+ * for case-study text, where code-like notation is normal prose. An element name only counts when
+ * a space, `/` or `>` follows it, so even an unclosed `<script src=...` is caught.
+ */
+export const HTML_ELEMENT_PATTERN = new RegExp(
+  `<(?:!--|!doctype|/?(?:${HTML_ELEMENT_NAMES.join("|")})(?=[\\s/>]))`,
+  "i",
+);
+
+/**
+ * Trimmed, non-empty plain text of at most `max` characters that does not match `htmlPattern`.
+ * Rendered as text, never parsed as Markdown or HTML.
+ *
+ * @param max - Longest allowed text, in characters (after trimming).
+ * @param htmlPattern - What counts as HTML. Defaults to the strict {@link HTML_TAG_PATTERN} (any
+ *   tag-like text); case-study text passes {@link HTML_ELEMENT_PATTERN}.
+ * @returns The zod schema.
+ */
+export function plainTextSchema(max: number, htmlPattern: RegExp = HTML_TAG_PATTERN) {
+  return z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((text) => !htmlPattern.test(text), PLAIN_TEXT_MESSAGE);
+}
+
 /** URL-safe identifier used in routes, e.g. `my-project`. */
 export const slugSchema = z
   .string()

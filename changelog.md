@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Shared structure for project pages (#98), groundwork for the per-project write-ups:
+  - New optional, plain-text project fields in `src/lib/schemas/project.ts`: `problem`, `role`, `team`, `approach` with up to two `approachMedia` diagrams, `keyDecisions` (title and explanation), `outcome` with `outcomeStats` (numbers), `doDifferently`, a `demo` slot and `documentation` (headed sections of paragraphs that may reference media). Text containing an HTML element (`<b>`, `<script`, `<!--`) is rejected, while code-like brackets such as `Promise<void>` are allowed; nothing is parsed as Markdown or HTML.
+  - Media items take an optional `id`, so a case-study section can show them inline; a referenced item leaves the closing "Media" section. Unknown, duplicate or reused references fail validation.
+  - Project pages render each section only when its field is set, so existing projects look as before: the skimmable sections follow the description (on phones and tablets after the details panel), the team joins the details panel, and the deeper "Documentation" sits in a closed disclosure that works without JavaScript.
+  - The demo slot renders a component from `src/components/demos/registry.ts` (empty for now) inside a frame labelled "Rebuild with made-up data" or "Simulation with made-up data"; an unregistered key renders nothing.
+  - The projects API includes the new fields when a project sets them.
 - Separate Home intro and About text, and game engines on the skill map (#84):
   - `profile.bio` in `src/data/profile.json` is now a short intro, shown on Home and used as the site's meta description and by the static chatbot.
   - New optional `profile.about` field (a list of paragraphs): the longer About text, shown under "Backstory" on the About page as one paragraph each. The page falls back to the bio when it is unset.

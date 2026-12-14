@@ -2,12 +2,17 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Collectible } from "@/components/Collectible";
+import { ProjectCaseStudy } from "@/components/ProjectCaseStudy";
+import { ProjectDemo } from "@/components/ProjectDemo";
+import { ProjectDocumentation } from "@/components/ProjectDocumentation";
 import { ProjectMedia } from "@/components/ProjectMedia";
 import { ProjectStatusLabel } from "@/components/ProjectStatusLabel";
 import { TechList } from "@/components/TechList";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Card } from "@/components/ui/Card";
 import { Label } from "@/components/ui/Label";
+import { hasCaseStudy, referencedMediaIndexes } from "@/lib/case-study";
+import { cx } from "@/lib/cx";
 import { getRepository } from "@/lib/data";
 import { isSvgImage } from "@/lib/images";
 import { toPublicProject } from "@/lib/projects";
@@ -39,8 +44,14 @@ export async function generateMetadata({
 /**
  * Project detail page, styled as a completed quest: back link to the quest board, status label,
  * title and summary, the hero image in a rune-lined frame, the description, and an "items" panel
- * with the technologies and the repo/live links, then the optional media section (diagrams and
- * screenshots, see `ProjectMedia`). The project is redacted with `toPublicProject`
+ * with the technologies, the team and the repo/live links, then the optional media section
+ * (diagrams and screenshots, see `ProjectMedia`).
+ *
+ * The case study (#98) is optional and each part renders only when its field is set, so a project
+ * without it looks as before: the skimmable sections (Problem, My role, Approach, Key decisions,
+ * Outcome, What I'd do differently; `ProjectCaseStudy`) follow the description in the main
+ * column (below lg, after the details panel), then come the demo slot (`ProjectDemo`, only for a registered demo), the collapsed
+ * "Documentation" write-up (`ProjectDocumentation`) and the media not already shown inline. The project is redacted with `toPublicProject`
  * before rendering, so no dates reach the page.
  *
  * Unknown slugs are answered with a 404 by Proxy (`src/proxy.ts`) before this page renders; the
@@ -57,6 +68,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
 
   const project = toPublicProject(found);
   const { repo, live } = project.links;
+  const caseStudy = hasCaseStudy(project);
 
   return (
     <article aria-labelledby="project-title">
@@ -90,10 +102,24 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
         />
       </Card>
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
-        <p className="max-w-prose text-lg leading-relaxed text-muted">{project.description}</p>
+      {/* Phones and tablets read top to bottom: the description, the details panel, then the case
+          study. From lg the panel sits in a right column beside both, spanning their rows (the
+          second row is 1fr, so a tall panel never pushes the case study down). Without a case
+          study the grid stays one row, exactly as before. */}
+      <div
+        className={cx(
+          "mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12",
+          caseStudy && "lg:grid-rows-[auto_1fr]",
+        )}
+      >
+        <p className="max-w-prose text-lg leading-relaxed text-muted lg:col-start-1 lg:row-start-1">
+          {project.description}
+        </p>
 
-        <aside aria-label="Project details" className="self-start">
+        <aside
+          aria-label="Project details"
+          className={cx("self-start lg:col-start-2 lg:row-start-1", caseStudy && "lg:row-span-2")}
+        >
           <Card className="flex flex-col gap-6">
             <div>
               <div className="mb-2 flex items-center justify-between gap-3">
@@ -103,6 +129,19 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
               </div>
               <TechList items={project.tech} label={`Technologies used in ${project.title}`} />
             </div>
+            {project.team && (
+              <div>
+                <Label as="h2" className="mb-2">
+                  Team
+                </Label>
+                <p
+                  data-testid="project-team"
+                  className="leading-relaxed break-words text-foreground"
+                >
+                  {project.team}
+                </p>
+              </div>
+            )}
             {(live || repo) && (
               <div>
                 <Label as="h2" className="mb-3">
@@ -143,9 +182,25 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
             )}
           </Card>
         </aside>
+
+        <ProjectCaseStudy project={project} className="lg:col-start-1 lg:row-start-2" />
       </div>
 
-      {project.media && <ProjectMedia slug={project.slug} items={project.media} />}
+      {project.demo && <ProjectDemo slug={project.slug} demo={project.demo} />}
+      {project.documentation && (
+        <ProjectDocumentation
+          slug={project.slug}
+          sections={project.documentation}
+          media={project.media}
+        />
+      )}
+      {project.media && (
+        <ProjectMedia
+          slug={project.slug}
+          items={project.media}
+          exclude={referencedMediaIndexes(project)}
+        />
+      )}
     </article>
   );
 }
