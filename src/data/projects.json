@@ -205,13 +205,13 @@
         "type": "image",
         "id": "architecture",
         "src": "/images/projects/diagrams/serverless-architecture.png",
-        "alt": "AWS architecture of one integration, top to bottom. The source platform sends a webhook with configuration headers to API Gateway. The payload goes to S3, then SNS, then SQS, then a Lambda function, which calls the third-party platform. The Lambda function reads and writes an OAuth token cache in S3 and writes to DynamoDB. A dashed brace around the whole path points to CloudWatch monitoring.",
+        "alt": "AWS architecture of one integration, top to bottom. The source platform sends a webhook with configuration headers to API Gateway. The payload goes to S3, then SNS, then SQS, then a Lambda function, which calls the third-party platform. SQS moves a message that still fails after 3 retries to a dead-letter queue. The Lambda function reads and writes an OAuth token cache in S3, writes to DynamoDB and reads its secrets from Parameter Store. A dashed brace around the whole path points to CloudWatch logs and alarms.",
         "width": 836,
-        "height": 1116,
+        "height": 1150,
         "caption": "Architecture — one integration on AWS",
         "description": [
           "One integration, from the webhook to the third-party tool. API Gateway receives the webhook, S3 stores the payload, and SNS and SQS hand it to the Lambda function that calls the tool.",
-          "The function keeps the OAuth token in S3 and tracks payloads in DynamoDB. CloudWatch watches every part of the path."
+          "The function keeps the OAuth token in S3, tracks payloads in DynamoDB and reads its secrets from Parameter Store. A message that still fails after three retries moves to a dead-letter queue, and CloudWatch logs every part of the path and raises the alarms."
         ]
       },
       {
