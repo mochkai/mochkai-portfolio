@@ -194,7 +194,7 @@
         "paragraphs": [
           "Authentication is customer-specific: OAuth or API keys, depending on the tool. An OAuth token is stored back in S3 as a standalone object, so later runs reuse it while it is still valid instead of signing in again.",
           "DynamoDB tracks each payload and works as a cache, including for finding a ticket that already exists.",
-          "Every run writes logs to CloudWatch. A single failure does not alert anyone: an alarm fires only when failures repeat within a short window, and messages that still fail after three tries wait in the dead-letter queue."
+          "Every run writes logs to CloudWatch. A single failure does not alert anyone: an alarm fires only when failures repeat within one minute, and messages that still fail after three tries wait in the dead-letter queue."
         ],
         "media": ["sequence"]
       }
