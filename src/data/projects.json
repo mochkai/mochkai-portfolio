@@ -244,13 +244,13 @@
         "type": "image",
         "id": "sequence",
         "src": "/images/projects/diagrams/serverless-sequence.png",
-        "alt": "Sequence diagram between the monitoring platform, API Gateway, S3, SNS, SQS, Lambda, DynamoDB and the third-party tool. The monitoring platform sends a webhook with the payload and configuration header to API Gateway, which stores the payload in S3. S3 notifies SNS, which publishes a message with the configuration to SQS, which delivers it to Lambda. Lambda reads the payload from S3, tracks it in DynamoDB using the cache, reshapes it as the configuration says and reads the stored OAuth token from S3. If there is no usable token, it requests one from the third-party tool and stores it in S3. It then sends the reshaped payload to the tool, receives the response and updates the tracking record in DynamoDB.",
-        "width": 3359,
-        "height": 1322,
-        "caption": "Sequence — the calls in order",
+        "alt": "Sequence diagram between the monitoring platform, API Gateway, S3, SNS, SQS, Lambda, Parameter Store, DynamoDB, the third-party tool, a dead-letter queue and CloudWatch. The monitoring platform sends a webhook with the payload and config header. If the API key is missing or wrong, API Gateway answers 401 Unauthorized. Otherwise it stores the payload in S3; S3 notifies SNS, which publishes a message with the config to SQS, which delivers it to Lambda. Lambda reads the payload from S3 and its secrets from Parameter Store, maps the payload as the config says and reads the cached OAuth token from S3, requesting a new token from the tool and caching it when there is no usable one. It looks the ticket up in DynamoDB or with the tool's API, then updates the existing ticket or creates one per team the business rules pick. If the call succeeds, Lambda updates the tracking record in DynamoDB. If it fails, the message returns to SQS and is retried up to 3 times, then moves to the dead-letter queue; the failure is logged in CloudWatch, which alarms on repeated failures within 1 minute.",
+        "width": 4194,
+        "height": 2183,
+        "caption": "Sequence — the complex flow as calls between services",
         "description": [
-          "The same run as the calls between each service, in order, including the optional step when there is no usable OAuth token.",
-          "It shows where the token lives: Lambda reads it from S3 and asks the tool for a new one only when it has to."
+          "The complex flow again, as the calls between each service in order, with the same checks: the API key, the secrets, the OAuth token, the ticket lookup and the business rules.",
+          "The last block is the failure path: the message goes back to SQS for up to three retries, then to the dead-letter queue, and CloudWatch alarms when failures repeat within a minute."
         ]
       }
     ]
