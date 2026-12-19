@@ -306,20 +306,22 @@ test.describe("project media", () => {
     await expect(page.locator("img[src*='diagrams']")).toHaveCount(0);
   });
 
-  test("the platform page shows its own four diagrams inline and none of the builder's", async ({
+  test("the platform page shows its own four diagrams without opening anything", async ({
     page,
   }) => {
     await page.goto(PLATFORM);
-    // Every diagram is referenced by a section, so there is no closing Media section (#87).
-    await expect(page.getByRole("region", { name: "Media" })).toHaveCount(0);
-    // The approach shows the architecture and the simple flow.
-    for (const name of ["serverless-architecture", "serverless-simple-flow"]) {
+    // The approach shows the architecture and the simple flow; the complex flow and the sequence
+    // close the page in the open Media section, not in the collapsed Documentation (#87).
+    for (const name of [
+      "serverless-architecture",
+      "serverless-simple-flow",
+      "serverless-complex-flow",
+      "serverless-sequence",
+    ]) {
       await expect(page.locator(`img[src*='${name}']`)).toBeVisible();
     }
-    // The complex flow and the sequence live in the closed Documentation disclosure.
-    for (const name of ["serverless-complex-flow", "serverless-sequence"]) {
-      await expect(page.locator(`img[src*='${name}']`)).toBeAttached();
-    }
+    const media = page.getByRole("region", { name: "Media" });
+    await expect(media.locator("img[src*='diagrams']")).toHaveCount(2);
     await expect(page.locator("img[src*='diagrams']")).toHaveCount(4);
     // The builder's diagrams describe the AI builder, not the platform.
     await expect(page.locator("img[src*='reference-architecture']")).toHaveCount(0);
