@@ -74,6 +74,6 @@ describe("shipped project data", () => {
       .filter((p) => p.media)
       .map((p) => p.slug)
       .sort();
-    expect(withMedia).toEqual(["ai-integration-builder"]);
+    expect(withMedia).toEqual(["ai-integration-builder", "serverless-integration-platform"]);
   });
 });
