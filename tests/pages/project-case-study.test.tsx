@@ -111,18 +111,14 @@ describe("ProjectPage with a case study (#98)", () => {
     expect(within(stats).getByText("3x")).toBeInTheDocument();
   });
 
-  it("puts the documentation in a closed disclosure whose summary names the sections", async () => {
+  it("shows the documentation open, listing its sections first", async () => {
     await renderProject(makeProject(caseStudyFields));
     const region = screen.getByRole("region", { name: "Documentation" });
-    const details = region.querySelector("details");
-    expect(details).not.toBeNull();
-    expect(details).not.toHaveAttribute("open");
+    // A project page is the full write-up, so nothing is folded away (#87).
+    expect(region.querySelector("details")).toBeNull();
     expect(within(region).getByText("2 sections: Architecture, Testing")).toBeInTheDocument();
-    // Collapsed, but still in the document (searchable, readable without JavaScript once open).
-    expect(
-      within(region).getByRole("heading", { level: 3, name: "Testing", hidden: true }),
-    ).toBeInTheDocument();
-    expect(within(region).getByText("Load tests run nightly.")).toBeInTheDocument();
+    expect(within(region).getByRole("heading", { level: 3, name: "Testing" })).toBeVisible();
+    expect(within(region).getByText("Load tests run nightly.")).toBeVisible();
   });
 
   it("shows referenced media inline and leaves only the rest in the Media section", async () => {

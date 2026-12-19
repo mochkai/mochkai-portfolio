@@ -298,7 +298,7 @@ A project can show a "Media" section after its details: diagrams, screenshots an
 
 ### Writing a project case study
 
-Every project page follows the same structure (#98). All of these fields are optional; each section renders only when its field is set, in this order, so a project can grow one section at a time. Text is plain: it is rendered as text, never as Markdown or HTML, and text containing an HTML element (such as `<b>`, `<script` or `<!--`) fails validation, while code-like brackets such as `Promise<void>` or `<slug>` are fine. The top sections take 1 to 4 paragraphs of at most 1200 characters each. Aim for a top of the page a reader can skim in about 30 seconds: short paragraphs, and the depth in `documentation`.
+Every project page follows the same structure (#98). All of these fields are optional; each section renders only when its field is set, in this order, so a project can grow one section at a time. Text is plain: it is rendered as text, never as Markdown or HTML, and text containing an HTML element (such as `<b>`, `<script` or `<!--`) fails validation, while code-like brackets such as `Promise<void>` or `<slug>` are fine. The top sections take 1 to 4 paragraphs of at most 1200 characters each. Aim for a top of the page a reader can skim in about 30 seconds: short paragraphs, and the depth in `documentation`, which follows it on the same page.
 
 ```json
 "problem": ["Who had the problem and why it mattered."],
@@ -319,7 +319,7 @@ Every project page follows the same structure (#98). All of these fields are opt
 - **Top of the page** (under the description): Problem, My role, Approach (with up to two diagrams), Key decisions (1 to 4 trade-offs), Outcome (up to 4 stat tiles, then the text) and What I'd do differently. `team` shows as "Team" in the details panel.
 - **`media` references**: give a media item an `id` (a lowercase, hyphenated slug, unique within the project) and list it in `approachMedia` or a documentation section's `media` to show it there; it then leaves the closing "Media" section. A reference must name an existing item, and each item can be shown in one place only.
 - **`demo`**: `key` names a component registered in `DEMO_REGISTRY` (`src/components/demos/registry.ts`); `kind` is `rebuild` or `simulation`. The page wraps it in a frame labelled "Rebuild with made-up data" or "Simulation with made-up data". Demos use made-up data only. A key that is not registered renders nothing.
-- **`documentation`**: up to 12 sections, each a `heading` and 1 to 12 `paragraphs`, plus optional `media` ids. It sits in a "Documentation" section in a closed disclosure ("Read the full write-up", listing the headings) that opens without JavaScript.
+- **`documentation`**: up to 12 sections, each a `heading` and 1 to 12 `paragraphs`, plus optional `media` ids. It sits in a "Documentation" section, open on the page: a project page is the full write-up, so nothing is folded away. A line lists the section headings first.
 - `outcomeStats` are real numbers only, never invented, and no field may name a customer or carry a date (docs/DESIGN.md "Content and privacy").
 
 ### Editing the experience

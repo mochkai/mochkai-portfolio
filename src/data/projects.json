@@ -171,7 +171,8 @@
           "It checks the cached OAuth token and, when it is missing or has expired, requests a new one and stores it back in S3.",
           "It looks the ticket up, in the DynamoDB cache or with the tool's own API, depending on the customer. An existing ticket is updated. For a new one, the business rules decide which team, or teams, it is created for.",
           "If the call to the tool fails, the message goes back to SQS and is retried, up to three times, before it moves to a dead-letter queue. When the call succeeds, the function updates the payload's record in DynamoDB."
-        ]
+        ],
+        "media": ["complex-flow"]
       },
       {
         "heading": "The JSON configuration",
@@ -194,7 +195,8 @@
           "Authentication is customer-specific: OAuth or API keys, depending on the tool. An OAuth token is stored back in S3 as a standalone object, so later runs reuse it while it is still valid instead of signing in again.",
           "DynamoDB tracks each payload and works as a cache, including for finding a ticket that already exists.",
           "Every run writes logs to CloudWatch. A single failure does not alert anyone: an alarm fires only when failures repeat within one minute, and messages that still fail after three tries wait in the dead-letter queue."
-        ]
+        ],
+        "media": ["sequence"]
       }
     ],
     "approachMedia": ["architecture", "simple-flow"],

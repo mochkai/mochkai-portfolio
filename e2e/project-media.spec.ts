@@ -310,8 +310,8 @@ test.describe("project media", () => {
     page,
   }) => {
     await page.goto(PLATFORM);
-    // The approach shows the architecture and the simple flow; the complex flow and the sequence
-    // close the page in the open Media section, not in the collapsed Documentation (#87).
+    // The approach shows the architecture and the simple flow; the open Documentation shows the
+    // complex flow and the sequence beside their text, so there is no closing Media section (#87).
     for (const name of [
       "serverless-architecture",
       "serverless-simple-flow",
@@ -320,8 +320,9 @@ test.describe("project media", () => {
     ]) {
       await expect(page.locator(`img[src*='${name}']`)).toBeVisible();
     }
-    const media = page.getByRole("region", { name: "Media" });
-    await expect(media.locator("img[src*='diagrams']")).toHaveCount(2);
+    const docs = page.getByRole("region", { name: "Documentation" });
+    await expect(docs.locator("img[src*='diagrams']")).toHaveCount(2);
+    await expect(page.getByRole("region", { name: "Media" })).toHaveCount(0);
     await expect(page.locator("img[src*='diagrams']")).toHaveCount(4);
     // The builder's diagrams describe the AI builder, not the platform.
     await expect(page.locator("img[src*='reference-architecture']")).toHaveCount(0);
@@ -337,8 +338,10 @@ test.describe("project media", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Serverless integration platform",
     );
-    // The second chapter lives in the closed Documentation disclosure, so not in the a11y tree yet.
-    await expect(page.locator("h3", { hasText: "From copies to one codebase" })).toBeAttached();
+    // The second chapter is in the Documentation, open on the page.
+    await expect(
+      page.getByRole("heading", { level: 3, name: "From copies to one codebase" }),
+    ).toBeVisible();
   });
 
   test("the media pages keep the Lucid frame-src (embeds stay supported) and frame-ancestors 'none'", async ({
