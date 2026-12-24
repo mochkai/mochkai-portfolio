@@ -112,9 +112,7 @@
       "I was the forward deployed engineer for custom solutions at an AI observability company. I designed and deployed more than 40 production serverless integrations, then designed and built the JSON configuration framework that 20+ of them moved to."
     ],
     "approach": [
-      "Each integration is a serverless service on AWS. An incident event in the observability platform sends a webhook to API Gateway, which turns away any request without a valid API key. The payload is stored in S3, then SNS and SQS hand it to a Lambda function, together with the JSON configuration that came in the webhook header. The function maps the payload as the configuration says, signs in to the customer's tool and calls it, for example to create or update a ticket.",
-      "After a few customers I spotted the pattern, so I moved 20+ integrations to one codebase shared by every customer. A JSON configuration decides how it behaves: field mappings, and business rules that say what to do depending on what the payload contains. The configuration is stored in the observability platform as a header on the webhook, so it travels with each request.",
-      "SQS retries a failed run up to three times before the message moves to a dead-letter queue, and CloudWatch raises an alarm when failures repeat. Secrets stay out of the configuration: API keys travel in the webhook header, and the more sensitive secrets are kept in AWS Systems Manager Parameter Store."
+      "Each integration is a serverless service on AWS, and most of its logic lives in one Lambda function. The first diagram shows how an event travels through the platform. The second goes inside the function and shows how the integration itself works."
     ],
     "keyDecisions": [
       {
@@ -161,97 +159,77 @@
     ],
     "documentation": [
       {
-        "heading": "Request lifecycle",
+        "heading": "Documentation for different audiences",
         "paragraphs": [
-          "This is the full flow, with every check. Simpler integrations skipped some of these steps, and a few outliers were much more complex.",
-          "An incident event in the observability platform triggers a webhook. It carries the incident payload, with the integration's JSON configuration in a header.",
-          "API Gateway checks the API key and answers 401 Unauthorized when it is missing or wrong. Otherwise the payload is stored in S3.",
-          "SNS publishes a message, with the configuration from the header, to an SQS queue, which triggers the integration's Lambda function. The configuration travels in that message, not in S3 with the payload.",
-          "The function reads the payload from S3 and its secrets from Parameter Store, then maps the payload's fields as the configuration says.",
-          "It checks the cached OAuth token and, when it is missing or has expired, requests a new one and stores it back in S3.",
-          "It looks the ticket up, in the DynamoDB cache or with the tool's own API, depending on the customer. An existing ticket is updated. For a new one, the business rules decide which team, or teams, it is created for.",
-          "If the call to the tool fails, the message goes back to SQS and is retried, up to three times, before it moves to a dead-letter queue. When the call succeeds, the function updates the payload's record in DynamoDB."
-        ],
-        "media": ["complex-flow"]
-      },
-      {
-        "heading": "The JSON configuration",
-        "paragraphs": [
-          "A configuration has two parts: field mappings, which say where each value in the incident payload goes in the tool, and business rules, which say what to do depending on what the payload contains.",
-          "The most common rule is about where a ticket ends up. An update goes to the ticket that already exists, but a new ticket has to be created in the right place: one team's queue, several teams' queues, or a different team's, depending on what the payload says. These rules differ for every customer, and they are the main value of the configuration: changing them is an edit to the webhook, not a code change.",
-          "The configuration holds no secrets. API keys travel in the webhook header, and the more sensitive secrets stay in Parameter Store."
+          "Different readers need different documents. The architecture diagram and the flowchart above work for most people: they show what the parts are, what happens and in what order.",
+          "Engineers who build, test or support an integration usually need more: which service makes each call, what comes back, and which calls are optional. For them I use sequence diagrams. Writing for both audiences is something I have a lot of practice with, so here is the same platform again, documented for a more technical reader."
         ]
       },
       {
-        "heading": "From copies to one codebase",
+        "heading": "The architecture as a sequence",
         "paragraphs": [
-          "The platform grew in two chapters. In the first, I built more than 40 integrations, each one started from a similar integration for an earlier customer and tweaked.",
-          "In the second, I built the JSON-driven configuration framework: one codebase shared by every customer, where a JSON configuration stored in the observability platform decides how each integration behaves. I piloted it with one customer, then moved 20+ integrations for 8 enterprise customers to it."
-        ]
+          "This follows one event from the source platform to the third-party tool. The work inside the Lambda function is kept to one step, \"Process the payload\", so the hand-offs between services stay easy to follow."
+        ],
+        "media": ["architecture-sequence"]
       },
       {
-        "heading": "Authentication, data and monitoring",
+        "heading": "The Lambda function as a sequence",
         "paragraphs": [
-          "Authentication is customer-specific: OAuth or API keys, depending on the tool. An OAuth token is stored back in S3 as a standalone object, so later runs reuse it while it is still valid instead of signing in again.",
-          "DynamoDB tracks each payload and works as a cache, including for finding a ticket that already exists.",
-          "Every run writes logs to CloudWatch. A single failure does not alert anyone: an alarm fires only when failures repeat within one minute, and messages that still fail after three tries wait in the dead-letter queue."
+          "This zooms in on the Lambda function and opens up that one step. The boxes marked \"Opt\" are calls that only happen when they are needed, such as renewing a token, and the last box shows the three requests it can send: create, update or delete."
         ],
-        "media": ["sequence"]
+        "media": ["lambda-sequence"]
       }
     ],
-    "approachMedia": ["architecture", "simple-flow"],
+    "approachMedia": ["architecture", "lambda-flow"],
     "media": [
       {
         "type": "image",
         "id": "architecture",
         "src": "/images/projects/diagrams/serverless-architecture.png",
-        "alt": "AWS architecture of one integration, top to bottom. The source platform sends a webhook with configuration headers to API Gateway. The payload goes to S3, then SNS, then SQS, then a Lambda function, which calls the third-party platform. SQS moves a message that still fails after 3 retries to a dead-letter queue. The Lambda function reads and writes an OAuth token cache in S3, writes to DynamoDB and reads its secrets from Parameter Store. A dashed brace around the whole path points to CloudWatch logs and alarms.",
+        "alt": "AWS architecture of one integration, top to bottom. The source platform sends a webhook with configuration headers to API Gateway. The payload goes to S3, then SNS, then SQS, then a Lambda function, which calls the third-party platform. SQS moves a message that still fails after 3 retries to a dead-letter queue. The Lambda function reads and writes an OAuth token cache in S3, and connects to DynamoDB and Parameter Store. A dashed brace around the whole path points to CloudWatch logs and alarms.",
         "width": 836,
         "height": 1150,
         "caption": "Architecture — one integration on AWS",
         "description": [
-          "One integration, from the webhook to the third-party tool. API Gateway receives the webhook, S3 stores the payload, and SNS and SQS hand it to the Lambda function that calls the tool.",
-          "The function keeps the OAuth token in S3, tracks payloads in DynamoDB and reads its secrets from Parameter Store. A message that still fails after three retries moves to a dead-letter queue, and CloudWatch logs every part of the path and raises the alarms."
+          "It starts with an event in the observability platform, which sends a webhook to API Gateway. The webhook carries the event's payload, with the integration's JSON configuration in a header. API Gateway answers 401 Unauthorized when the API key is missing or wrong.",
+          "The payload is stored in S3, then SNS and SQS pass a message to the Lambda function, with the configuration inside it. Receiving an event and processing it are separate steps, so a slow or failing third-party tool doesn't hold up the webhook.",
+          "The Lambda function is the only part that talks to the customer's tool. S3 also holds its OAuth token, and DynamoDB tracks each payload and works as a cache. The configuration holds no secrets: API keys travel in the webhook header, and the more sensitive secrets stay in AWS Systems Manager Parameter Store.",
+          "When a run fails, SQS retries it up to three times before the message moves to a dead-letter queue. Every run writes logs to CloudWatch, which raises an alarm only when failures repeat within one minute, so a single failure doesn't alert anyone."
         ]
       },
       {
         "type": "image",
-        "id": "simple-flow",
-        "src": "/images/projects/diagrams/serverless-simple-flow.png",
-        "alt": "Flowchart of the simplest integration. A payload with a JSON config header reaches API Gateway. If the API key is not valid, the request ends with 401 Unauthorized. Otherwise the payload is stored in S3, an SNS message triggers the SQS queue, and Lambda reads the payload from S3, checks DynamoDB tracking and the cache, and maps the payload by config. If the cached OAuth token is not valid, it requests a new OAuth token and caches it in S3. It then calls the third-party API, updates DynamoDB tracking, and the ticket is created or updated.",
-        "width": 640,
-        "height": 2680,
-        "caption": "Simple flow — the most common integration",
-        "description": [
-          "The most common integration, step by step: the API key check, the hand-off through S3, SNS and SQS, then the mapping and the call to the tool.",
-          "The one branch is the OAuth token: a valid cached token is reused, and an expired one is replaced and cached again in S3."
-        ]
-      },
-      {
-        "type": "image",
-        "id": "complex-flow",
-        "src": "/images/projects/diagrams/serverless-complex-flow.png",
-        "alt": "Flowchart of an integration with every check. After the API key check, S3, SNS and the SQS queue, Lambda reads the payload from S3, gets secrets from Parameter Store, maps the payload by config and checks the cached OAuth token, requesting and caching a new one when needed. It looks the ticket up in the DynamoDB cache or the API. If the ticket exists, it is updated. If not, business rules choose the target team or teams and a ticket is created per team. If the API call fails, the message is retried via SQS up to three times; if it still fails it goes to a dead-letter queue, and a CloudWatch alarm fires on repeated failures. On success, DynamoDB tracking is updated and the tickets are created or updated.",
+        "id": "lambda-flow",
+        "src": "/images/projects/diagrams/serverless-lambda-flow.png",
+        "alt": "Flowchart of the code inside the Lambda function. It receives an event and fetches the payload from S3. If the payload is not valid, it logs the error to CloudWatch and stops. Otherwise it does an initial mapping, and logs the error and stops if that fails. It then gets the access token from S3 and, if the token is not valid, renews it with the third-party platform. It checks the DynamoDB cache and, if that is not enough, looks the record up in the third-party platform. It then decides whether to create, update or delete, builds that request and sends it to the third-party platform.",
         "width": 960,
-        "height": 3560,
-        "caption": "Complex flow — every check and the retries",
+        "height": 2520,
+        "caption": "Lambda flow — what the integration's code does",
         "description": [
-          "An integration with every check: secrets from Parameter Store, the ticket lookup, and the business rules that decide which team or teams get a new ticket.",
-          "On the left, the failure path: a failed call goes back to SQS for up to three retries, then to the dead-letter queue, and repeated failures raise a CloudWatch alarm."
+          "On the shared codebase, the same code runs for every customer. What changes is the JSON configuration that arrives with each message. It has two parts: field mappings, which say where each value in the payload goes in the customer's tool, and business rules, which say what to do depending on what the payload contains.",
+          "The function first fetches the payload from S3, checks it and maps its fields. If the payload isn't valid or the mapping fails, it logs the error and stops, before anything reaches the customer's tool.",
+          "Next it gets access to the tool, because the later steps may need to call it. Depending on the tool, that means an API key or OAuth. With OAuth, it reuses the token stored in S3 and renews it only when it is no longer valid. Then it looks for an existing record, such as a ticket: first in the DynamoDB cache and, when that isn't enough, through the tool's own API.",
+          "Now it can decide whether to create, update or delete. An update goes to the ticket that already exists, but a new ticket has to land in the right place: one team's queue, or several, depending on the payload. Those rules differ for every customer, and they are the main value of the configuration: changing them is an edit to the webhook, not a code change.",
+          "This is the typical flow. Simpler integrations skipped some of these steps, and a few outliers were much more complex."
         ]
       },
       {
         "type": "image",
-        "id": "sequence",
-        "src": "/images/projects/diagrams/serverless-sequence.png",
-        "alt": "Sequence diagram between the monitoring platform, API Gateway, S3, SNS, SQS, Lambda, Parameter Store, DynamoDB, the third-party tool, a dead-letter queue and CloudWatch. The monitoring platform sends a webhook with the payload and config header. If the API key is missing or wrong, API Gateway answers 401 Unauthorized. Otherwise it stores the payload in S3; S3 notifies SNS, which publishes a message with the config to SQS, which delivers it to Lambda. Lambda reads the payload from S3 and its secrets from Parameter Store, maps the payload as the config says and reads the cached OAuth token from S3, requesting a new token from the tool and caching it when there is no usable one. It looks the ticket up in DynamoDB or with the tool's API, then updates the existing ticket or creates one per team the business rules pick. If the call succeeds, Lambda updates the tracking record in DynamoDB. If it fails, the message returns to SQS and is retried up to 3 times, then moves to the dead-letter queue; the failure is logged in CloudWatch, which alarms on repeated failures within 1 minute.",
-        "width": 4194,
-        "height": 2183,
-        "caption": "Sequence — the complex flow as calls between services",
-        "description": [
-          "The complex flow again, as the calls between each service in order, with the same checks: the API key, the secrets, the OAuth token, the ticket lookup and the business rules.",
-          "The last block is the failure path: the message goes back to SQS for up to three retries, then to the dead-letter queue, and CloudWatch alarms when failures repeat within a minute."
-        ]
+        "id": "architecture-sequence",
+        "src": "/images/projects/diagrams/serverless-architecture-sequence.png",
+        "alt": "Sequence diagram of the architecture, with seven participants: source platform, API Gateway, S3, SNS, SQS, Lambda function and third-party platform. The source platform sends a webhook with configuration headers to API Gateway, which stores the payload in S3 and responds. S3 notifies SNS of the new payload, SNS queues the message in SQS, and SQS triggers the Lambda function with it. The function reads the payload from S3, processes it and sends the request to the third-party platform. A note on SQS says that after 3 failed retries the message goes to the dead-letter queue.",
+        "width": 2368,
+        "height": 962,
+        "caption": "Architecture sequence — the calls between services"
+      },
+      {
+        "type": "image",
+        "id": "lambda-sequence",
+        "src": "/images/projects/diagrams/serverless-lambda-sequence.png",
+        "alt": "Sequence diagram of the Lambda function with SQS, S3, DynamoDB, the third-party platform and CloudWatch. The function receives an event from SQS and fetches the payload from S3. If the payload is not valid, it logs the error to CloudWatch and stops. It does an initial mapping, and logs the error and stops if that fails. It gets the access token from S3 and, if it is not valid, renews it with the third-party platform. It checks the DynamoDB cache and, if that is not enough, looks the record up in the third-party platform. Last, it sends a create, update or delete request.",
+        "width": 1711,
+        "height": 1822,
+        "caption": "Lambda sequence — the calls the function makes"
       }
     ]
   },

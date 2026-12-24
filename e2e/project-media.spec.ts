@@ -310,13 +310,13 @@ test.describe("project media", () => {
     page,
   }) => {
     await page.goto(PLATFORM);
-    // The approach shows the architecture and the simple flow; the open Documentation shows the
-    // complex flow and the sequence beside their text, so there is no closing Media section (#87).
+    // The approach shows the architecture and the Lambda flow; the Documentation shows the same two
+    // as sequence diagrams for technical readers, so there is no closing Media section (#87).
     for (const name of [
-      "serverless-architecture",
-      "serverless-simple-flow",
-      "serverless-complex-flow",
-      "serverless-sequence",
+      "serverless-architecture.png",
+      "serverless-lambda-flow.png",
+      "serverless-architecture-sequence.png",
+      "serverless-lambda-sequence.png",
     ]) {
       await expect(page.locator(`img[src*='${name}']`)).toBeVisible();
     }
@@ -338,9 +338,9 @@ test.describe("project media", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Serverless integration platform",
     );
-    // The second chapter is in the Documentation, open on the page.
+    // The framework is the page's first key decision.
     await expect(
-      page.getByRole("heading", { level: 3, name: "From copies to one codebase" }),
+      page.getByRole("heading", { level: 3, name: "One codebase, configured by JSON" }),
     ).toBeVisible();
   });
 
