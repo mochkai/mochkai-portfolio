@@ -38,7 +38,7 @@
     "slug": "ai-integration-builder",
     "title": "AI-assisted integration builder",
     "summary": "A no-code builder that turns a plain-language request into a visual integration workflow you can review and adjust.",
-    "description": "Enterprise customers wanted new integrations faster than custom code could deliver them. I designed and built the frontend and the schema-driven interaction model for an AI-assisted, no-code integration builder at BigPanda. A large language model answers a natural-language request with JSON generated against a strict schema, and the builder renders that JSON as a configurable visual workflow. Constraining the model to a schema keeps every answer valid, inspectable and editable instead of a black box. The proof of concept progressed into the BigPanda product and reduced integration technical debt by an estimated 40–50%.",
+    "description": "Enterprise customers wanted new integrations faster than custom code could deliver them. I designed and built the frontend and the schema-driven interaction model for an AI-assisted, no-code integration builder at an AI observability company. A large language model answers a natural-language request with JSON generated against a strict schema, and the builder renders that JSON as a configurable visual workflow. Constraining the model to a schema keeps every answer valid, inspectable and editable instead of a black box. The proof of concept progressed into the company's product and reduced integration technical debt by an estimated 40–50%.",
     "tech": ["React", "TypeScript", "LLM integration", "Schema-driven generation"],
     "links": {},
     "featured": true,
@@ -69,20 +69,169 @@
           "How the builder's frontend handles each user action. New, Load, Save, Generate and Edit code all end in the ReactFlow workflow editor, converting between the stored integration JSON and the canvas's nodes in both directions.",
           "Generating sends the prompt (with the current configuration appended, if there is one), polls until the model's answer is ready and validates it before anything reaches the canvas. On the canvas itself, adding, configuring, moving and linking nodes keeps the workflow configuration in step."
         ]
+      },
+      {
+        "type": "image",
+        "src": "/images/projects/diagrams/integration-processing.png",
+        "alt": "Two swimlane diagrams. Webhook processing: a client sends a JSON webhook to Amazon API Gateway, which rejects an invalid API key with a 401 error and otherwise invokes the webhook processor. The processor saves the payload to an S3 bucket and sends a message to the SQS payload queue, answering with a 500 error if either step fails and a 200 JSON response on success. Integration processing: the SQS queue triggers the orchestrator processor, which reads the current state from the DynamoDB state tracker, the webhook payload from S3 and the integration configuration from DynamoDB, then invokes the action processor for the current step. On success it updates the tracker with the step's status and continues while there are more steps.",
+        "width": 3680,
+        "height": 2020,
+        "caption": "Webhook and integration processing — from my redesign of the builder",
+        "description": [
+          "Part of my redesign of the builder: how the integrations it builds would run. Webhook processing accepts a JSON webhook only with a valid API key, stores the payload in S3 and queues it in SQS, then answers with a 401, a 500 that names the step that failed, or a 200.",
+          "Integration processing then works step by step: the orchestrator loads the run's state, the stored payload and the integration's configuration, invokes the action processor for the current step, records the result in the state tracker and moves on while steps remain."
+        ]
       }
     ]
   },
   {
-    "slug": "integration-config-framework",
-    "title": "JSON-driven configuration framework",
-    "summary": "One configuration layer for 20+ integrations that cut setup from 2–3 days to 1–2 hours.",
-    "description": "Every customer-specific change to an integration used to mean a code edit and a deployment. I designed and implemented a JSON-driven configuration framework used across 20+ integrations for 8 enterprise customers. Behaviour now lives in validated configuration rather than code, so changes no longer depend on a deployment. Configuration and maintenance effort dropped from 2–3 days to 1–2 hours.",
-    "tech": ["Node.js", "Serverless", "AWS"],
+    "slug": "serverless-integration-platform",
+    "title": "Serverless integration platform",
+    "summary": "40+ serverless integrations connecting enterprise customers' tools to an observability platform, then 20+ of them moved to one codebase configured by JSON.",
+    "description": "The integrations that connect an observability platform to enterprise customers' monitoring, ticketing and collaboration tools. I built more than 40 of them as serverless services on AWS, first one by one, then moving 20+ of them to one codebase shared by every customer and configured by JSON, which cut the setup of an integration from 2–3 days to 1–2 hours.",
+    "tech": [
+      "Node.js",
+      "Serverless",
+      "AWS",
+      "Amazon SNS",
+      "Amazon SQS",
+      "DynamoDB",
+      "REST & OAuth",
+      "CloudWatch monitoring"
+    ],
     "links": {},
-    "featured": false,
-    "image": "/images/projects/integration-config-framework.svg",
+    "featured": true,
+    "image": "/images/projects/serverless-integration-platform.svg",
     "status": "complete",
-    "order": 4
+    "order": 4,
+    "problem": [
+      "Large enterprises run many operational tools that all need to work with the observability platform: PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems. Each customer needed its own integrations.",
+      "At first every new integration was a copy of an earlier one, tweaked for the next customer. That was slow and risky, and every customer-specific change meant a code edit and a deployment."
+    ],
+    "role": [
+      "I was the forward deployed engineer for custom solutions at an AI observability company. I designed and deployed more than 40 production serverless integrations, then designed and built the JSON configuration framework that 20+ of them moved to."
+    ],
+    "approach": [
+      "Each integration is a serverless service on AWS, and most of its logic lives in one Lambda function. The first diagram shows how an event travels through the platform. The second goes inside the function and shows how the integration itself works."
+    ],
+    "keyDecisions": [
+      {
+        "title": "One codebase, configured by JSON",
+        "explanation": "Instead of a copy per customer, one shared codebase reads a JSON configuration. A new integration or a customer-specific change became a configuration edit instead of new code."
+      },
+      {
+        "title": "The configuration travels in the webhook header",
+        "explanation": "The configuration lives in the observability platform, on the webhook that calls the integration, and the function reads the configuration that came with each webhook. Changing how an integration behaves meant editing the webhook, with nothing to redeploy."
+      },
+      {
+        "title": "SNS in front of SQS",
+        "explanation": "SQS alone gives the retries, but an SNS topic in front of it let us reroute payloads without the source platform sending them again. The same real payload could go to both QA and production, so a change could be tested on live data before it shipped."
+      },
+      {
+        "title": "Pilot with one customer first",
+        "explanation": "These were high-profile enterprise customers, so I piloted the framework with one customer, with full QA and deployments in low-traffic windows, before moving the rest."
+      }
+    ],
+    "outcome": [
+      "More than 40 integrations ran in production. The 20+ on the shared codebase served 8 enterprise customers, setting one up went from 2–3 days to 1–2 hours, and configuration changes no longer needed a deployment.",
+      "The framework also led to the next step: the AI-assisted integration builder, which generates an integration's JSON configuration from a plain-language request."
+    ],
+    "outcomeStats": [
+      {
+        "value": "40+",
+        "label": "Production integrations"
+      },
+      {
+        "value": "20+",
+        "label": "On one codebase"
+      },
+      {
+        "value": "8",
+        "label": "Enterprise customers"
+      },
+      {
+        "value": "1–2 h",
+        "label": "Setup, down from 2–3 days"
+      }
+    ],
+    "doDifferently": [
+      "The configuration had no validation: nothing checked the JSON before it reached the function. Today I would define a schema for it and check every configuration against it before it is saved, so a mistake is caught before it reaches a live integration."
+    ],
+    "documentation": [
+      {
+        "heading": "Documentation for different audiences",
+        "paragraphs": [
+          "Different readers need different documents. The architecture diagram and the flowchart above work for most people: they show what the parts are, what happens and in what order.",
+          "Engineers who build, test or support an integration usually need more: which service makes each call, what comes back, and which calls are optional. For them I use sequence diagrams. Writing for both audiences is something I have a lot of practice with, so here is the same platform again, documented for a more technical reader."
+        ]
+      },
+      {
+        "heading": "The architecture as a sequence",
+        "paragraphs": [
+          "This follows one event from the source platform to the third-party tool. The work inside the Lambda function is kept to one step, \"Process the payload\", so the hand-offs between services stay easy to follow."
+        ],
+        "media": ["architecture-sequence"]
+      },
+      {
+        "heading": "The Lambda function as a sequence",
+        "paragraphs": [
+          "This zooms in on the Lambda function and opens up that one step. The boxes marked \"Opt\" are calls that only happen when they are needed, such as renewing a token, and the last box shows the three requests it can send: create, update or delete."
+        ],
+        "media": ["lambda-sequence"]
+      }
+    ],
+    "approachMedia": ["architecture", "lambda-flow"],
+    "media": [
+      {
+        "type": "image",
+        "id": "architecture",
+        "src": "/images/projects/diagrams/serverless-architecture.png",
+        "alt": "AWS architecture of one integration, top to bottom. The source platform sends a webhook with configuration headers to API Gateway. The payload goes to S3, then SNS, then SQS, then a Lambda function, which calls the third-party platform. SQS moves a message that still fails after 3 retries to a dead-letter queue. The Lambda function reads and writes an OAuth token cache in S3, and connects to DynamoDB and Parameter Store. A dashed brace around the whole path points to CloudWatch logs and alarms.",
+        "width": 836,
+        "height": 1150,
+        "caption": "Architecture — one integration on AWS",
+        "description": [
+          "It starts with an event in the observability platform, which sends a webhook to API Gateway. The webhook carries the event's payload, with the integration's JSON configuration in a header. API Gateway answers 401 Unauthorized when the API key is missing or wrong.",
+          "The payload is stored in S3, then SNS and SQS pass a message to the Lambda function, with the configuration inside it. Receiving an event and processing it are separate steps, so a slow or failing third-party tool doesn't hold up the webhook.",
+          "The Lambda function is the only part that talks to the customer's tool. S3 also holds its OAuth token, and DynamoDB tracks each payload and works as a cache. The configuration holds no secrets: API keys travel in the webhook header, and the more sensitive secrets stay in AWS Systems Manager Parameter Store.",
+          "When a run fails, SQS retries it up to three times before the message moves to a dead-letter queue. Every run writes logs to CloudWatch, which raises an alarm only when failures repeat within one minute, so a single failure doesn't alert anyone."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "lambda-flow",
+        "src": "/images/projects/diagrams/serverless-lambda-flow.png",
+        "alt": "Flowchart of the code inside the Lambda function. It receives an event and fetches the payload from S3. If the payload is not valid, it logs the error to CloudWatch and stops. Otherwise it does an initial mapping, and logs the error and stops if that fails. It then gets the access token from S3 and, if the token is not valid, renews it with the third-party platform. It checks the DynamoDB cache and, if that is not enough, looks the record up in the third-party platform. It then decides whether to create, update or delete, builds that request and sends it to the third-party platform.",
+        "width": 960,
+        "height": 2520,
+        "caption": "Lambda flow — what the integration's code does",
+        "description": [
+          "On the shared codebase, the same code runs for every customer. What changes is the JSON configuration that arrives with each message. It has two parts: field mappings, which say where each value in the payload goes in the customer's tool, and business rules, which say what to do depending on what the payload contains.",
+          "The function first fetches the payload from S3, checks it and maps its fields. If the payload isn't valid or the mapping fails, it logs the error and stops, before anything reaches the customer's tool.",
+          "Next it gets access to the tool, because the later steps may need to call it. Depending on the tool, that means an API key or OAuth. With OAuth, it reuses the token stored in S3 and renews it only when it is no longer valid. Then it looks for an existing record, such as a ticket: first in the DynamoDB cache and, when that isn't enough, through the tool's own API.",
+          "Now it can decide whether to create, update or delete. An update goes to the ticket that already exists, but a new ticket has to land in the right place: one team's queue, or several, depending on the payload. Those rules differ for every customer, and they are the main value of the configuration: changing them is an edit to the webhook, not a code change.",
+          "This is the typical flow. Simpler integrations skipped some of these steps, and a few outliers were much more complex."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "architecture-sequence",
+        "src": "/images/projects/diagrams/serverless-architecture-sequence.png",
+        "alt": "Sequence diagram of the architecture, with seven participants: source platform, API Gateway, S3, SNS, SQS, Lambda function and third-party platform. The source platform sends a webhook with configuration headers to API Gateway, which stores the payload in S3 and responds. S3 notifies SNS of the new payload, SNS queues the message in SQS, and SQS triggers the Lambda function with it. The function reads the payload from S3, processes it and sends the request to the third-party platform. A note on SQS says that after 3 failed retries the message goes to the dead-letter queue.",
+        "width": 2368,
+        "height": 962,
+        "caption": "Architecture sequence — the calls between services"
+      },
+      {
+        "type": "image",
+        "id": "lambda-sequence",
+        "src": "/images/projects/diagrams/serverless-lambda-sequence.png",
+        "alt": "Sequence diagram of the Lambda function with SQS, S3, DynamoDB, the third-party platform and CloudWatch. The function receives an event from SQS and fetches the payload from S3. If the payload is not valid, it logs the error to CloudWatch and stops. It does an initial mapping, and logs the error and stops if that fails. It gets the access token from S3 and, if it is not valid, renews it with the third-party platform. It checks the DynamoDB cache and, if that is not enough, looks the record up in the third-party platform. Last, it sends a create, update or delete request.",
+        "width": 1711,
+        "height": 1822,
+        "caption": "Lambda sequence — the calls the function makes"
+      }
+    ]
   },
   {
     "slug": "terraform-provisioning",
@@ -97,44 +246,6 @@
     "order": 5
   },
   {
-    "slug": "serverless-integration-platform",
-    "title": "Serverless integration platform",
-    "summary": "40+ production-grade serverless integrations connecting enterprise customers' monitoring, ticketing and collaboration tools.",
-    "description": "Large enterprises run dozens of operational tools that all need to feed one observability platform. I designed and deployed more than 40 production-grade serverless integration microservices connecting PagerDuty, Splunk, Salesforce, Jira, ServiceNow, Slack, Zendesk, OpenText and custom on-premises systems. Each one handles customer-specific authentication with OAuth or API keys, caches OAuth tokens, keeps dedicated data persistence where a workflow needs it, and is monitored in AWS CloudWatch.",
-    "tech": ["Node.js", "Serverless", "AWS", "REST & OAuth", "CloudWatch monitoring"],
-    "links": {},
-    "featured": true,
-    "image": "/images/projects/serverless-integration-platform.svg",
-    "status": "complete",
-    "order": 6,
-    "media": [
-      {
-        "type": "image",
-        "src": "/images/projects/diagrams/reference-architecture.png",
-        "alt": "AWS reference architecture in six layers. An authenticated user reaches the frontend through Route 53, CloudFront, AWS WAF and Amplify. The frontend calls an API Gateway application endpoint whose Lambda services generate integrations, read templates, and get or set integrations. Generation requests go through an SQS queue to a generation handler Lambda that calls Claude on Amazon Bedrock. DynamoDB tables store generations, templates and integrations. A separate processing layer receives JSON webhooks over HTTPS at a processor endpoint: a webhook processor saves payloads to S3 and queues them in SQS, and an orchestration processor runs one action Lambda per step, tracking state in DynamoDB. Amazon CloudWatch with X-Ray, logs, metrics, RUM, alarms and SNS notifications covers observability.",
-        "width": 2440,
-        "height": 2340,
-        "caption": "Reference architecture — my redesign of the concept",
-        "description": [
-          "The reference architecture from my redesign of the concept; the integrations run in its processing layer, on the right. A JSON webhook arrives over HTTPS at an API Gateway endpoint, and a webhook processor stores the payload in S3 and queues it in SQS.",
-          "An orchestration processor then works through the integration's steps, invoking one action Lambda per step and tracking progress in a DynamoDB state table. CloudWatch logs and metrics, X-Ray traces, alarms and SNS notifications cover monitoring."
-        ]
-      },
-      {
-        "type": "image",
-        "src": "/images/projects/diagrams/integration-processing.png",
-        "alt": "Two swimlane diagrams. Webhook processing: a client sends a JSON webhook to Amazon API Gateway, which rejects an invalid API key with a 401 error and otherwise invokes the webhook processor. The processor saves the payload to an S3 bucket and sends a message to the SQS payload queue, answering with a 500 error if either step fails and a 200 JSON response on success. Integration processing: the SQS queue triggers the orchestrator processor, which reads the current state from the DynamoDB state tracker, the webhook payload from S3 and the integration configuration from DynamoDB, then invokes the action processor for the current step. On success it updates the tracker with the step's status and continues while there are more steps.",
-        "width": 3680,
-        "height": 2020,
-        "caption": "Webhook and integration processing — step by step",
-        "description": [
-          "The two halves of a run. Webhook processing accepts a JSON webhook only with a valid API key, stores the payload in S3 and queues it in SQS, then answers with a 401, a 500 that names the step that failed, or a 200.",
-          "Integration processing then works step by step: the orchestrator loads the run's state, the stored payload and the integration's configuration, invokes the action processor for the current step, records the result in the state tracker and moves on while steps remain."
-        ]
-      }
-    ]
-  },
-  {
     "slug": "headless-cms-sleep-brand",
     "title": "Headless CMS for a sleep brand",
     "summary": "A custom headless CMS on Magento that took campaign changes from 1–2 weeks to same day.",
@@ -144,7 +255,7 @@
     "featured": false,
     "image": "/images/projects/headless-cms-sleep-brand.svg",
     "status": "complete",
-    "order": 7
+    "order": 6
   },
   {
     "slug": "travel-commerce-storefront",
@@ -156,6 +267,6 @@
     "featured": false,
     "image": "/images/projects/travel-commerce-storefront.svg",
     "status": "complete",
-    "order": 8
+    "order": 7
   }
 ]

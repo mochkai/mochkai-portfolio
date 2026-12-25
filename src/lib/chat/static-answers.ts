@@ -111,6 +111,20 @@ const TECH_SYNONYMS: readonly (readonly [string, string])[] = [
   ["infrastructure as code", "iac"],
 ];
 
+/**
+ * Other names a project is asked about by, keyed by its slug, in the normalized form produced by
+ * {@link normalize}. A merged project keeps the names of the one folded into it: the JSON-driven
+ * configuration framework is now the second chapter of the serverless integration platform (#87).
+ */
+const PROJECT_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  "serverless-integration-platform": [
+    "json driven configuration framework",
+    "configuration framework",
+    "config framework",
+    "integration config framework",
+  ],
+};
+
 /** Words ignored when comparing a question with project titles. */
 const TITLE_STOP_WORDS = new Set(["this", "with", "from", "that", "for", "the", "and"]);
 
@@ -365,8 +379,8 @@ function roleSource(role: StaticBotContent["experience"][number]): ChatSource {
 }
 
 /**
- * Finds the project a question names: by its title or slug, or by at least two distinctive
- * words of its title ("the integration builder").
+ * Finds the project a question names: by its title, slug or one of its {@link PROJECT_ALIASES},
+ * or by at least two distinctive words of its title ("the integration builder").
  *
  * @param question - The normalized question.
  * @param projects - The projects, in display order (the first wins a tie).
@@ -382,7 +396,12 @@ function findProject(
     const title = normalize(project.title);
     const slug = normalize(project.slug);
     let score = 0;
-    if (hasPhrase(question, title) || hasPhrase(question, slug)) {
+    const aliases = PROJECT_ALIASES[project.slug] ?? [];
+    if (
+      hasPhrase(question, title) ||
+      hasPhrase(question, slug) ||
+      aliases.some((alias) => hasPhrase(question, alias))
+    ) {
       score = 100;
     } else {
       const titleWords = title
