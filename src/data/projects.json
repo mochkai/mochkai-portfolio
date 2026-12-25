@@ -117,7 +117,7 @@
     "keyDecisions": [
       {
         "title": "One codebase, configured by JSON",
-        "explanation": "Instead of a copy per customer, one shared codebase reads a JSON configuration. A new integration or a customer-specific change became a configuration edit instead of new code."
+        "explanation": "Instead of a copy per customer, one shared codebase reads a JSON configuration. A new integration or a customer-specific change usually became a configuration edit instead of new code. When a customer needed something the configuration couldn't do yet, we built it as a new feature of the shared codebase, not as a one-off. It then became part of the configuration for other customers too, and that is how the platform grew."
       },
       {
         "title": "The configuration travels in the webhook header",
