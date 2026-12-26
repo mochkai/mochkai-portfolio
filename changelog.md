@@ -6,7 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Four new project pages, each a full case study with its own illustration and diagrams, in `src/data/projects.json`:
+  - Alert latency and zero-downtime EU migration (#94), `/projects/latency-eu-migration`.
+  - Login prototypes and identity migration (#93), `/projects/login-prototypes`.
+  - Configurable signage player and UI builder (#91), `/projects/signage-player`.
+  - Design review app for architecture firms (#92), `/projects/design-review-app`.
+
 ### Changed
+
+- Five project pages rewritten as full case studies, in the same structure as the platform and builder pages:
+  - Customer provisioning automation is now "Provisioning automation and disaster recovery" (#88) and tells both halves of the story: the failed recovery and the guided tool that fixed it.
+  - Headless CMS for a sleep brand (#89) says who did what: designed by the owner, built with the team, with marketing owning the results.
+  - Travel commerce storefront (#90) no longer claims the back-end integrations: the owner designed them and a back-end colleague built most of the server side.
+  - This portfolio (#96) explains how a change is built and how content reaches the page.
+  - code-factory (#97) describes the current direction (LangGraph with TypeScript, a web interface and an office view of the agents) and says that none of it is built yet.
+- 22 new diagrams drawn in Lucid, one document per project (`public/images/projects/diagrams/`).
+- Projects are ordered with the four new pages in place: own projects first, then the rest from newest to oldest.
 
 - AI-assisted integration builder page rewritten as a full case study (#86), in `src/data/projects.json`:
   - The proof of concept is now a short introduction. The page is about the owner's redesign around an AI agent (LangGraph, Claude on Amazon Bedrock, RAG), and says it is at the design stage. The project's status is `active`, and its technologies list the redesign's stack.

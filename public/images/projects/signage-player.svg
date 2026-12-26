@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Illustration: one player showing different layouts on several screens">
+<defs><radialGradient id="g" cx="0.5" cy="0.45" r="0.7"><stop offset="0" stop-color="#0b2440"/><stop offset="1" stop-color="#0e1420"/></radialGradient></defs>
+<rect width="1200" height="675" fill="url(#g)"/>
+<g stroke="#12304d" stroke-width="1" opacity="0.6"><path d="M75 0V675" /><path d="M150 0V675" /><path d="M225 0V675" /><path d="M300 0V675" /><path d="M375 0V675" /><path d="M450 0V675" /><path d="M525 0V675" /><path d="M600 0V675" /><path d="M675 0V675" /><path d="M750 0V675" /><path d="M825 0V675" /><path d="M900 0V675" /><path d="M975 0V675" /><path d="M1050 0V675" /><path d="M1125 0V675" /><path d="M0 75H1200" /><path d="M0 150H1200" /><path d="M0 225H1200" /><path d="M0 300H1200" /><path d="M0 375H1200" /><path d="M0 450H1200" /><path d="M0 525H1200" /><path d="M0 600H1200" /></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="420" y="150" width="360" height="220" rx="16" stroke="#39a8ff" stroke-width="6"/><path d="M572 215l70 45-70 45z" stroke="#39a8ff" stroke-width="6"/><path d="M600 370v50M530 420h140" stroke="#39a8ff" stroke-width="6"/>
+<rect x="120" y="230" width="220" height="140" rx="12" stroke="#7cc7ff" stroke-width="4"/><path d="M145 262h80v50h-80zM250 270h60M250 300h60M145 342h165" stroke="#7cc7ff" stroke-width="4"/>
+<rect x="860" y="230" width="220" height="140" rx="12" stroke="#7cc7ff" stroke-width="4"/><path d="M885 262h170M885 292h100M990 290h65v50h-65zM885 322h70" stroke="#7cc7ff" stroke-width="4"/>
+<path d="M230 390v110h740v-110M600 440v60" stroke="#0071bc" stroke-width="3" stroke-dasharray="10 12"/>
+</g>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Illustration: traffic moving from one data centre to another through a proxy">
+<defs><radialGradient id="g" cx="0.5" cy="0.45" r="0.7"><stop offset="0" stop-color="#0b2440"/><stop offset="1" stop-color="#0e1420"/></radialGradient></defs>
+<rect width="1200" height="675" fill="url(#g)"/>
+<g stroke="#12304d" stroke-width="1" opacity="0.6"><path d="M75 0V675" /><path d="M150 0V675" /><path d="M225 0V675" /><path d="M300 0V675" /><path d="M375 0V675" /><path d="M450 0V675" /><path d="M525 0V675" /><path d="M600 0V675" /><path d="M675 0V675" /><path d="M750 0V675" /><path d="M825 0V675" /><path d="M900 0V675" /><path d="M975 0V675" /><path d="M1050 0V675" /><path d="M1125 0V675" /><path d="M0 75H1200" /><path d="M0 150H1200" /><path d="M0 225H1200" /><path d="M0 300H1200" /><path d="M0 375H1200" /><path d="M0 450H1200" /><path d="M0 525H1200" /><path d="M0 600H1200" /></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="130" y="180" width="200" height="90" rx="12" stroke="#7cc7ff" stroke-width="4"/><rect x="130" y="290" width="200" height="90" rx="12" stroke="#7cc7ff" stroke-width="4"/><rect x="130" y="400" width="200" height="90" rx="12" stroke="#7cc7ff" stroke-width="4"/>
+<rect x="870" y="180" width="200" height="90" rx="12" stroke="#39a8ff" stroke-width="6"/><rect x="870" y="290" width="200" height="90" rx="12" stroke="#39a8ff" stroke-width="6"/><rect x="870" y="400" width="200" height="90" rx="12" stroke="#39a8ff" stroke-width="6"/>
+<path d="M165 225h40M165 335h40M165 445h40M905 225h40M905 335h40M905 445h40" stroke="#7cc7ff" stroke-width="4"/>
+<circle cx="600" cy="335" r="95" stroke="#39a8ff" stroke-width="6"/><path d="M600 275v60l42 26" stroke="#7cc7ff" stroke-width="4"/>
+<path d="M355 335h125M720 335h125" stroke="#0071bc" stroke-width="3" stroke-dasharray="10 12"/><path d="M462 317l20 18-20 18M827 317l20 18-20 18" stroke="#7cc7ff" stroke-width="4"/>
+</g>
+</svg>
