@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- AI-assisted integration builder page rewritten as a full case study (#86), in `src/data/projects.json`:
+  - The proof of concept is now a short introduction. The page is about the owner's redesign around an AI agent (LangGraph, Claude on Amazon Bedrock, RAG), and says it is at the design stage. The project's status is `active`, and its technologies list the redesign's stack.
+  - Problem, my role, approach, four key decisions (JSON to a schema, a visual editor, templates first, reviewed knowledge), outcome, what I'd do differently, and six Documentation sections.
+  - The "40–50%" technical debt estimate is gone from this page.
+  - 14 new diagrams drawn in Lucid ("No-Code Integration Platform", `public/images/projects/diagrams/builder-*.png`), each beside the text that explains it: overview, agent flow, architecture, application workflow, eight API calls, webhook processing and integration processing. They replace `reference-architecture.png`, the old `builder-application-workflow.png` and `integration-processing.png`.
 - Project pages show the Documentation open (#87): a project page is the full write-up, so the "Read the full write-up" disclosure is gone. `ProjectDocumentation` renders a card that lists the sections, then every section with its media. README and DESIGN.md updated.
 - Serverless integration platform page rewritten as a full case study (#87), in `src/data/projects.json`:
   - Problem, my role, approach, key decisions (one codebase configured by JSON, the configuration in the webhook header, a one-customer pilot), outcome with four numbers, what I'd do differently (the configuration had no validation) and a Documentation section.
