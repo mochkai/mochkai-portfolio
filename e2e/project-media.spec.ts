@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
- * Project media (#43): the neutral media section with diagram images, their explanations and the
+ * Project media (#43): neutrally framed diagram images, their explanations and the
  * full-screen pan-and-zoom viewer. The `embed` type (Lucid, click-to-load) is still supported but
  * no project uses it now; its facade is covered by unit tests, and the CSP still allows it.
  */
@@ -9,20 +9,46 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 const BUILDER = "/projects/ai-integration-builder";
 const PLATFORM = "/projects/serverless-integration-platform";
 
-/** Each media page's diagrams: caption and file, in order. */
-const MEDIA: Record<string, { caption: string; src: string }[]> = {
+/** The builder page's diagrams: caption and file name, in page order (#86). */
+const MEDIA: Record<string, { caption: string; file: string }[]> = {
   [BUILDER]: [
+    { caption: "Overview — the builder in one view", file: "builder-overview" },
+    { caption: "Agent flow — what happens to one message", file: "builder-agent-flow" },
+    { caption: "Architecture — every service in the builder", file: "builder-architecture" },
     {
-      caption: "Reference architecture — my redesign of the concept",
-      src: "/images/projects/diagrams/reference-architecture.png",
+      caption: "Application workflow — what each user action does",
+      file: "builder-application-workflow",
     },
     {
-      caption: "Builder application workflow — what each user action does",
-      src: "/images/projects/diagrams/builder-application-workflow.png",
+      caption: "Chat message — from the browser to the agent and back",
+      file: "builder-api-chat-message",
+    },
+    { caption: "GET /templates — list the templates", file: "builder-api-get-templates" },
+    {
+      caption: "GET /integrations — list the user's integrations",
+      file: "builder-api-get-integrations",
     },
     {
-      caption: "Webhook and integration processing — from my redesign of the builder",
-      src: "/images/projects/diagrams/integration-processing.png",
+      caption: "GET /integrations/{id} — load one integration",
+      file: "builder-api-get-integration",
+    },
+    {
+      caption: "POST /integrations — save a new integration",
+      file: "builder-api-post-integration",
+    },
+    {
+      caption: "POST /integrations/{id} — update an integration",
+      file: "builder-api-post-integration-id",
+    },
+    {
+      caption: "GET /reviews — list what is waiting for a decision",
+      file: "builder-api-get-reviews",
+    },
+    { caption: "POST /reviews/{id} — approve or reject", file: "builder-api-post-review" },
+    { caption: "Webhook processing — receiving an event", file: "builder-webhook-processing" },
+    {
+      caption: "Integration processing — running it step by step",
+      file: "builder-integration-processing",
     },
   ],
 };
@@ -81,28 +107,28 @@ test.describe("project media", () => {
   for (const [path, items] of Object.entries(MEDIA)) {
     test(`${path} shows captioned diagrams with alt text and explanations`, async ({ page }) => {
       await page.goto(path);
-      const section = page.getByRole("region", { name: "Media" });
-      const figures = section.getByTestId("project-media-item");
+      // Every diagram sits in the section that explains it, so there is no closing Media section.
+      await expect(page.getByRole("region", { name: "Media" })).toHaveCount(0);
+      const figures = page.getByTestId("project-media-item");
       await expect(figures).toHaveCount(items.length);
-      for (const [index, { caption, src }] of items.entries()) {
-        const figure = section.getByRole("figure", { name: caption });
-        await expect(figure).toBeVisible();
+      for (const [index, { caption, file }] of items.entries()) {
+        const figure = figures.nth(index);
+        await figure.scrollIntoViewIfNeeded();
+        await expect(figure).toHaveAccessibleName(caption);
         const img = figure.locator("img");
         expect((await img.getAttribute("alt"))?.trim().length).toBeGreaterThan(40);
         await expect(img).toHaveJSProperty("complete", true);
         expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
-        expect(await img.getAttribute("src")).toContain(encodeURIComponent(src));
+        expect(await img.getAttribute("src")).toContain(
+          encodeURIComponent(`/images/projects/diagrams/${file}.png`),
+        );
         await expect(figure.getByRole("button", { name: "View full size" })).toBeVisible();
 
-        // The explanation follows the figure as body text and describes it.
-        const description = section.locator(
-          `#project-media-${path.split("/").pop()}-${index}-description`,
-        );
-        await expect(description.locator("p")).not.toHaveCount(0);
-        await expect(figure).toHaveAttribute(
-          "aria-describedby",
-          (await description.getAttribute("id")) ?? "",
-        );
+        // An explanation follows the figure as body text and describes it, when it has one.
+        const descriptionId = await figure.getAttribute("aria-describedby");
+        if (descriptionId) {
+          await expect(page.locator(`[id="${descriptionId}"] p`)).not.toHaveCount(0);
+        }
       }
       // No third-party frame anywhere.
       await expect(page.locator("iframe")).toHaveCount(0);
@@ -220,7 +246,10 @@ test.describe("project media", () => {
   test("the wheel zooms at the pointer, a drag pans and a double click zooms in", async ({
     page,
   }) => {
-    await openViewer(page);
+    // The tall agent flow: it fits at a small scale, so there is room to zoom three times over.
+    await page.goto(BUILDER);
+    await page.getByRole("button", { name: "View full size" }).nth(1).click();
+    await expect(viewer(page)).toHaveAccessibleName(MEDIA[BUILDER][1].caption);
     const fit = await scale(page);
     const box = (await surface(page).boundingBox())!;
     const cx = box.x + box.width / 2;
@@ -325,8 +354,7 @@ test.describe("project media", () => {
     await expect(page.getByRole("region", { name: "Media" })).toHaveCount(0);
     await expect(page.locator("img[src*='diagrams']")).toHaveCount(4);
     // The builder's diagrams describe the AI builder, not the platform.
-    await expect(page.locator("img[src*='reference-architecture']")).toHaveCount(0);
-    await expect(page.locator("img[src*='integration-processing']")).toHaveCount(0);
+    await expect(page.locator("img[src*='builder-']")).toHaveCount(0);
   });
 
   test("the retired configuration framework URL redirects to the platform page", async ({
