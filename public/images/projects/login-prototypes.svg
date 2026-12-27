@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Illustration: one login form reused for several brands">
+<defs><radialGradient id="g" cx="0.5" cy="0.45" r="0.7"><stop offset="0" stop-color="#0b2440"/><stop offset="1" stop-color="#0e1420"/></radialGradient></defs>
+<rect width="1200" height="675" fill="url(#g)"/>
+<g stroke="#12304d" stroke-width="1" opacity="0.6"><path d="M75 0V675" /><path d="M150 0V675" /><path d="M225 0V675" /><path d="M300 0V675" /><path d="M375 0V675" /><path d="M450 0V675" /><path d="M525 0V675" /><path d="M600 0V675" /><path d="M675 0V675" /><path d="M750 0V675" /><path d="M825 0V675" /><path d="M900 0V675" /><path d="M975 0V675" /><path d="M1050 0V675" /><path d="M1125 0V675" /><path d="M0 75H1200" /><path d="M0 150H1200" /><path d="M0 225H1200" /><path d="M0 300H1200" /><path d="M0 375H1200" /><path d="M0 450H1200" /><path d="M0 525H1200" /><path d="M0 600H1200" /></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="430" y="130" width="340" height="410" rx="18" stroke="#39a8ff" stroke-width="6"/><circle cx="600" cy="220" r="42" stroke="#39a8ff" stroke-width="6"/><path d="M530 312c14-40 126-40 140 0" stroke="#7cc7ff" stroke-width="4"/>
+<rect x="475" y="345" width="250" height="46" rx="10" stroke="#7cc7ff" stroke-width="4"/><rect x="475" y="410" width="250" height="46" rx="10" stroke="#7cc7ff" stroke-width="4"/><path d="M500 433h8M530 433h8M560 433h8M590 433h8" stroke="#7cc7ff" stroke-width="4"/><path d="M540 495h120" stroke="#39a8ff" stroke-width="6"/>
+<rect x="130" y="200" width="200" height="270" rx="16" stroke="#7cc7ff" stroke-width="4"/><circle cx="230" cy="262" r="26" stroke="#7cc7ff" stroke-width="4"/><path d="M165 330h130M165 370h130M200 420h60" stroke="#7cc7ff" stroke-width="4"/>
+<rect x="870" y="200" width="200" height="270" rx="16" stroke="#7cc7ff" stroke-width="4"/><circle cx="970" cy="262" r="26" stroke="#7cc7ff" stroke-width="4"/><path d="M905 330h130M905 370h130M940 420h60" stroke="#7cc7ff" stroke-width="4"/>
+<path d="M350 335h60M790 335h60" stroke="#0071bc" stroke-width="3" stroke-dasharray="10 12"/>
+</g>
+</svg>

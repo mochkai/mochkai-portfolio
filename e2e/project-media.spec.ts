@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
@@ -52,6 +54,44 @@ const MEDIA: Record<string, { caption: string; file: string }[]> = {
     },
   ],
 };
+
+/** The parts of a project entry these tests read. */
+interface ProjectEntry {
+  slug: string;
+  approachMedia?: string[];
+  documentation?: { media?: string[] }[];
+  media?: { id: string; caption: string; src: string }[];
+}
+
+/** The pages whose diagrams are checked against the content file (#88 to #94, #96, #97). */
+const DATA_DRIVEN_SLUGS = [
+  "mochkai-portfolio",
+  "code-factory",
+  "latency-eu-migration",
+  "terraform-provisioning",
+  "login-prototypes",
+  "headless-cms-sleep-brand",
+  "travel-commerce-storefront",
+  "signage-player",
+  "design-review-app",
+];
+
+const PROJECTS = JSON.parse(
+  readFileSync(join(__dirname, "../src/data/projects.json"), "utf8"),
+) as ProjectEntry[];
+
+for (const slug of DATA_DRIVEN_SLUGS) {
+  const project = PROJECTS.find((entry) => entry.slug === slug)!;
+  // Page order: the approach's diagrams, then each Documentation section's.
+  const ids = [
+    ...(project.approachMedia ?? []),
+    ...(project.documentation ?? []).flatMap((section) => section.media ?? []),
+  ];
+  MEDIA[`/projects/${slug}`] = ids.map((id) => {
+    const { caption, src } = project.media!.find((item) => item.id === id)!;
+    return { caption, file: src.replace(/^.*\/|\.png$/g, "") };
+  });
+}
 
 /** The first figure's "View full size" button. */
 function viewButton(page: Page): Locator {
@@ -312,7 +352,7 @@ test.describe("project media", () => {
   for (const width of [375, 768, 1280, 1920]) {
     test(`fits ${width} px without horizontal scrolling`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      for (const path of [PLATFORM, BUILDER]) {
+      for (const path of [PLATFORM, ...Object.keys(MEDIA)]) {
         await page.goto(path);
         for (const frame of await page.getByTestId("media-image-frame").all()) {
           const box = (await frame.boundingBox())!;
@@ -321,19 +361,13 @@ test.describe("project media", () => {
         }
         expect(await overflow(page), `${path} at ${width}px`).toBeLessThanOrEqual(0);
       }
+      await page.goto(BUILDER);
       await viewButton(page).click();
       const dialog = (await viewer(page).boundingBox())!;
       expect(dialog.width).toBeLessThanOrEqual(width);
       expect(await overflow(page)).toBeLessThanOrEqual(0);
     });
   }
-
-  test("/projects/mochkai-portfolio has no media section", async ({ page }) => {
-    await page.goto("/projects/mochkai-portfolio");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Media" })).toHaveCount(0);
-    await expect(page.locator("img[src*='diagrams']")).toHaveCount(0);
-  });
 
   test("the platform page shows its own four diagrams without opening anything", async ({
     page,

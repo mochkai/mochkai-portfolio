@@ -3,7 +3,7 @@
     "slug": "mochkai-portfolio",
     "title": "This portfolio",
     "summary": "The site you are on: a Next.js portfolio with an RPG skill map, built issue by issue with a team of Claude Code agents.",
-    "description": "A personal portfolio framed as a game, kept clean enough to skim in 30 seconds: a title screen, a quest log of roles, completed quests for projects and a character sheet with a pannable, zoomable skill map in two layouts. It is built with Next.js (App Router), React, TypeScript and Tailwind CSS. Content lives in JSON validated with zod at build time and is also served by a small read-only JSON API, with privacy rules enforced in code: no dates and no personal contact details leave the server. I build it with an agentic workflow in Claude Code: each GitHub issue becomes a spec, coder, tester and reviewer subagents implement and check it, and every change lands as a reviewed pull request backed by unit and Playwright end-to-end tests.",
+    "description": "A personal portfolio framed as a game, kept clean enough to skim in 30 seconds: a title screen, a quest log of roles, completed quests for projects and a character sheet with a skill map you can pan and zoom. It is built with Next.js, React, TypeScript and Tailwind CSS. I build it with a team of AI coding agents, one GitHub issue at a time, and I review every change before it goes live.",
     "tech": [
       "Next.js",
       "React",
@@ -18,21 +18,181 @@
     "featured": true,
     "image": "/images/projects/mochkai-portfolio.svg",
     "order": 1,
-    "status": "active"
+    "status": "active",
+    "problem": [
+      "Most portfolios are either plain enough to forget or so decorated that the work is hard to find. I wanted one with a personality that a recruiter could still skim in 30 seconds.",
+      "I also wanted a real project to practise building software with AI agents, with the same care I'd expect from a team: a written spec, tests, a review and a changelog."
+    ],
+    "role": [
+      "It is my own project. I decide what gets built, write or agree each spec, review every pull request and approve the merge. Claude Code agents write most of the code, tests and first reviews."
+    ],
+    "approach": [
+      "Every change starts as a GitHub issue. Once the spec is agreed, three agents with separate jobs take over: one writes the code, one tests it and one reviews it. I see the result as a pull request with a live preview.",
+      "The first diagram follows a change from issue to live site. The second follows the content, from the files I edit to the pages you read."
+    ],
+    "approachMedia": ["build-workflow", "content-flow"],
+    "keyDecisions": [
+      {
+        "title": "Content is data, checked before it ships",
+        "explanation": "Roles, projects and skills live in JSON files, not inside the pages. Each file is checked against a schema when the site is built, so a missing field or a broken reference stops the build instead of reaching a visitor."
+      },
+      {
+        "title": "Privacy rules live in code",
+        "explanation": "The site shows no contact details, and dates appear only where I choose to show them. Private fields are removed on the server before a page or the public API uses the data, so nobody has to remember to leave them out."
+      },
+      {
+        "title": "A game theme you can skim",
+        "explanation": "The game look is a layer on top of an ordinary structure: clear headings, short summaries and normal links. If you ignore the theme, you still have a readable CV."
+      },
+      {
+        "title": "Agents with separate jobs",
+        "explanation": "The agent that writes the code isn't the one that approves it. Separate testing and review catch mistakes the first agent would miss, and the last decision is always mine."
+      }
+    ],
+    "outcome": [
+      "The site you are on is the result. It has a skill map in two layouts, a chat assistant, a small read-only API, and unit and browser tests that I run on every change.",
+      "The way of working has been as useful as the site. It is the starting point for code-factory, my project for running a team of coding agents."
+    ],
+    "doDifferently": [
+      "I'd agree the structure of a project page before writing any of them. The early ones were a paragraph each, and I had to go back and turn them into full case studies."
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "build-workflow",
+        "src": "/images/projects/diagrams/portfolio-build-workflow.png",
+        "alt": "Flowchart of how a change is built. A GitHub issue leads to a spec I agree to. A coder agent writes the code and a tester agent runs the tests. If the tests fail, the findings go back to the coder. If they pass, a reviewer agent checks the diff, and anything it does not approve also goes back to the coder. An approved change becomes a pull request with a changelog entry, then a Netlify deploy preview. I review the code and the preview. If it is not good to merge, the findings go back to the coder. If it is, a merge commit updates the live site.",
+        "width": 924,
+        "height": 4930,
+        "caption": "Build workflow — from GitHub issue to live site",
+        "description": [
+          "There are three checks before anything goes live: the tests, the reviewer agent and me. Each one can send the work back.",
+          "The deploy preview matters most for visual changes. It is a full copy of the site with the change applied, so I can try it on my phone before I merge."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "content-flow",
+        "src": "/images/projects/diagrams/portfolio-content-flow.png",
+        "alt": "Flowchart of the site's content. Content in JSON files is checked against a schema. If it is not valid, the build fails. If it is, it goes into a read-only content layer, which feeds the built-in chat answers and a step that removes private fields. The website pages and the read-only JSON API use the data after that step. Visitors see the pages, the API and the chat answers.",
+        "width": 1120,
+        "height": 2000,
+        "caption": "Content flow — from my files to the page",
+        "description": [
+          "Pages never read the files directly. They ask a small content layer, so I could move the content to a CMS later without changing the pages.",
+          "Private fields are taken out in one place, before both the pages and the API."
+        ]
+      }
+    ]
   },
   {
     "slug": "code-factory",
     "title": "code-factory",
-    "summary": "A self-hosted harness for Claude coding agents that takes a task through plan, code, test, review and a pull request, with a CLI and API to see and steer it.",
-    "description": "code-factory is in early, active development. The published design runs coding agents (Claude Code, with Codex as an alternative) in hardened sandbox containers and takes each task from a GitHub issue through plan, code, test, review and a pull request. A LangGraph graph orchestrates the steps, Postgres records every event, and a CLI and an HTTP API let you watch and steer the work. So far it has a reviewed design plan; the first milestone, a scaffold with configuration and doctor commands, tests and CI, is next. The design is still evolving as I learn what a team of agents needs to be useful day to day.",
-    "tech": ["Python", "LangGraph", "Agentic workflows", "Claude Code & Cursor"],
+    "summary": "A self-hosted tool for running a team of AI coding agents, from GitHub issue to reviewed pull request, with an office view that shows who is working on what. In design.",
+    "description": "code-factory is my design for a self-hosted team of AI coding agents. You give an agent a GitHub issue, and it plans, codes and tests in an isolated container, then opens a pull request for you to review. A web interface shows what each agent is doing, including a pixel-art office where you can watch them work. It is in design: none of what this page describes is built yet.",
+    "tech": [
+      "TypeScript",
+      "LangGraph",
+      "Next.js",
+      "PostgreSQL",
+      "Docker",
+      "Agentic workflows",
+      "Claude Code & Cursor"
+    ],
     "links": {
       "repo": "https://github.com/mochkai/code-factory"
     },
     "featured": false,
     "image": "/images/projects/code-factory.svg",
     "order": 2,
-    "status": "active"
+    "status": "active",
+    "problem": [
+      "I already build this site with coding agents, and they are good at the work. What's missing is the view from above: which agent is busy, what it is doing, and whether it is waiting for me.",
+      "Safety is the other half. An agent runs commands and reads text written by other people, so I don't want it running freely on my own computer."
+    ],
+    "role": [
+      "This is my own project, and I'm designing all of it. The design has already been through several versions, and the plan is public in the repository."
+    ],
+    "approach": [
+      "The first diagram shows the path a task will take. It is close to how a careful team works: plan, code, test, review, and a person who makes the final decision.",
+      "The second shows how the agents will report what they are doing. Each one sends a small status message to a central place, and the interface draws the team from those messages."
+    ],
+    "approachMedia": ["task-flow", "agent-status"],
+    "keyDecisions": [
+      {
+        "title": "The agent never merges",
+        "explanation": "The work always ends as a pull request. An agent can open one and another agent can review it, but only a person merges."
+      },
+      {
+        "title": "Each agent works in its own container",
+        "explanation": "The code an agent runs stays in a sandbox, with a short list of network addresses it may reach. GitHub access stays outside the sandbox, so an agent that is misled can do less damage."
+      },
+      {
+        "title": "LangGraph and TypeScript",
+        "explanation": "The steps, the retries and the points where it waits for me map well to a graph. Using TypeScript for both the workflow and the web interface keeps the project in one language."
+      },
+      {
+        "title": "Status is a simple message",
+        "explanation": "Agents report through a small skill that sends basic status, probably as JSON. The office view needs nothing else, so it could show agents from other tools too."
+      }
+    ],
+    "outcome": [
+      "Nothing on this page is built yet. What exists is the design plan and a lot of learning from the versions before it.",
+      "The next step is the smallest version that works: one agent, one issue, one pull request."
+    ],
+    "doDifferently": [
+      "I started from the machinery: containers, queues and a command line. Now I'd start from what I want to see and control as the person running the team, and let that decide the rest. The office view came out of that change."
+    ],
+    "documentation": [
+      {
+        "heading": "The planned architecture",
+        "paragraphs": [
+          "The web interface and the worker that runs the agents share one database and never call each other directly. If the interface restarts, the work carries on.",
+          "The worker is the only part that talks to GitHub. The sandbox can reach the AI model and very little else."
+        ],
+        "media": ["architecture"]
+      }
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "task-flow",
+        "src": "/images/projects/diagrams/factory-task-flow.png",
+        "alt": "Flowchart of a planned task. I assign a GitHub issue to an agent. The agent plans the work and codes in a sandbox, and the tests run automatically. If they fail, the findings go back to the agent, which codes again. If they pass, a draft pull request is opened and a reviewer agent checks it. Anything it does not approve goes back to the agent. Once approved, I review it on GitHub and merge it.",
+        "width": 880,
+        "height": 4210,
+        "caption": "Task flow — from issue to reviewed pull request",
+        "description": [
+          "A task can go back to the agent twice over: when the tests fail and when the reviewer agent finds a problem. The number of rounds will be limited, so an agent that is stuck asks for help instead of trying forever.",
+          "I appear twice, at the start and at the end. Everything between is the agents' job."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "agent-status",
+        "src": "/images/projects/diagrams/factory-agent-status.png",
+        "alt": "Diagram of planned status reporting. A planner, a coder and a reviewer agent all use a status-reporting skill, which sends a small JSON message to a central status service. The service feeds a pixel-art office and a task list, and I use both to watch and step in.",
+        "width": 1360,
+        "height": 1570,
+        "caption": "Agent status — how the office knows who is doing what",
+        "description": [
+          "Every agent uses the same skill, so the interface doesn't need to know how each agent works inside.",
+          "The office and the task list are two views of the same messages: one to see at a glance, one for the detail."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "architecture",
+        "src": "/images/projects/diagrams/factory-architecture.png",
+        "alt": "Diagram of the planned architecture. I use a web UI in the browser. The web UI reads and writes tasks and events in Postgres, and so does a LangGraph worker. The worker exchanges issues and pull requests with GitHub and runs one step at a time in a sandbox container. The container reaches Claude or Codex through an allow-listed network.",
+        "width": 960,
+        "height": 2320,
+        "caption": "Planned architecture — the parts and how they connect",
+        "description": [
+          "The sandbox sits between the worker and the AI model. Code written by an agent runs only there."
+        ]
+      }
+    ]
   },
   {
     "slug": "ai-integration-builder",
@@ -154,8 +314,8 @@
         "id": "overview",
         "src": "/images/projects/diagrams/builder-overview.png",
         "alt": "Overview of the builder in six layers. A user works in the frontend layer (Next.js, React, Tailwind and React Flow), which exchanges data with the API layer (API Gateway and Lambda). The API layer exchanges data with the data layer (DynamoDB) and the AI layer (a LangGraph agent, Claude on Bedrock, and RAG), and the AI layer also reads and writes the data layer. Separately, a webhook payload enters the processing layer (API Gateway, Lambda, S3, SQS and DynamoDB), which reads from the data layer. The frontend, API, AI and processing layers all report to the observability layer (CloudWatch and SNS).",
-        "width": 1482,
-        "height": 800,
+        "width": 2843,
+        "height": 1520,
         "caption": "Overview — the builder in one view",
         "description": [
           "There are two ways in. A user builds an integration on the left: the editor talks to the API, and the API talks to the AI agent and the database. A webhook runs a saved integration on the right.",
@@ -167,8 +327,8 @@
         "id": "agent-flow",
         "src": "/images/projects/diagrams/builder-agent-flow.png",
         "alt": "Flowchart of the AI agent. It receives a message from a queue, loads the chat and draft from DynamoDB, and asks Claude on Bedrock to choose the next step. If it needs a tool, it runs one and returns to that choice with the result. The four tools are search knowledge, load schema, fetch product docs from the web, and save new knowledge. Without a tool to run, it checks whether the request is clear and writes a question if not. If a template fits as is, it uses it. Otherwise it drafts a workflow and checks it against the schema, trying up to three times with the errors added to the prompt, and explains the problem if all three fail. It then saves the chat and draft and streams the reply, and the user replies or approves. Saving new knowledge goes through a review agent, then a human when the verdict is not clear, and content is stored if approved or discarded if not.",
-        "width": 1320,
-        "height": 2240,
+        "width": 2560,
+        "height": 4400,
         "caption": "Agent flow — what happens to one message",
         "description": [
           "The agent is built with LangGraph, a framework for AI agents that work in steps, and uses Claude on Amazon Bedrock. For each message it loads the conversation and the current draft, then decides what to do next.",
@@ -183,8 +343,8 @@
         "id": "architecture",
         "src": "/images/projects/diagrams/builder-architecture.png",
         "alt": "AWS architecture in six layers. Frontend: an authenticated user reaches the application through Route 53, CloudFront with WAF, and Amplify, with login through Cognito. API: a WebSocket API for the assistant chat, and an application endpoint with Lambda services for templates, integrations and reviews. AI: a session router checks messages with Bedrock Guardrails and puts them in an SQS FIFO queue for the Agent Worker, which uses Claude on Bedrock, a schema in S3, a knowledge base stored in S3 Vectors, and product documentation from the web; a Template Sync function copies template changes into the knowledge base. Data: DynamoDB tables for integrations, templates, conversations and reviews. Processing: a webhook processor saves payloads to S3 and queues them in SQS, and an orchestration processor runs one action Lambda per step, tracks state in DynamoDB and sends failed messages to their own queue. Observability: CloudWatch with X-Ray, RUM, logs, metrics, alarms and SNS.",
-        "width": 3000,
-        "height": 2340,
+        "width": 5920,
+        "height": 4600,
         "caption": "Architecture — every service in the builder",
         "description": [
           "Frontend: users sign in with Amazon Cognito. The application is hosted on Amplify behind CloudFront, with a firewall (WAF) in front.",
@@ -199,8 +359,8 @@
         "id": "application-workflow",
         "src": "/images/projects/diagrams/builder-application-workflow.png",
         "alt": "Flowchart of the editor's user actions in a Next.js application. New resets the workflow editor. Load lists the tenant's integrations, gets the chosen one and converts it into React Flow nodes. Save converts the canvas into an integration and creates or updates it. Ask AI opens the assistant chat, attaches the current workflow if there is one, sends the message and shows the streamed reply; when the reply has a draft and the user approves it, the draft is loaded into the editor, and otherwise the user writes a reply. Edit code opens the integration in a JSON editor and applies any changes. Every path returns to the React Flow editor, where adding, configuring, moving and linking nodes updates the workflow configuration.",
-        "width": 3070,
-        "height": 3760,
+        "width": 6060,
+        "height": 7440,
         "caption": "Application workflow — what each user action does",
         "description": [
           "The top half shows the five things a user can do from the toolbar: start a new integration, load one, save it, ask the AI, or edit the JSON directly. Every path ends back in the editor.",
@@ -213,8 +373,8 @@
         "id": "api-chat-message",
         "src": "/images/projects/diagrams/builder-api-chat-message.png",
         "alt": "Swimlane diagram of one chat message. The client sends a message with the current workflow to the WebSocket API, which invokes the session router. If the token is not valid, the client gets a not signed in error. The router then checks the message with Bedrock Guardrails and, if it is not allowed, the client gets a message blocked error. Otherwise the message goes to the SQS FIFO agent queue, which triggers the Agent Worker. The worker runs the agent and streams the reply through the WebSocket API to the client, which shows the reply and draft.",
-        "width": 2000,
-        "height": 1370,
+        "width": 4000,
+        "height": 2740,
         "caption": "Chat message — from the browser to the agent and back",
         "description": [
           "The Session Router does the quick checks first: is the user signed in, and is the message allowed? A blocked message never reaches the agent.",
@@ -226,8 +386,8 @@
         "id": "api-get-templates",
         "src": "/images/projects/diagrams/builder-api-get-templates.png",
         "alt": "Swimlane diagram of GET /templates. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Get Template Service, which queries the DynamoDB templates table. With no entries the client gets a 404, and otherwise a 200 with the list as JSON.",
-        "width": 1360,
-        "height": 1370,
+        "width": 2720,
+        "height": 2740,
         "caption": "GET /templates — list the templates",
         "description": ["The simplest call: it reads the templates a user can start from."]
       },
@@ -236,8 +396,8 @@
         "id": "api-get-integrations",
         "src": "/images/projects/diagrams/builder-api-get-integrations.png",
         "alt": "Swimlane diagram of GET /integrations. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Get Integration Service. A request with an ID continues in the GET integration by ID flow. Without one, the service scans the DynamoDB integrations table, filtered by tenant and permissions, for IDs and names only. With no entries the client gets a 404, and otherwise a 200 with the list as JSON.",
-        "width": 1360,
-        "height": 1570,
+        "width": 2720,
+        "height": 3140,
         "caption": "GET /integrations — list the user's integrations",
         "description": [
           "The list is filtered by customer and by the user's permissions, and holds only IDs and names. The full integration is loaded when the user picks one."
@@ -248,8 +408,8 @@
         "id": "api-get-integration",
         "src": "/images/projects/diagrams/builder-api-get-integration.png",
         "alt": "Swimlane diagram of GET /integrations/{id}. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Get Integration Service. A request without an ID continues in the GET integrations flow. If the user has no permission for the integration, the client gets a 403. Otherwise the service gets the full entry from DynamoDB, and the client gets a 404 if it does not exist or a 200 with the entry as JSON.",
-        "width": 1360,
-        "height": 1770,
+        "width": 2720,
+        "height": 3540,
         "caption": "GET /integrations/{id} — load one integration",
         "description": [
           "Being signed in isn't enough here: the service also checks that this user may see this integration."
@@ -260,8 +420,8 @@
         "id": "api-post-integration",
         "src": "/images/projects/diagrams/builder-api-post-integration.png",
         "alt": "Swimlane diagram of POST /integrations. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Set Integration Service. A request with an ID continues in the POST integration with ID flow. Without one, the service puts a new entry in the DynamoDB integrations table. If saving fails the client gets a 500, and otherwise a 200 with the entry as JSON.",
-        "width": 1360,
-        "height": 1570,
+        "width": 2720,
+        "height": 3140,
         "caption": "POST /integrations — save a new integration",
         "description": [
           "A request without an ID creates a new integration, and the answer includes the ID it was given."
@@ -272,8 +432,8 @@
         "id": "api-post-integration-id",
         "src": "/images/projects/diagrams/builder-api-post-integration-id.png",
         "alt": "Swimlane diagram of POST /integrations/{id}. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Set Integration Service. A request without an ID continues in the POST integration flow. If the user has no permission for the integration, the client gets a 403. Otherwise the service updates the entry in DynamoDB, and the client gets a 500 if saving fails or a 200 with the entry as JSON.",
-        "width": 1360,
-        "height": 1770,
+        "width": 2720,
+        "height": 3540,
         "caption": "POST /integrations/{id} — update an integration",
         "description": [
           "With an ID, the same service updates the existing integration, after checking that this user may change it."
@@ -284,8 +444,8 @@
         "id": "api-get-reviews",
         "src": "/images/projects/diagrams/builder-api-get-reviews.png",
         "alt": "Swimlane diagram of GET /reviews, for the team only. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Review Service. A user who is not a reviewer gets a 403. Otherwise the service queries the DynamoDB reviews table for pending reviews, and the client gets a 500 if reading fails or a 200 with the list as JSON.",
-        "width": 1360,
-        "height": 1770,
+        "width": 2720,
+        "height": 3540,
         "caption": "GET /reviews — list what is waiting for a decision"
       },
       {
@@ -293,8 +453,8 @@
         "id": "api-post-review",
         "src": "/images/projects/diagrams/builder-api-post-review.png",
         "alt": "Swimlane diagram of POST /reviews/{id}, for the team only. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Review Service. A user who is not a reviewer gets a 403. Otherwise the service updates the review's status in DynamoDB, and the client gets a 500 if that fails. Approved content is embedded and stored in the knowledge base, rejected content is not, and the client gets a 200 with the entry as JSON.",
-        "width": 1680,
-        "height": 1970,
+        "width": 3360,
+        "height": 3940,
         "caption": "POST /reviews/{id} — approve or reject",
         "description": [
           "The decision is recorded either way. Only approved content is added to the knowledge base, where the agent can find it from then on."
@@ -305,8 +465,8 @@
         "id": "webhook-processing",
         "src": "/images/projects/diagrams/builder-webhook-processing.png",
         "alt": "Swimlane diagram of webhook processing. A client sends a JSON webhook to API Gateway, which answers 401 when the API key is not valid and otherwise invokes the webhook processor. The processor saves the payload to an S3 bucket and answers 500 if that fails. It then sends a message to the SQS payload queue, and answers 500 if that fails or 200 on success.",
-        "width": 1680,
-        "height": 1400,
+        "width": 3360,
+        "height": 2800,
         "caption": "Webhook processing — receiving an event",
         "description": [
           "This part does as little as possible: check the API key, store the payload, put a message in the queue and answer. The sender isn't kept waiting while the integration runs.",
@@ -318,8 +478,8 @@
         "id": "integration-processing",
         "src": "/images/projects/diagrams/builder-integration-processing.png",
         "alt": "Swimlane diagram of integration processing. A message in the SQS payload queue triggers the orchestration processor, which reads the current state from the DynamoDB state tracker, the webhook payload from S3 and the integration's configuration from DynamoDB, then invokes the action processor for the current step. On success it marks the step complete. If there are more steps, it puts a message back in the queue for the next one, and otherwise it marks the run complete. When a step fails it goes back to the queue, for up to three tries. After that the run is marked failed, the message is saved in a failed messages queue and the team is alerted through CloudWatch and SNS.",
-        "width": 2640,
-        "height": 2410,
+        "width": 5280,
+        "height": 4820,
         "caption": "Integration processing — running it step by step",
         "description": [
           "The orchestrator runs one step at a time. It loads the state of the run, the payload and the integration's configuration, then calls the Lambda function for that step. Each kind of action has its own function, so adding a new action doesn't touch the others.",
@@ -432,8 +592,8 @@
         "id": "architecture",
         "src": "/images/projects/diagrams/serverless-architecture.png",
         "alt": "AWS architecture of one integration, top to bottom. The source platform sends a webhook with configuration headers to API Gateway. The payload goes to S3, then SNS, then SQS, then a Lambda function, which calls the third-party platform. SQS moves a message that still fails after 3 retries to a dead-letter queue. The Lambda function reads and writes an OAuth token cache in S3, and connects to DynamoDB and Parameter Store. A dashed brace around the whole path points to CloudWatch logs and alarms.",
-        "width": 836,
-        "height": 1150,
+        "width": 1582,
+        "height": 2204,
         "caption": "Architecture — one integration on AWS",
         "description": [
           "It starts with an event in the observability platform, which sends a webhook to API Gateway. The webhook carries the event's payload, with the integration's JSON configuration in a header. API Gateway answers 401 Unauthorized when the API key is missing or wrong.",
@@ -447,8 +607,8 @@
         "id": "lambda-flow",
         "src": "/images/projects/diagrams/serverless-lambda-flow.png",
         "alt": "Flowchart of the code inside the Lambda function. It receives an event and fetches the payload from S3. If the payload is not valid, it logs the error to CloudWatch and stops. Otherwise it does an initial mapping, and logs the error and stops if that fails. It then gets the access token from S3 and, if the token is not valid, renews it with the third-party platform. It checks the DynamoDB cache and, if that is not enough, looks the record up in the third-party platform. It then decides whether to create, update or delete, builds that request and sends it to the third-party platform.",
-        "width": 960,
-        "height": 2520,
+        "width": 1840,
+        "height": 4959,
         "caption": "Lambda flow — what the integration's code does",
         "description": [
           "On the shared codebase, the same code runs for every customer. What changes is the JSON configuration that arrives with each message. It has two parts: field mappings, which say where each value in the payload goes in the customer's tool, and business rules, which say what to do depending on what the payload contains.",
@@ -479,39 +639,700 @@
     ]
   },
   {
+    "slug": "latency-eu-migration",
+    "title": "Alert latency and zero-downtime EU migration",
+    "summary": "Alert-to-ticket time cut to 30–45 seconds for a major retailer, and a move from US to EU data centres with no dropped payloads.",
+    "description": "A major retailer had been promised about one minute from alert to ticket, while the standard agreement at the AI observability company allowed five. I worked on every part of the path until it took 30–45 seconds. The last part was a year-long move from US to EU data centres, done without the customer changing anything and without losing a single payload.",
+    "tech": [
+      "AWS",
+      "Amazon SQS",
+      "Serverless",
+      "REST & OAuth",
+      "CloudWatch monitoring",
+      "Data migration"
+    ],
+    "image": "/images/projects/latency-eu-migration.svg",
+    "problem": [
+      "When something breaks at a large retailer, the ticket has to reach the right team quickly. This customer had been promised about one minute from alert to ticket. Our standard agreement was five minutes, and they were seeing delays.",
+      "Part of the delay was distance, because their services ran in US data centres. Moving them to the EU was risky: the customer couldn't change the API addresses they were using, so the switch had to happen in DNS, where changes are cached and take time to spread."
+    ],
+    "role": [
+      "I built the custom inbound and outbound parts and the proxy used for the migration. For the core pipeline, I worked with the engineering team on workarounds for this customer's case."
+    ],
+    "approach": [
+      "I worked on three parts of the path at the same time: how alerts come in, what happens in the core pipeline, and how tickets go out. The first diagram shows them.",
+      "The migration came last. The second diagram shows how a proxy let us prove the EU setup with real traffic before touching DNS."
+    ],
+    "approachMedia": ["latency-path", "cutover-steps"],
+    "keyDecisions": [
+      {
+        "title": "Work on the whole path",
+        "explanation": "No single part explained the delay. Working on inbound, pipeline and outbound together closed the gap in a way that fixing one of them could not."
+      },
+      {
+        "title": "A proxy before the DNS switch",
+        "explanation": "The proxy forwarded payloads to the EU: test traffic first, then live traffic. By the time we changed DNS, the EU setup had already been doing the real work."
+      },
+      {
+        "title": "A way back at every step",
+        "explanation": "If something had gone wrong, the proxy could still send every payload to the right place. Nobody had to bet on a single moment."
+      }
+    ],
+    "outcome": [
+      "Alerts became tickets in 30–45 seconds, inside the one-minute promise and far below the five-minute agreement.",
+      "The customer moved to the EU with no downtime, no dropped payloads and nothing to change on their side."
+    ],
+    "outcomeStats": [
+      {
+        "value": "30–45 s",
+        "label": "from alert to ticket"
+      },
+      {
+        "value": "5 min",
+        "label": "allowed by the standard agreement"
+      },
+      {
+        "value": "0",
+        "label": "payloads dropped in the move"
+      }
+    ],
+    "doDifferently": [
+      "I'd measure each part of the path separately from day one. With a time for every step, it is easier to choose what to fix first and to show the customer what changed."
+    ],
+    "documentation": [
+      {
+        "heading": "The migration, stage by stage",
+        "paragraphs": [
+          "The customer sent its alerts to the same address the whole time. What changed was where that address led.",
+          "In the third stage, live payloads already went through the proxy into the EU queues while DNS still pointed at the old setup. The DNS switch only removed a step."
+        ],
+        "media": ["cutover-stages"]
+      }
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "latency-path",
+        "src": "/images/projects/diagrams/latency-path.png",
+        "alt": "Diagram of the path from alert to ticket. The retailer's alerts go through a custom inbound ingestion step, where alerts are taken in faster, then the core alert pipeline, with workarounds, then a custom outbound ticketing step, where tickets are created faster, and reach the retailer's ticketing tool. It takes 30 to 45 seconds end to end.",
+        "width": 1040,
+        "height": 1840,
+        "caption": "Latency path — three places to save time",
+        "description": [
+          "The orange steps are the ones I built for this customer. The blue one is the core product, where the changes were made with the engineering team."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "cutover-steps",
+        "src": "/images/projects/diagrams/latency-cutover-steps.png",
+        "alt": "Flowchart of the migration. With the US services live, a proxy to the EU is built and test payloads are forwarded. If the EU results are not correct, the EU setup is fixed and tested again. When they are, live payloads are forwarded to the EU. If the customer is not confident, problems are fixed while DNS stays as it is. When the customer is confident, DNS is switched to the EU, which is then live with nothing dropped.",
+        "width": 880,
+        "height": 2800,
+        "caption": "Cutover — prove it first, switch last",
+        "description": [
+          "The DNS switch, the riskiest step, comes last, when there is little left to discover.",
+          "The customer made the final call. We switched only once they were happy with the live results."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "cutover-stages",
+        "src": "/images/projects/diagrams/latency-cutover-stages.png",
+        "alt": "Four stages of the migration. One, before: the retailer sends to an API URL that leads to the US services. Two, test traffic: the retailer's traffic is unchanged, while test payloads go through the proxy to the EU SQS queues and services. Three, live traffic via proxy: the same API URL now leads to the proxy, then the EU queues and services. Four, DNS switched: the same API URL leads straight to the EU queues and services, and the proxy is kept for rollback.",
+        "width": 3360,
+        "height": 1624,
+        "caption": "Cutover stages — where the traffic goes in each one",
+        "description": [
+          "The first two boxes for the retailer never change. That was the rule the whole migration was built around.",
+          "The dashed path in the last stage is the way back, which was never needed."
+        ]
+      }
+    ],
+    "links": {},
+    "featured": false,
+    "status": "complete",
+    "order": 5
+  },
+  {
     "slug": "terraform-provisioning",
-    "title": "Customer provisioning automation",
-    "summary": "Terraform automation that cut enterprise customer onboarding by 80%.",
-    "description": "Onboarding a new enterprise customer took 6–8 weeks of manual provisioning. I automated the process with Terraform, describing each customer's infrastructure as code so environments are created the same way every time and every change can be reviewed. Onboarding dropped to 1–2 weeks, and the approach became the new working standard for the Custom Solutions team.",
+    "title": "Provisioning automation and disaster recovery",
+    "summary": "A guided command-line tool and Terraform that deploy every customer integration to two regions, and cut onboarding from 6–8 weeks to 1–2.",
+    "description": "At an AI observability company, customer integrations were deployed by hand. A major AWS outage showed the cost: some integrations had never been deployed to the backup region. I built a guided command-line tool on top of Terraform that deploys the same stack to a primary and a backup region every time. Disaster recovery worked when we tested it, and onboarding a customer went from 6–8 weeks to 1–2.",
     "tech": ["Terraform & IaC", "AWS", "Git"],
     "links": {},
     "featured": false,
     "image": "/images/projects/terraform-provisioning.svg",
     "status": "complete",
-    "order": 5
+    "order": 6,
+    "problem": [
+      "During a major AWS outage, all our customers were offline for a full day, and their payloads had to be replayed afterwards. The disaster recovery plan should have moved them to a backup region, but it didn't work as intended.",
+      "The cause was our own process. Every deployment was manual, and many integrations had never been deployed to the backup region because someone had to remember to do it. The same manual work also made onboarding slow: 6–8 weeks for a new customer."
+    ],
+    "role": [
+      "I traced the failure back to the manual deployments, then designed and built the replacement: the Terraform deployment process and the command-line tool that guides developers through it."
+    ],
+    "approach": [
+      "The first diagram shows the old way, and how one forgotten step stayed hidden until the day it mattered. The second shows the new one, where that step no longer exists."
+    ],
+    "approachMedia": ["before", "after"],
+    "keyDecisions": [
+      {
+        "title": "Fix the process, not the people",
+        "explanation": "We could have asked everyone to be more careful, or added a checklist. I removed the chance to forget instead: nobody had to deploy to a region by hand again."
+      },
+      {
+        "title": "One tool that guides the developer",
+        "explanation": "Terraform is powerful, but it takes time to learn. The command-line tool asks the questions and does the rest, so a developer can build and deploy a stack without being a Terraform expert."
+      },
+      {
+        "title": "Always two regions",
+        "explanation": "The tool asks whether the customer is in the US or the EU, then always deploys to a primary and a backup region there. There is no option to skip the backup."
+      }
+    ],
+    "outcome": [
+      "From then on, every deployment reached both regions. We tested the new disaster recovery setup and it worked, and we never had to use it for real.",
+      "The everyday gain was bigger. Onboarding a customer went from 6–8 weeks to 1–2, and the process became the standard for the whole Custom Solutions team."
+    ],
+    "outcomeStats": [
+      {
+        "value": "80%",
+        "label": "less time to onboard a customer"
+      },
+      {
+        "value": "1–2 weeks",
+        "label": "to onboard, down from 6–8"
+      },
+      {
+        "value": "2 regions",
+        "label": "for every deployment"
+      }
+    ],
+    "doDifferently": [
+      "I'd test the failover on a schedule from the start. The gap in the old setup would have shown up in the first test, long before an outage found it."
+    ],
+    "documentation": [
+      {
+        "heading": "The same stack in two regions",
+        "paragraphs": [
+          "Each customer integration is a small serverless stack, the same one described on the serverless integration platform page. Terraform describes it once and creates it twice, so the two regions can't drift apart.",
+          "In normal use, all the traffic goes to the primary region. The backup is complete and ready, but receives traffic only on a failover."
+        ],
+        "media": ["two-regions"]
+      }
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "before",
+        "src": "/images/projects/diagrams/provisioning-before.png",
+        "alt": "Flowchart of the old process. For a new customer integration, AWS resources are created by hand and deployed manually to the primary region. If someone also deploys to the backup region, it is ready in both. If not, it is missing from the backup region, and when an AWS outage hits the primary region, failover is not possible and the payloads have to be replayed later.",
+        "width": 880,
+        "height": 2560,
+        "caption": "Before — deployed by hand, one region at a time",
+        "description": [
+          "The whole disaster recovery plan depended on the diamond in the middle, and on a person remembering it.",
+          "Nothing looked wrong on a normal day. The missing deployment showed only during an outage."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "after",
+        "src": "/images/projects/diagrams/provisioning-after.png",
+        "alt": "Flowchart of the new process. For a new customer integration, a developer runs the guided command-line tool. The tool asks whether the customer is in the US or the EU and builds the stack. Terraform deploys the stack to a primary region and a backup region, so the same stack is in both.",
+        "width": 880,
+        "height": 2160,
+        "caption": "After — one tool, always two regions",
+        "description": [
+          "The developer answers a few questions, and the tool takes it from there.",
+          "There is no decision about the backup region in this diagram, because there is no longer a decision to make."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "two-regions",
+        "src": "/images/projects/diagrams/provisioning-two-regions.png",
+        "alt": "Architecture diagram. A guided command-line tool drives Terraform, which creates the same stack in a primary and a backup region: API Gateway, S3, SNS, SQS and Lambda. The monitoring platform sends its normal traffic to the primary region, and to the backup region on failover. Either region then updates the third-party tool.",
+        "width": 2000,
+        "height": 2567,
+        "caption": "Two regions — one stack, created twice",
+        "description": [
+          "Solid lines are normal traffic, and dashed lines are used only on a failover.",
+          "Both columns come from the same Terraform code."
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "login-prototypes",
+    "title": "Login prototypes and identity migration",
+    "summary": "Branded login demos on a customer identity platform, from one reusable repository: proofs of concept that helped win customers, and 40+ prototypes to build from.",
+    "description": "As a consultant on a customer identity platform, I built working login and registration flows styled to look like each customer's own site. Before a sale, they were proofs of concept that helped a prospect decide. After it, they were prototypes the customer's engineers could build from. All of them came from one reusable repository, and the same projects included moving existing user accounts to the platform.",
+    "tech": [
+      "JavaScript",
+      "HTML & CSS",
+      "REST & OAuth",
+      "Identity & CIAM",
+      "Data migration",
+      "Prototyping"
+    ],
+    "image": "/images/projects/login-prototypes.svg",
+    "problem": [
+      "A login platform is hard to judge from a slide. Prospects wanted to see it working on something that looked like their own site before they committed.",
+      "New customers had a different need. Their engineers had to add the platform to a real site, and a working example is easier to follow than documentation alone."
+    ],
+    "role": [
+      "I built the proofs of concept and the prototypes, and kept the shared repository behind them. The sales team ran the sales, and brought me in once a prospect was serious. After the sale, I led the technical delivery for my customers, including the migration of their user data."
+    ],
+    "approach": [
+      "Every demo had the same core: registration and login connected to the platform's APIs, with the customer's look on top. So I kept that core in one repository and changed only what was different.",
+      "The first diagram shows how one repository served two purposes. The second shows what a visitor goes through when they log in."
+    ],
+    "approachMedia": ["prototypes", "login-flow"],
+    "keyDecisions": [
+      {
+        "title": "One repository for every demo",
+        "explanation": "Starting from a working base cut each build roughly in half, from 1–2 days to between half a day and a day."
+      },
+      {
+        "title": "Make it look like their site",
+        "explanation": "A prospect saw their own login page, running on the platform. That made the decision about their product, not about ours."
+      },
+      {
+        "title": "Two purposes, two names",
+        "explanation": "A proof of concept helps a prospect decide. A prototype is a reference for the engineers who build the real thing. Keeping them apart made it clear what each one was for."
+      }
+    ],
+    "outcome": [
+      "I built 10–15 proofs of concept, and about 80% of those prospects signed. The demos helped, alongside the work of the sales team.",
+      "Every customer I onboarded received at least one prototype, more than 40 in total."
+    ],
+    "outcomeStats": [
+      {
+        "value": "40+",
+        "label": "prototypes for customers' engineers"
+      },
+      {
+        "value": "10–15",
+        "label": "proofs of concept before a sale"
+      },
+      {
+        "value": "About 80%",
+        "label": "of those prospects signed"
+      },
+      {
+        "value": "Half",
+        "label": "the build time, roughly"
+      }
+    ],
+    "doDifferently": [
+      "I'd move the customer's look into a small settings file: colours, logo and fonts. Each demo still meant editing CSS by hand."
+    ],
+    "documentation": [
+      {
+        "heading": "Moving existing users",
+        "paragraphs": [
+          "Most customers already had users, so the new login had to know them from the first day. The migration moved those accounts to the platform.",
+          "The careful part is the mapping, because every customer stores user data in its own way. A small test import shows the mistakes while they are still cheap to fix."
+        ],
+        "media": ["migration"]
+      }
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "prototypes",
+        "src": "/images/projects/diagrams/login-prototypes.png",
+        "alt": "Flowchart of how a demo is made. When a login demo is needed, it starts from the reusable repository, is connected to the identity APIs and is styled to the customer's brand. For a prospect it is a proof of concept that helps them decide. For a customer it is a prototype their engineers build from.",
+        "width": 1360,
+        "height": 2320,
+        "caption": "Prototype workflow — one repository, two purposes",
+        "description": [
+          "Everything above the diamond is shared, and that is where the time was saved."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "login-flow",
+        "src": "/images/projects/diagrams/login-flow.png",
+        "alt": "Flowchart of login and registration. A visitor opens the login page. With an account, they use the branded login form. Without one, they use the branded sign-up form. The identity platform checks the details. If they are not valid, an error message is shown and the visitor starts again. If they are, a session is created and the visitor is logged in.",
+        "width": 924,
+        "height": 2480,
+        "caption": "Login and registration — what the visitor goes through",
+        "description": [
+          "The orange steps carry the customer's brand. The blue ones happen on the identity platform.",
+          "The visitor never sees the difference, which is the point."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "migration",
+        "src": "/images/projects/diagrams/login-migration.png",
+        "alt": "Flowchart of an identity migration. User accounts are exported from the existing user database, their fields are mapped to the new schema and a test batch is imported. If the accounts are not correct, the mapping is fixed and tried again. If they are, all accounts are imported, totals and samples are checked, the site is switched to the new login, and users log in as before.",
+        "width": 880,
+        "height": 2960,
+        "caption": "Identity migration — moving users to the new platform",
+        "description": [
+          "The site switches to the new login only after the full import has been checked."
+        ]
+      }
+    ],
+    "links": {},
+    "featured": false,
+    "status": "complete",
+    "order": 7
   },
   {
     "slug": "headless-cms-sleep-brand",
     "title": "Headless CMS for a sleep brand",
-    "summary": "A custom headless CMS on Magento that took campaign changes from 1–2 weeks to same day.",
-    "description": "At a direct-to-consumer sleep and lifestyle brand, storefront content was hardcoded, so every campaign waited for a developer release. After evaluating existing CMS options, I designed and built a custom headless CMS integrated with Magento. The marketing team could then manage storefront content, launch campaigns and run A/B tests on their own, often several times a day, and campaign turnaround went from 1–2 weeks to same-day delivery.",
-    "tech": ["PHP", "Magento", "JavaScript", "HTML & CSS"],
+    "summary": "A custom headless CMS on Magento that let marketing publish campaign changes the same day instead of waiting 1–2 weeks.",
+    "description": "At a direct-to-consumer sleep brand, storefront content was hardcoded, so every banner or promotion waited 1–2 weeks for a developer and a deployment. I designed a custom headless CMS for the Magento store, and my team and I built it in 2–3 months. Marketing could then edit, review, publish and A/B test content on their own, often several times a day.",
+    "tech": ["PHP", "Magento", "Headless CMS", "A/B testing", "JavaScript", "HTML & CSS", "MySQL"],
     "links": {},
     "featured": false,
     "image": "/images/projects/headless-cms-sleep-brand.svg",
     "status": "complete",
-    "order": 6
+    "order": 8,
+    "problem": [
+      "The content of the Magento storefront was written into the code. To change a banner, a developer had to edit a file and deploy the site.",
+      "Those changes waited behind other development work, so marketing waited 1–2 weeks for each one. The engineers, meanwhile, spent their time on content tickets instead of the product."
+    ],
+    "role": [
+      "I led the engineering team. I compared the options, designed the CMS, planned the work and wrote the tickets, and delegated a good part of the build to my direct reports. Marketing owned the campaigns and their results."
+    ],
+    "approach": [
+      "I separated the content from the store. Marketing works in an admin interface, and the storefront asks an API for the content it needs. Changing a page no longer means changing code.",
+      "The first diagram shows the parts. The second follows a campaign change from edit to live."
+    ],
+    "approachMedia": ["architecture", "publishing"],
+    "keyDecisions": [
+      {
+        "title": "Build, after looking at buying",
+        "explanation": "I looked at existing products first. They didn't fit well with Magento and our databases, cost too much for a company our size, and couldn't do the custom features marketing needed."
+      },
+      {
+        "title": "Versions, and a review before publishing",
+        "explanation": "Speed is only useful if it is safe. Every edit is a new version, and nothing goes live until someone reviews it and chooses to publish."
+      },
+      {
+        "title": "A/B testing built in",
+        "explanation": "Marketing could create two versions of a change, split visitors between them and compare the results in the analytics tool, with no help from a developer."
+      },
+      {
+        "title": "Content comes through an API",
+        "explanation": "The storefront fetches content as data, so publishing never needs a deployment."
+      }
+    ],
+    "outcome": [
+      "Campaign changes went from 1–2 weeks to the same day. Marketing made changes daily, and sometimes several times a day.",
+      "The engineers went back to working on the product and the platform."
+    ],
+    "outcomeStats": [
+      {
+        "value": "Same day",
+        "label": "for a campaign change, down from 1–2 weeks"
+      },
+      {
+        "value": "2–3 months",
+        "label": "to design and build it"
+      }
+    ],
+    "doDifferently": [
+      "Today I'd look much harder at buying. Headless CMS products have improved a lot since then, and one of them might now cover most of what we had to build."
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "architecture",
+        "src": "/images/projects/diagrams/cms-architecture.png",
+        "alt": "Diagram of the CMS. The marketing team makes edits and approvals in the CMS admin, which keeps versions in the CMS database and sends published blocks to a content API. The API gives the Magento storefront its content as data. The storefront also uses Magento's products and prices, and shows pages to shoppers. It sends A/B results to an analytics tool, where marketing compares the variants.",
+        "width": 1680,
+        "height": 1520,
+        "caption": "Architecture — content on one side, the store on the other",
+        "description": [
+          "Magento still runs the shop: products, prices and orders. The CMS handles only what marketing writes.",
+          "The loop on the left is the part marketing used most: publish, measure, and change again."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "publishing",
+        "src": "/images/projects/diagrams/cms-publishing.png",
+        "alt": "Flowchart of a campaign change. Marketing edits a content block, which is saved as a new version, and reviews the draft. If it is not approved, they edit it again. If it is approved and needs no A/B test, the version is published and the content API serves it, live with no deployment. For an A/B test, they create a second version, visitors are split between both, the results are compared in the analytics tool and the winner is kept.",
+        "width": 880,
+        "height": 3120,
+        "caption": "Publishing workflow — from edit to live",
+        "description": [
+          "The purple steps belong to marketing. No step needs a developer.",
+          "The A/B test is an optional branch, so a simple text change stays simple."
+        ]
+      }
+    ]
   },
   {
     "slug": "travel-commerce-storefront",
     "title": "Travel commerce storefront",
-    "summary": "A new booking and commerce channel for a global sightseeing tour operator, built from the ground up.",
-    "description": "A global sightseeing tour operator needed a new digital commerce channel. I architected and delivered it on Magento from the ground up, owning the storefront architecture, frontend development, backend integrations, booking and payment workflows, and localisation for international markets.",
+    "summary": "A direct sales channel for a global sightseeing tour operator, built from scratch by a team of two and launched in about 10 countries.",
+    "description": "A global sightseeing tour operator sold mainly through third parties and wanted its own online store. With one back-end developer, I built a new Magento sales channel from scratch and launched it in about 10 countries. I owned the storefront architecture and the front end, designed the integrations and the booking and payment workflows, and trained the client's team to run the content themselves.",
     "tech": ["Magento", "PHP", "JavaScript", "HTML & CSS"],
     "links": {},
     "featured": false,
     "image": "/images/projects/travel-commerce-storefront.svg",
     "status": "complete",
-    "order": 7
+    "order": 9,
+    "team": "Two people: me and one back-end developer",
+    "problem": [
+      "The operator sold its tours mainly through third-party sites and travel agents. It wanted to sell direct and keep more of the margin, but it had no online store of its own.",
+      "The store also had to work for each country, with content the operator's own staff could manage. Magento handles products well, but its built-in content tools were quite limited."
+    ],
+    "role": [
+      "I owned the storefront architecture and built the front end. I also designed the back-end integrations and the booking and payment workflows, and a back-end colleague built most of the server side. I trained the client's content team myself."
+    ],
+    "approach": [
+      "Every country got its own version of the store, but all of them share the same components underneath. The first diagram shows how the store is put together, and the second follows a traveller from choosing a tour to a confirmed booking."
+    ],
+    "approachMedia": ["architecture", "booking"],
+    "keyDecisions": [
+      {
+        "title": "One store view per country",
+        "explanation": "Magento can run several views of one store. Each country got its own view, with its own content, on a single codebase."
+      },
+      {
+        "title": "Reusable components with structured fields",
+        "explanation": "Staff updated text and images by filling in fields. The layout stayed in the component, so an edit couldn't break the page."
+      },
+      {
+        "title": "Accept some HTML, and teach it",
+        "explanation": "The more complex sections still needed HTML, which was a trade-off. I wrote a guide with ready-made templates to copy and adjust, and ran hands-on sessions with the content team."
+      }
+    ],
+    "outcome": [
+      "We launched the store in about 10 countries and handed it over to a content team that could run it themselves. My part ended there, so I have no sales figures to share."
+    ],
+    "outcomeStats": [
+      {
+        "value": "About 10",
+        "label": "countries at launch"
+      },
+      {
+        "value": "2 people",
+        "label": "built it from scratch"
+      }
+    ],
+    "doDifferently": [
+      "I'd use a headless CMS for the content. I built one on a later project, and it solves this same problem without asking anyone to touch HTML."
+    ],
+    "documentation": [
+      {
+        "heading": "How the client's team edits a page",
+        "paragraphs": [
+          "Most edits were simple: open the section, change the fields, save. The guide was for the rest. It had templates for each kind of complex section, so nobody had to start from an empty page."
+        ],
+        "media": ["content-editing"]
+      }
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "architecture",
+        "src": "/images/projects/diagrams/travel-architecture.png",
+        "alt": "Diagram of the store. Travellers use one of several store views, one for each country. All the views are built from the same reusable components, which the client's content team fills with text and images. The components run on the Magento core, which connects to a booking integration for the operator's booking system and a payment integration for the payment provider.",
+        "width": 1532,
+        "height": 1840,
+        "caption": "Architecture — one store, a view for each country",
+        "description": [
+          "Countries differ in content, not in code. A fix to a component reaches all of them at once.",
+          "The two integrations at the bottom connect the shop to the systems that hold the places and take the money."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "booking",
+        "src": "/images/projects/diagrams/travel-booking.png",
+        "alt": "Flowchart of a booking. A traveller opens the country store, chooses a tour and picks a date and number of people. The store checks the places left with the booking system. If there are none, it suggests other dates. If there are, the tour goes into the basket, the traveller enters details and payment, and the payment provider takes the payment. If it is not accepted, the store shows an error and the traveller tries again. If it is, the store creates the booking in the booking system and confirms it.",
+        "width": 1310,
+        "height": 3760,
+        "caption": "Booking and payment — from choosing a tour to a confirmed booking",
+        "description": [
+          "A tour isn't like a normal product: it has a date and a limited number of places. That is why the store checks places before anything goes into the basket.",
+          "The booking is created only after the payment is accepted."
+        ]
+      },
+      {
+        "type": "image",
+        "id": "content-editing",
+        "src": "/images/projects/diagrams/travel-content-editing.png",
+        "alt": "Flowchart of a content change. When a country page needs a change, the content team checks whether it is a simple section. If so, they fill in the fields. If not, they copy a template from the guide and adjust the HTML snippet. Either way, they save it in the country's store view, and the page is updated without a developer.",
+        "width": 880,
+        "height": 1680,
+        "caption": "Content editing — simple sections and complex ones",
+        "description": [
+          "The right-hand branch is the trade-off: it needs a little HTML, but the guide gives a starting point."
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "signage-player",
+    "title": "Configurable signage player and UI builder",
+    "summary": "One player for every client's screens, and a visual builder for the people who fill them. New-client setup went from about a month to a couple of days.",
+    "description": "A corporate digital signage company built a separate Flash program for every client, and only a developer could change one. I led the rebuild: a single player that reads a configuration, and a UI builder that lets content managers change the design, layout and text themselves. Setting up a new client went from about a month to a couple of days.",
+    "tech": ["Flash", "ActionScript", "PHP", "MySQL", "HTML & CSS", "Agile", "Team leadership"],
+    "team": "I led three developers in a wider team of five to six",
+    "image": "/images/projects/signage-player.svg",
+    "problem": [
+      "The company ran the screens inside its clients' offices that show internal communications. Every client had its own Flash program, built and changed by hand.",
+      "Only a developer could do that work. A new client took about a month to set up, and even a small change of text or layout joined the queue."
+    ],
+    "role": [
+      "I was the team lead. I designed both parts and built the configurable player myself. My three developers built most of the UI builder under my direction."
+    ],
+    "approach": [
+      "The programs were different, but they all did the same job. So I separated what was shared, which is the player, from what changed for each client, which became configuration. Then we gave content managers a tool to edit that configuration.",
+      "The two diagrams show the work before and after."
+    ],
+    "approachMedia": ["before", "after"],
+    "keyDecisions": [
+      {
+        "title": "One player, configured for each client",
+        "explanation": "A single program reads each client's configuration. A fix or a new feature is made once and is there for every client."
+      },
+      {
+        "title": "A builder for the people who own the content",
+        "explanation": "Content managers knew what the screens should say. With the builder, they could change the design, layout and text without asking a developer."
+      },
+      {
+        "title": "Old and new in the same sprints",
+        "explanation": "The old programs still needed care while we built their replacement. I introduced Agile sprints that covered both, so the rebuild never stopped the daily work."
+      }
+    ],
+    "outcome": [
+      "Setting up a new client went from about a month to a couple of days, with fewer mistakes along the way. Content managers no longer waited for a developer, and the developers got time back for other work.",
+      "It was also the first time I used an idea I have come back to ever since: when the same work is done again and again, turn it into configuration and give people a tool to edit it. The serverless integration platform and the AI integration builder grew from the same idea."
+    ],
+    "outcomeStats": [
+      {
+        "value": "Days, not weeks",
+        "label": "to set up a client, down from about a month"
+      },
+      {
+        "value": "1 player",
+        "label": "for every client"
+      }
+    ],
+    "doDifferently": [
+      "Flash was a normal choice for this at the time, but it tied the screens to one company's plugin. Today I'd build the player with web standards, so it would run on any device with a browser."
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "before",
+        "src": "/images/projects/diagrams/signage-before.png",
+        "alt": "Flowchart of the old way. For a new client or a change, a developer edits a Flash project, builds a player for that one client and installs it on the client's screens. A new client takes about a month.",
+        "width": 400,
+        "height": 1520,
+        "caption": "Before — a program for every client",
+        "description": ["Every step here needed a developer, for every client and every change."]
+      },
+      {
+        "type": "image",
+        "id": "after",
+        "src": "/images/projects/diagrams/signage-after.png",
+        "alt": "Diagram of the new way. A content manager sets the design, layout and text in a UI builder. The builder produces a separate configuration for each client. One configurable player reads each configuration and shows it on that client's screens.",
+        "width": 1360,
+        "height": 1520,
+        "caption": "After — builder, configuration, player",
+        "description": [
+          "The clients differ only in the middle row. Everything else is shared.",
+          "A new client is a new configuration, not a new program."
+        ]
+      }
+    ],
+    "links": {},
+    "featured": false,
+    "status": "complete",
+    "order": 10
+  },
+  {
+    "slug": "design-review-app",
+    "title": "Design review app for architecture firms",
+    "summary": "An iOS and Android app where architects and their clients discussed designs and explored them in an immersive 360° view. I was co-founder and CTO.",
+    "description": "I co-founded a start-up that helped architecture firms and their clients talk about designs. Our mobile app brought the discussion, the shared files and an immersive 360° view of the design into one place. I designed the system and built the front end and the iOS and Android apps, and we grew from one pilot firm to as many as ten.",
+    "tech": [
+      "iOS (Objective-C)",
+      "Android (Java)",
+      "JavaScript",
+      "HTML & CSS",
+      "PHP",
+      "MySQL",
+      "Prototyping"
+    ],
+    "team": "Me and one back-end developer, working with a 3D modelling team",
+    "image": "/images/projects/design-review-app.svg",
+    "problem": [
+      "Architects think in plans and drawings, and many of their clients can't read them. The result is a client who approves a design without really seeing it, and is surprised later.",
+      "Two colleagues had seen this first-hand at architecture firms and brought me the idea. I turned it into a product."
+    ],
+    "role": [
+      "I was co-owner and CTO. I designed the whole system and built the front end and both mobile apps, while one back-end developer built the server side with me. I also gave the product demos myself."
+    ],
+    "approach": [
+      "We put the design at the centre of the conversation. The 3D team made renders of the design, and the app turned them into a view the client could stand inside: move the phone, and you look around the room.",
+      "The diagram shows how the pieces fit together."
+    ],
+    "approachMedia": ["overview"],
+    "keyDecisions": [
+      {
+        "title": "Let clients look around, not read plans",
+        "explanation": "The immersive 360° view needs no training. You move the phone and see the room, which gives an architect and a client the same picture to talk about."
+      },
+      {
+        "title": "The discussion lives next to the design",
+        "explanation": "Messages and shared media sat in the same app as the view, so feedback stayed with the design instead of getting lost in emails."
+      },
+      {
+        "title": "Use an existing platform for the 360° view",
+        "explanation": "A web-based platform turned the 3D renders into the view we showed in the app. With two developers, that left our time for the product around it."
+      }
+    ],
+    "outcome": [
+      "The app went from one pilot firm to as many as ten architecture firms, on both iOS and Android."
+    ],
+    "outcomeStats": [
+      {
+        "value": "Up to 10",
+        "label": "architecture firms, from one pilot"
+      },
+      {
+        "value": "2 apps",
+        "label": "iOS and Android"
+      },
+      {
+        "value": "2 people",
+        "label": "built the technology"
+      }
+    ],
+    "doDifferently": [
+      "I'd start with one app that runs in the browser. We built and maintained two native apps with a very small team, and today a phone's browser can show a 360° view on its own."
+    ],
+    "media": [
+      {
+        "type": "image",
+        "id": "overview",
+        "src": "/images/projects/diagrams/design-review-overview.png",
+        "alt": "Diagram of the app. A 3D modelling team sends 3D renders to a 360° view platform, which gives the iOS and Android app its 360° view. Architects use the app to share and discuss, and clients use it to explore and comment. The app exchanges messages and files with a back-end service, which stores the discussions and shared media.",
+        "width": 1840,
+        "height": 1520,
+        "caption": "Overview — architects and clients around one design",
+        "description": [
+          "The two sides of the conversation use the same app and see the same view.",
+          "The 3D team worked outside the app. Its renders came in through the platform that turned them into a 360° view."
+        ]
+      }
+    ],
+    "links": {},
+    "featured": false,
+    "status": "complete",
+    "order": 11
   }
 ]

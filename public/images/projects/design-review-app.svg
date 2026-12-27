@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Illustration: a phone looking around a room, with comments">
+<defs><radialGradient id="g" cx="0.5" cy="0.45" r="0.7"><stop offset="0" stop-color="#0b2440"/><stop offset="1" stop-color="#0e1420"/></radialGradient></defs>
+<rect width="1200" height="675" fill="url(#g)"/>
+<g stroke="#12304d" stroke-width="1" opacity="0.6"><path d="M75 0V675" /><path d="M150 0V675" /><path d="M225 0V675" /><path d="M300 0V675" /><path d="M375 0V675" /><path d="M450 0V675" /><path d="M525 0V675" /><path d="M600 0V675" /><path d="M675 0V675" /><path d="M750 0V675" /><path d="M825 0V675" /><path d="M900 0V675" /><path d="M975 0V675" /><path d="M1050 0V675" /><path d="M1125 0V675" /><path d="M0 75H1200" /><path d="M0 150H1200" /><path d="M0 225H1200" /><path d="M0 300H1200" /><path d="M0 375H1200" /><path d="M0 450H1200" /><path d="M0 525H1200" /><path d="M0 600H1200" /></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="490" y="110" width="220" height="430" rx="28" stroke="#39a8ff" stroke-width="6"/><path d="M575 145h50" stroke="#7cc7ff" stroke-width="4"/>
+<path d="M520 200l50 45h60l50-45M520 460l50-55h60l50 55M570 245v160M630 245v160" stroke="#7cc7ff" stroke-width="4"/>
+<path d="M430 480c-150-40-190-130-120-200M770 480c150-40 190-130 120-200" stroke="#0071bc" stroke-width="3" stroke-dasharray="10 12"/><path d="M296 300l14-24 26 8M904 300l-14-24-26 8" stroke="#7cc7ff" stroke-width="4"/>
+<path d="M130 160h180v90h-110l-30 30v-30h-40zM890 130h180v90h-40v30l-30-30h-110z" stroke="#7cc7ff" stroke-width="4"/><path d="M160 192h110M160 220h70M920 162h110M920 190h70" stroke="#7cc7ff" stroke-width="4"/>
+</g>
+</svg>
