@@ -62,8 +62,8 @@
         "id": "build-workflow",
         "src": "/images/projects/diagrams/portfolio-build-workflow.png",
         "alt": "Flowchart of how a change is built. A GitHub issue leads to a spec I agree to. A coder agent writes the code and a tester agent runs the tests. If the tests fail, the findings go back to the coder. If they pass, a reviewer agent checks the diff, and anything it does not approve also goes back to the coder. An approved change becomes a pull request with a changelog entry, then a Netlify deploy preview. I review the code and the preview. If it is not good to merge, the findings go back to the coder. If it is, a merge commit updates the live site.",
-        "width": 522,
-        "height": 2320,
+        "width": 924,
+        "height": 4930,
         "caption": "Build workflow — from GitHub issue to live site",
         "description": [
           "There are three checks before anything goes live: the tests, the reviewer agent and me. Each one can send the work back.",
@@ -75,8 +75,8 @@
         "id": "content-flow",
         "src": "/images/projects/diagrams/portfolio-content-flow.png",
         "alt": "Flowchart of the site's content. Content in JSON files is checked against a schema. If it is not valid, the build fails. If it is, it goes into a read-only content layer, which feeds the built-in chat answers and a step that removes private fields. The website pages and the read-only JSON API use the data after that step. Visitors see the pages, the API and the chat answers.",
-        "width": 600,
-        "height": 1040,
+        "width": 1120,
+        "height": 2000,
         "caption": "Content flow — from my files to the page",
         "description": [
           "Pages never read the files directly. They ask a small content layer, so I could move the content to a CMS later without changing the pages.",
@@ -159,8 +159,8 @@
         "id": "task-flow",
         "src": "/images/projects/diagrams/factory-task-flow.png",
         "alt": "Flowchart of a planned task. I assign a GitHub issue to an agent. The agent plans the work and codes in a sandbox, and the tests run automatically. If they fail, the findings go back to the agent, which codes again. If they pass, a draft pull request is opened and a reviewer agent checks it. Anything it does not approve goes back to the agent. Once approved, I review it on GitHub and merge it.",
-        "width": 480,
-        "height": 1920,
+        "width": 880,
+        "height": 4210,
         "caption": "Task flow — from issue to reviewed pull request",
         "description": [
           "A task can go back to the agent twice over: when the tests fail and when the reviewer agent finds a problem. The number of rounds will be limited, so an agent that is stuck asks for help instead of trying forever.",
@@ -172,8 +172,8 @@
         "id": "agent-status",
         "src": "/images/projects/diagrams/factory-agent-status.png",
         "alt": "Diagram of planned status reporting. A planner, a coder and a reviewer agent all use a status-reporting skill, which sends a small JSON message to a central status service. The service feeds a pixel-art office and a task list, and I use both to watch and step in.",
-        "width": 720,
-        "height": 800,
+        "width": 1360,
+        "height": 1570,
         "caption": "Agent status — how the office knows who is doing what",
         "description": [
           "Every agent uses the same skill, so the interface doesn't need to know how each agent works inside.",
@@ -185,8 +185,8 @@
         "id": "architecture",
         "src": "/images/projects/diagrams/factory-architecture.png",
         "alt": "Diagram of the planned architecture. I use a web UI in the browser. The web UI reads and writes tasks and events in Postgres, and so does a LangGraph worker. The worker exchanges issues and pull requests with GitHub and runs one step at a time in a sandbox container. The container reaches Claude or Codex through an allow-listed network.",
-        "width": 520,
-        "height": 1120,
+        "width": 960,
+        "height": 2320,
         "caption": "Planned architecture — the parts and how they connect",
         "description": [
           "The sandbox sits between the worker and the AI model. Code written by an agent runs only there."
@@ -715,8 +715,8 @@
         "id": "latency-path",
         "src": "/images/projects/diagrams/latency-path.png",
         "alt": "Diagram of the path from alert to ticket. The retailer's alerts go through a custom inbound ingestion step, where alerts are taken in faster, then the core alert pipeline, with workarounds, then a custom outbound ticketing step, where tickets are created faster, and reach the retailer's ticketing tool. It takes 30 to 45 seconds end to end.",
-        "width": 520,
-        "height": 960,
+        "width": 1040,
+        "height": 1840,
         "caption": "Latency path — three places to save time",
         "description": [
           "The orange steps are the ones I built for this customer. The blue one is the core product, where the changes were made with the engineering team."
@@ -727,8 +727,8 @@
         "id": "cutover-steps",
         "src": "/images/projects/diagrams/latency-cutover-steps.png",
         "alt": "Flowchart of the migration. With the US services live, a proxy to the EU is built and test payloads are forwarded. If the EU results are not correct, the EU setup is fixed and tested again. When they are, live payloads are forwarded to the EU. If the customer is not confident, problems are fixed while DNS stays as it is. When the customer is confident, DNS is switched to the EU, which is then live with nothing dropped.",
-        "width": 480,
-        "height": 1440,
+        "width": 880,
+        "height": 2800,
         "caption": "Cutover — prove it first, switch last",
         "description": [
           "The DNS switch, the riskiest step, comes last, when there is little left to discover.",
@@ -740,8 +740,8 @@
         "id": "cutover-stages",
         "src": "/images/projects/diagrams/latency-cutover-stages.png",
         "alt": "Four stages of the migration. One, before: the retailer sends to an API URL that leads to the US services. Two, test traffic: the retailer's traffic is unchanged, while test payloads go through the proxy to the EU SQS queues and services. Three, live traffic via proxy: the same API URL now leads to the proxy, then the EU queues and services. Four, DNS switched: the same API URL leads straight to the EU queues and services, and the proxy is kept for rollback.",
-        "width": 1200,
-        "height": 1042,
+        "width": 3360,
+        "height": 1624,
         "caption": "Cutover stages — where the traffic goes in each one",
         "description": [
           "The first two boxes for the retailer never change. That was the rule the whole migration was built around.",
@@ -827,8 +827,8 @@
         "id": "before",
         "src": "/images/projects/diagrams/provisioning-before.png",
         "alt": "Flowchart of the old process. For a new customer integration, AWS resources are created by hand and deployed manually to the primary region. If someone also deploys to the backup region, it is ready in both. If not, it is missing from the backup region, and when an AWS outage hits the primary region, failover is not possible and the payloads have to be replayed later.",
-        "width": 480,
-        "height": 1200,
+        "width": 880,
+        "height": 2560,
         "caption": "Before — deployed by hand, one region at a time",
         "description": [
           "The whole disaster recovery plan depended on the diamond in the middle, and on a person remembering it.",
@@ -840,8 +840,8 @@
         "id": "after",
         "src": "/images/projects/diagrams/provisioning-after.png",
         "alt": "Flowchart of the new process. For a new customer integration, a developer runs the guided command-line tool. The tool asks whether the customer is in the US or the EU and builds the stack. Terraform deploys the stack to a primary region and a backup region, so the same stack is in both.",
-        "width": 480,
-        "height": 1120,
+        "width": 880,
+        "height": 2160,
         "caption": "After — one tool, always two regions",
         "description": [
           "The developer answers a few questions, and the tool takes it from there.",
@@ -853,8 +853,8 @@
         "id": "two-regions",
         "src": "/images/projects/diagrams/provisioning-two-regions.png",
         "alt": "Architecture diagram. A guided command-line tool drives Terraform, which creates the same stack in a primary and a backup region: API Gateway, S3, SNS, SQS and Lambda. The monitoring platform sends its normal traffic to the primary region, and to the backup region on failover. Either region then updates the third-party tool.",
-        "width": 840,
-        "height": 1306,
+        "width": 2000,
+        "height": 2567,
         "caption": "Two regions — one stack, created twice",
         "description": [
           "Solid lines are normal traffic, and dashed lines are used only on a failover.",
@@ -944,8 +944,8 @@
         "id": "prototypes",
         "src": "/images/projects/diagrams/login-prototypes.png",
         "alt": "Flowchart of how a demo is made. When a login demo is needed, it starts from the reusable repository, is connected to the identity APIs and is styled to the customer's brand. For a prospect it is a proof of concept that helps them decide. For a customer it is a prototype their engineers build from.",
-        "width": 720,
-        "height": 1200,
+        "width": 1360,
+        "height": 2320,
         "caption": "Prototype workflow — one repository, two purposes",
         "description": [
           "Everything above the diamond is shared, and that is where the time was saved."
@@ -956,8 +956,8 @@
         "id": "login-flow",
         "src": "/images/projects/diagrams/login-flow.png",
         "alt": "Flowchart of login and registration. A visitor opens the login page. With an account, they use the branded login form. Without one, they use the branded sign-up form. The identity platform checks the details. If they are not valid, an error message is shown and the visitor starts again. If they are, a session is created and the visitor is logged in.",
-        "width": 522,
-        "height": 1280,
+        "width": 924,
+        "height": 2480,
         "caption": "Login and registration — what the visitor goes through",
         "description": [
           "The orange steps carry the customer's brand. The blue ones happen on the identity platform.",
@@ -969,8 +969,8 @@
         "id": "migration",
         "src": "/images/projects/diagrams/login-migration.png",
         "alt": "Flowchart of an identity migration. User accounts are exported from the existing user database, their fields are mapped to the new schema and a test batch is imported. If the accounts are not correct, the mapping is fixed and tried again. If they are, all accounts are imported, totals and samples are checked, the site is switched to the new login, and users log in as before.",
-        "width": 480,
-        "height": 1520,
+        "width": 880,
+        "height": 2960,
         "caption": "Identity migration — moving users to the new platform",
         "description": [
           "The site switches to the new login only after the full import has been checked."
@@ -1046,8 +1046,8 @@
         "id": "architecture",
         "src": "/images/projects/diagrams/cms-architecture.png",
         "alt": "Diagram of the CMS. The marketing team makes edits and approvals in the CMS admin, which keeps versions in the CMS database and sends published blocks to a content API. The API gives the Magento storefront its content as data. The storefront also uses Magento's products and prices, and shows pages to shoppers. It sends A/B results to an analytics tool, where marketing compares the variants.",
-        "width": 800,
-        "height": 800,
+        "width": 1680,
+        "height": 1520,
         "caption": "Architecture — content on one side, the store on the other",
         "description": [
           "Magento still runs the shop: products, prices and orders. The CMS handles only what marketing writes.",
@@ -1059,8 +1059,8 @@
         "id": "publishing",
         "src": "/images/projects/diagrams/cms-publishing.png",
         "alt": "Flowchart of a campaign change. Marketing edits a content block, which is saved as a new version, and reviews the draft. If it is not approved, they edit it again. If it is approved and needs no A/B test, the version is published and the content API serves it, live with no deployment. For an A/B test, they create a second version, visitors are split between both, the results are compared in the analytics tool and the winner is kept.",
-        "width": 480,
-        "height": 1600,
+        "width": 880,
+        "height": 3120,
         "caption": "Publishing workflow — from edit to live",
         "description": [
           "The purple steps belong to marketing. No step needs a developer.",
@@ -1137,8 +1137,8 @@
         "id": "architecture",
         "src": "/images/projects/diagrams/travel-architecture.png",
         "alt": "Diagram of the store. Travellers use one of several store views, one for each country. All the views are built from the same reusable components, which the client's content team fills with text and images. The components run on the Magento core, which connects to a booking integration for the operator's booking system and a payment integration for the payment provider.",
-        "width": 770,
-        "height": 960,
+        "width": 1532,
+        "height": 1840,
         "caption": "Architecture — one store, a view for each country",
         "description": [
           "Countries differ in content, not in code. A fix to a component reaches all of them at once.",
@@ -1150,8 +1150,8 @@
         "id": "booking",
         "src": "/images/projects/diagrams/travel-booking.png",
         "alt": "Flowchart of a booking. A traveller opens the country store, chooses a tour and picks a date and number of people. The store checks the places left with the booking system. If there are none, it suggests other dates. If there are, the tour goes into the basket, the traveller enters details and payment, and the payment provider takes the payment. If it is not accepted, the store shows an error and the traveller tries again. If it is, the store creates the booking in the booking system and confirms it.",
-        "width": 710,
-        "height": 1920,
+        "width": 1310,
+        "height": 3760,
         "caption": "Booking and payment — from choosing a tour to a confirmed booking",
         "description": [
           "A tour isn't like a normal product: it has a date and a limited number of places. That is why the store checks places before anything goes into the basket.",
@@ -1163,8 +1163,8 @@
         "id": "content-editing",
         "src": "/images/projects/diagrams/travel-content-editing.png",
         "alt": "Flowchart of a content change. When a country page needs a change, the content team checks whether it is a simple section. If so, they fill in the fields. If not, they copy a template from the guide and adjust the HTML snippet. Either way, they save it in the country's store view, and the page is updated without a developer.",
-        "width": 480,
-        "height": 880,
+        "width": 880,
+        "height": 1680,
         "caption": "Content editing — simple sections and complex ones",
         "description": [
           "The right-hand branch is the trade-off: it needs a little HTML, but the guide gives a starting point."
@@ -1229,8 +1229,8 @@
         "id": "before",
         "src": "/images/projects/diagrams/signage-before.png",
         "alt": "Flowchart of the old way. For a new client or a change, a developer edits a Flash project, builds a player for that one client and installs it on the client's screens. A new client takes about a month.",
-        "width": 240,
-        "height": 800,
+        "width": 400,
+        "height": 1520,
         "caption": "Before — a program for every client",
         "description": ["Every step here needed a developer, for every client and every change."]
       },
@@ -1239,8 +1239,8 @@
         "id": "after",
         "src": "/images/projects/diagrams/signage-after.png",
         "alt": "Diagram of the new way. A content manager sets the design, layout and text in a UI builder. The builder produces a separate configuration for each client. One configurable player reads each configuration and shows it on that client's screens.",
-        "width": 720,
-        "height": 800,
+        "width": 1360,
+        "height": 1520,
         "caption": "After — builder, configuration, player",
         "description": [
           "The clients differ only in the middle row. Everything else is shared.",
@@ -1321,8 +1321,8 @@
         "id": "overview",
         "src": "/images/projects/diagrams/design-review-overview.png",
         "alt": "Diagram of the app. A 3D modelling team sends 3D renders to a 360° view platform, which gives the iOS and Android app its 360° view. Architects use the app to share and discuss, and clients use it to explore and comment. The app exchanges messages and files with a back-end service, which stores the discussions and shared media.",
-        "width": 880,
-        "height": 800,
+        "width": 1840,
+        "height": 1520,
         "caption": "Overview — architects and clients around one design",
         "description": [
           "The two sides of the conversation use the same app and see the same view.",

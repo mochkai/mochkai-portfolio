@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Travel commerce storefront (#90) no longer claims the back-end integrations: the owner designed them and a back-end colleague built most of the server side.
   - This portfolio (#96) explains how a change is built and how content reaches the page.
   - code-factory (#97) describes the current direction (LangGraph with TypeScript, a web interface and an office view of the agents) and says that none of it is built yet.
-- 22 new diagrams drawn in Lucid, one document per project (`public/images/projects/diagrams/`).
+- 22 new diagrams drawn in Lucid, one document per project (`public/images/projects/diagrams/`), in the updated house style: rounded boxes, tool badges (GitHub, Claude, AWS, Docker) and double-resolution images.
 - Projects are ordered with the four new pages in place: own projects first, then the rest from newest to oldest.
 
 - AI-assisted integration builder page rewritten as a full case study (#86), in `src/data/projects.json`:
