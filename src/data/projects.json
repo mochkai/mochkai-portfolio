@@ -314,8 +314,8 @@
         "id": "overview",
         "src": "/images/projects/diagrams/builder-overview.png",
         "alt": "Overview of the builder in six layers. A user works in the frontend layer (Next.js, React, Tailwind and React Flow), which exchanges data with the API layer (API Gateway and Lambda). The API layer exchanges data with the data layer (DynamoDB) and the AI layer (a LangGraph agent, Claude on Bedrock, and RAG), and the AI layer also reads and writes the data layer. Separately, a webhook payload enters the processing layer (API Gateway, Lambda, S3, SQS and DynamoDB), which reads from the data layer. The frontend, API, AI and processing layers all report to the observability layer (CloudWatch and SNS).",
-        "width": 1482,
-        "height": 800,
+        "width": 2843,
+        "height": 1520,
         "caption": "Overview — the builder in one view",
         "description": [
           "There are two ways in. A user builds an integration on the left: the editor talks to the API, and the API talks to the AI agent and the database. A webhook runs a saved integration on the right.",
@@ -327,8 +327,8 @@
         "id": "agent-flow",
         "src": "/images/projects/diagrams/builder-agent-flow.png",
         "alt": "Flowchart of the AI agent. It receives a message from a queue, loads the chat and draft from DynamoDB, and asks Claude on Bedrock to choose the next step. If it needs a tool, it runs one and returns to that choice with the result. The four tools are search knowledge, load schema, fetch product docs from the web, and save new knowledge. Without a tool to run, it checks whether the request is clear and writes a question if not. If a template fits as is, it uses it. Otherwise it drafts a workflow and checks it against the schema, trying up to three times with the errors added to the prompt, and explains the problem if all three fail. It then saves the chat and draft and streams the reply, and the user replies or approves. Saving new knowledge goes through a review agent, then a human when the verdict is not clear, and content is stored if approved or discarded if not.",
-        "width": 1320,
-        "height": 2240,
+        "width": 2560,
+        "height": 4400,
         "caption": "Agent flow — what happens to one message",
         "description": [
           "The agent is built with LangGraph, a framework for AI agents that work in steps, and uses Claude on Amazon Bedrock. For each message it loads the conversation and the current draft, then decides what to do next.",
@@ -343,8 +343,8 @@
         "id": "architecture",
         "src": "/images/projects/diagrams/builder-architecture.png",
         "alt": "AWS architecture in six layers. Frontend: an authenticated user reaches the application through Route 53, CloudFront with WAF, and Amplify, with login through Cognito. API: a WebSocket API for the assistant chat, and an application endpoint with Lambda services for templates, integrations and reviews. AI: a session router checks messages with Bedrock Guardrails and puts them in an SQS FIFO queue for the Agent Worker, which uses Claude on Bedrock, a schema in S3, a knowledge base stored in S3 Vectors, and product documentation from the web; a Template Sync function copies template changes into the knowledge base. Data: DynamoDB tables for integrations, templates, conversations and reviews. Processing: a webhook processor saves payloads to S3 and queues them in SQS, and an orchestration processor runs one action Lambda per step, tracks state in DynamoDB and sends failed messages to their own queue. Observability: CloudWatch with X-Ray, RUM, logs, metrics, alarms and SNS.",
-        "width": 3000,
-        "height": 2340,
+        "width": 5920,
+        "height": 4600,
         "caption": "Architecture — every service in the builder",
         "description": [
           "Frontend: users sign in with Amazon Cognito. The application is hosted on Amplify behind CloudFront, with a firewall (WAF) in front.",
@@ -359,8 +359,8 @@
         "id": "application-workflow",
         "src": "/images/projects/diagrams/builder-application-workflow.png",
         "alt": "Flowchart of the editor's user actions in a Next.js application. New resets the workflow editor. Load lists the tenant's integrations, gets the chosen one and converts it into React Flow nodes. Save converts the canvas into an integration and creates or updates it. Ask AI opens the assistant chat, attaches the current workflow if there is one, sends the message and shows the streamed reply; when the reply has a draft and the user approves it, the draft is loaded into the editor, and otherwise the user writes a reply. Edit code opens the integration in a JSON editor and applies any changes. Every path returns to the React Flow editor, where adding, configuring, moving and linking nodes updates the workflow configuration.",
-        "width": 3070,
-        "height": 3760,
+        "width": 6060,
+        "height": 7440,
         "caption": "Application workflow — what each user action does",
         "description": [
           "The top half shows the five things a user can do from the toolbar: start a new integration, load one, save it, ask the AI, or edit the JSON directly. Every path ends back in the editor.",
@@ -373,8 +373,8 @@
         "id": "api-chat-message",
         "src": "/images/projects/diagrams/builder-api-chat-message.png",
         "alt": "Swimlane diagram of one chat message. The client sends a message with the current workflow to the WebSocket API, which invokes the session router. If the token is not valid, the client gets a not signed in error. The router then checks the message with Bedrock Guardrails and, if it is not allowed, the client gets a message blocked error. Otherwise the message goes to the SQS FIFO agent queue, which triggers the Agent Worker. The worker runs the agent and streams the reply through the WebSocket API to the client, which shows the reply and draft.",
-        "width": 2000,
-        "height": 1370,
+        "width": 4000,
+        "height": 2740,
         "caption": "Chat message — from the browser to the agent and back",
         "description": [
           "The Session Router does the quick checks first: is the user signed in, and is the message allowed? A blocked message never reaches the agent.",
@@ -386,8 +386,8 @@
         "id": "api-get-templates",
         "src": "/images/projects/diagrams/builder-api-get-templates.png",
         "alt": "Swimlane diagram of GET /templates. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Get Template Service, which queries the DynamoDB templates table. With no entries the client gets a 404, and otherwise a 200 with the list as JSON.",
-        "width": 1360,
-        "height": 1370,
+        "width": 2720,
+        "height": 2740,
         "caption": "GET /templates — list the templates",
         "description": ["The simplest call: it reads the templates a user can start from."]
       },
@@ -396,8 +396,8 @@
         "id": "api-get-integrations",
         "src": "/images/projects/diagrams/builder-api-get-integrations.png",
         "alt": "Swimlane diagram of GET /integrations. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Get Integration Service. A request with an ID continues in the GET integration by ID flow. Without one, the service scans the DynamoDB integrations table, filtered by tenant and permissions, for IDs and names only. With no entries the client gets a 404, and otherwise a 200 with the list as JSON.",
-        "width": 1360,
-        "height": 1570,
+        "width": 2720,
+        "height": 3140,
         "caption": "GET /integrations — list the user's integrations",
         "description": [
           "The list is filtered by customer and by the user's permissions, and holds only IDs and names. The full integration is loaded when the user picks one."
@@ -408,8 +408,8 @@
         "id": "api-get-integration",
         "src": "/images/projects/diagrams/builder-api-get-integration.png",
         "alt": "Swimlane diagram of GET /integrations/{id}. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Get Integration Service. A request without an ID continues in the GET integrations flow. If the user has no permission for the integration, the client gets a 403. Otherwise the service gets the full entry from DynamoDB, and the client gets a 404 if it does not exist or a 200 with the entry as JSON.",
-        "width": 1360,
-        "height": 1770,
+        "width": 2720,
+        "height": 3540,
         "caption": "GET /integrations/{id} — load one integration",
         "description": [
           "Being signed in isn't enough here: the service also checks that this user may see this integration."
@@ -420,8 +420,8 @@
         "id": "api-post-integration",
         "src": "/images/projects/diagrams/builder-api-post-integration.png",
         "alt": "Swimlane diagram of POST /integrations. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Set Integration Service. A request with an ID continues in the POST integration with ID flow. Without one, the service puts a new entry in the DynamoDB integrations table. If saving fails the client gets a 500, and otherwise a 200 with the entry as JSON.",
-        "width": 1360,
-        "height": 1570,
+        "width": 2720,
+        "height": 3140,
         "caption": "POST /integrations — save a new integration",
         "description": [
           "A request without an ID creates a new integration, and the answer includes the ID it was given."
@@ -432,8 +432,8 @@
         "id": "api-post-integration-id",
         "src": "/images/projects/diagrams/builder-api-post-integration-id.png",
         "alt": "Swimlane diagram of POST /integrations/{id}. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Set Integration Service. A request without an ID continues in the POST integration flow. If the user has no permission for the integration, the client gets a 403. Otherwise the service updates the entry in DynamoDB, and the client gets a 500 if saving fails or a 200 with the entry as JSON.",
-        "width": 1360,
-        "height": 1770,
+        "width": 2720,
+        "height": 3540,
         "caption": "POST /integrations/{id} — update an integration",
         "description": [
           "With an ID, the same service updates the existing integration, after checking that this user may change it."
@@ -444,8 +444,8 @@
         "id": "api-get-reviews",
         "src": "/images/projects/diagrams/builder-api-get-reviews.png",
         "alt": "Swimlane diagram of GET /reviews, for the team only. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Review Service. A user who is not a reviewer gets a 403. Otherwise the service queries the DynamoDB reviews table for pending reviews, and the client gets a 500 if reading fails or a 200 with the list as JSON.",
-        "width": 1360,
-        "height": 1770,
+        "width": 2720,
+        "height": 3540,
         "caption": "GET /reviews — list what is waiting for a decision"
       },
       {
@@ -453,8 +453,8 @@
         "id": "api-post-review",
         "src": "/images/projects/diagrams/builder-api-post-review.png",
         "alt": "Swimlane diagram of POST /reviews/{id}, for the team only. API Gateway answers 401 when the token is not valid and 403 when the route is not allowed, and otherwise invokes the Review Service. A user who is not a reviewer gets a 403. Otherwise the service updates the review's status in DynamoDB, and the client gets a 500 if that fails. Approved content is embedded and stored in the knowledge base, rejected content is not, and the client gets a 200 with the entry as JSON.",
-        "width": 1680,
-        "height": 1970,
+        "width": 3360,
+        "height": 3940,
         "caption": "POST /reviews/{id} — approve or reject",
         "description": [
           "The decision is recorded either way. Only approved content is added to the knowledge base, where the agent can find it from then on."
@@ -465,8 +465,8 @@
         "id": "webhook-processing",
         "src": "/images/projects/diagrams/builder-webhook-processing.png",
         "alt": "Swimlane diagram of webhook processing. A client sends a JSON webhook to API Gateway, which answers 401 when the API key is not valid and otherwise invokes the webhook processor. The processor saves the payload to an S3 bucket and answers 500 if that fails. It then sends a message to the SQS payload queue, and answers 500 if that fails or 200 on success.",
-        "width": 1680,
-        "height": 1400,
+        "width": 3360,
+        "height": 2800,
         "caption": "Webhook processing — receiving an event",
         "description": [
           "This part does as little as possible: check the API key, store the payload, put a message in the queue and answer. The sender isn't kept waiting while the integration runs.",
@@ -478,8 +478,8 @@
         "id": "integration-processing",
         "src": "/images/projects/diagrams/builder-integration-processing.png",
         "alt": "Swimlane diagram of integration processing. A message in the SQS payload queue triggers the orchestration processor, which reads the current state from the DynamoDB state tracker, the webhook payload from S3 and the integration's configuration from DynamoDB, then invokes the action processor for the current step. On success it marks the step complete. If there are more steps, it puts a message back in the queue for the next one, and otherwise it marks the run complete. When a step fails it goes back to the queue, for up to three tries. After that the run is marked failed, the message is saved in a failed messages queue and the team is alerted through CloudWatch and SNS.",
-        "width": 2640,
-        "height": 2410,
+        "width": 5280,
+        "height": 4820,
         "caption": "Integration processing — running it step by step",
         "description": [
           "The orchestrator runs one step at a time. It loads the state of the run, the payload and the integration's configuration, then calls the Lambda function for that step. Each kind of action has its own function, so adding a new action doesn't touch the others.",
@@ -592,8 +592,8 @@
         "id": "architecture",
         "src": "/images/projects/diagrams/serverless-architecture.png",
         "alt": "AWS architecture of one integration, top to bottom. The source platform sends a webhook with configuration headers to API Gateway. The payload goes to S3, then SNS, then SQS, then a Lambda function, which calls the third-party platform. SQS moves a message that still fails after 3 retries to a dead-letter queue. The Lambda function reads and writes an OAuth token cache in S3, and connects to DynamoDB and Parameter Store. A dashed brace around the whole path points to CloudWatch logs and alarms.",
-        "width": 836,
-        "height": 1150,
+        "width": 1582,
+        "height": 2204,
         "caption": "Architecture — one integration on AWS",
         "description": [
           "It starts with an event in the observability platform, which sends a webhook to API Gateway. The webhook carries the event's payload, with the integration's JSON configuration in a header. API Gateway answers 401 Unauthorized when the API key is missing or wrong.",
@@ -607,8 +607,8 @@
         "id": "lambda-flow",
         "src": "/images/projects/diagrams/serverless-lambda-flow.png",
         "alt": "Flowchart of the code inside the Lambda function. It receives an event and fetches the payload from S3. If the payload is not valid, it logs the error to CloudWatch and stops. Otherwise it does an initial mapping, and logs the error and stops if that fails. It then gets the access token from S3 and, if the token is not valid, renews it with the third-party platform. It checks the DynamoDB cache and, if that is not enough, looks the record up in the third-party platform. It then decides whether to create, update or delete, builds that request and sends it to the third-party platform.",
-        "width": 960,
-        "height": 2520,
+        "width": 1840,
+        "height": 4959,
         "caption": "Lambda flow — what the integration's code does",
         "description": [
           "On the shared codebase, the same code runs for every customer. What changes is the JSON configuration that arrives with each message. It has two parts: field mappings, which say where each value in the payload goes in the customer's tool, and business rules, which say what to do depending on what the payload contains.",
